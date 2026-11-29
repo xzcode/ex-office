@@ -1,5 +1,5 @@
 import { CancellationToken, assert, assertId, isRecord, type Diagnostic } from '@office-ex/contracts';
-import { assertPlainData, cloneData, freezeData, validateDocument, type OfficeDocument } from './model.js';
+import { assertPlainData, cloneData, freezeData, validateDocument, writerBookmarkAnchors, type OfficeDocument } from './model.js';
 import { validateImageResource } from './images.js';
 
 export type DeepReadonly<T> = T extends readonly (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -131,6 +131,7 @@ function applyBatch(document: OfficeDocument, operations: readonly PatchOperatio
   if (sameData(document, next)) return { document, forward: [], inverse: [] };
   // Candidate state is detached by structural sharing. Validation cannot alter live state.
   validateDocument(next);
+  if(document.kind==='writer'&&next.kind==='writer')assert(sameData(writerBookmarkAnchors(document),writerBookmarkAnchors(next)),'unsupported','Source bookmark anchors cannot be removed, moved or duplicated');
   return { document: next, forward, inverse };
 }
 

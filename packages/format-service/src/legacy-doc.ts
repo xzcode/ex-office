@@ -172,7 +172,7 @@ function writeStreams(candidate:unknown):Streams{
     const list:{text:string;style:TextStyle}[]=[];
     if(block.type==='page-break'){list.push({text:'\f',style:{fontFamily:'Arial',fontSize:152400}});paragraphStyles.push({});}
     else{
-      valid(!block.styleId&&!block.nativeMissingStyleId,'Named or unresolved paragraph styles require a later DOC adapter');allowedStyle(block.style??{},PARA);
+      valid(!block.styleId&&!block.nativeMissingStyleId&&!block.nativeBookmarks,'Named or unresolved paragraph styles and bookmarks require a later DOC adapter');allowedStyle(block.style??{},PARA);
       const base=resolveTextStyle(checked.defaultTextStyle,{},[],block.style??{}).style;
       const paragraph=Object.fromEntries(PARA.filter(k=>base[k]!==undefined).map(k=>[k,base[k]])) as TextStyle;
       paragraphStyles.push(paragraph);

@@ -5,7 +5,7 @@
  */
 import type { Element, Document } from '@xmldom/xmldom';
 import { OfficeError, assert, EMU_PER_TWIP } from '@office-ex/contracts';
-import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table } from '@office-ex/core';
+import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors } from '@office-ex/core';
 import { openOpc, writeOpc, type OpcPackage } from './opc.js';
 import { parseXml, serializeXml } from './xml.js';
 import { writeZip } from './zip.js';
@@ -431,9 +431,18 @@ function readMain(xml:Document,documentId:string,title:string,profile:DocxStyleP
     const bi=paragraphIndex++;valid(paragraphIndex<=MAX_BLOCKS,'Paragraph budget exceeded');requireElement(p,'p');attrs(p);const nodes=elements(p);
     let style:TextStyle|undefined,styleId=profile?.defaultParagraph,nativeMissingStyleId:string|undefined;let i=0;
     if(nodes[0]&&isW(nodes[0],'pPr')){style=readParagraphStyle(nodes[0],profile?id=>{if(isMissingParagraphStyle(profile,id)){nativeMissingStyleId=id;styleId=undefined;}else styleId=requireStyleReference(profile,id,'paragraph');}:undefined,sectionEnd,profile?.theme);i++;}
-    const runs:Inline[]=[];let pageBreak=false;
+    const runs:Inline[]=[];const nativeBookmarks:WriterBookmarkMarker[]=[];let pageBreak=false,sawRun=false,tailBookmark=false;
     for(;i<nodes.length;i++){
-      const r=nodes[i]!;if(proofingMarker(r))continue;requireElement(r,'r');attrs(r);valid(++runCount<=MAX_RUNS,'Run limit exceeded');
+      const r=nodes[i]!;if(proofingMarker(r))continue;
+      if(isW(r,'bookmarkStart')||isW(r,'bookmarkEnd')){
+        valid(!inCell&&!pageBreak,'Bookmarks in cells or page-break paragraphs require a later adapter');
+        const start=isW(r,'bookmarkStart');attrs(r,start?['w:id','w:name']:['w:id']);empty(r);
+        const id=numberProp(r,'id',0,2147483647),edge=sawRun?'end':'start';
+        if(start){const name=prop(r,'name');valid(name&&/^[\p{L}_][\p{L}\p{N}_]{0,39}$/u.test(name),'Unsupported bookmark name');nativeBookmarks.push({edge,kind:'start',id,name});}
+        else nativeBookmarks.push({edge,kind:'end',id});
+        valid(nativeBookmarks.length<=4096,'Bookmark marker budget exceeded');tailBookmark ||= sawRun;continue;
+      }
+      valid(!tailBookmark,'Inline bookmark positions require a later adapter');sawRun=true;requireElement(r,'r');attrs(r);valid(++runCount<=MAX_RUNS,'Run limit exceeded');
       const items=elements(r);let j=0;let direct:TextStyle|undefined,runStyleId:string|undefined;
       if(items[0]&&isW(items[0],'rPr')){direct=readRunStyle(items[0],profile?id=>{runStyleId=requireStyleReference(profile,id,'character');}:undefined,profile?.theme);j++;}
       if(items[j]&&isW(items[j]!,'drawing')){
@@ -458,7 +467,7 @@ function readMain(xml:Document,documentId:string,title:string,profile:DocxStyleP
       if(!pageBreak)runs.push({id:'r-'+bi+'-'+runs.length,type:'text',text,...(runStyleId?{styleId:runStyleId}:{}),...(direct&&Object.keys(direct).length?{style:direct}:{})});
     }
     if(pageBreak)return {id:'break-'+bi,type:'page-break'};
-    return {id:'p-'+bi,type:'paragraph',runs:runs.length?runs:[{id:'r-'+bi+'-0',type:'text',text:''}],...(styleId?{styleId}:{}),...(nativeMissingStyleId?{nativeMissingStyleId}:{}),...(style&&Object.keys(style).length?{style}:{})};
+    return {id:'p-'+bi,type:'paragraph',runs:runs.length?runs:[{id:'r-'+bi+'-0',type:'text',text:''}],...(styleId?{styleId}:{}),...(nativeMissingStyleId?{nativeMissingStyleId}:{}),...(nativeBookmarks.length?{nativeBookmarks}:{}),...(style&&Object.keys(style).length?{style}:{})};
   };
   // Section properties belong to the paragraph ending the preceding
   // section. Resolve geometry before importing its paragraphs and tables.
@@ -574,6 +583,8 @@ function mainXml(candidate:unknown,profile:DocxStyleProfile|undefined,media:Medi
     if(block.nativeMissingStyleId)valid(isMissingParagraphStyle(profile,block.nativeMissingStyleId),'Unresolved style may only be preserved in a matching source profile');
     else if(paragraphStyle)requireStyleReference(profile,paragraphStyle,'paragraph');
     body+='<w:p>'+writeParagraphStyle(block.style??{},paragraphStyle,sectionEnd);
+    const bookmarkXml=(edge:'start'|'end')=>(block.nativeBookmarks??[]).filter(m=>m.edge===edge).map(m=>m.kind==='start'?tag('bookmarkStart',{id:m.id,name:m.name}):tag('bookmarkEnd',{id:m.id})).join('');
+    body+=bookmarkXml('start');
     for(const inline of block.runs.length?block.runs:[{id:'empty',type:'text' as const,text:''}]){
       valid(++totalRuns<=MAX_RUNS,'Run budget exceeded');
       if(inline.type==='image'){
@@ -584,7 +595,7 @@ function mainXml(candidate:unknown,profile:DocxStyleProfile|undefined,media:Medi
         body+='<w:r>'+writeRunStyle(profile?inline.style??{}:{...checked.defaultTextStyle,...inline.style},inline.styleId)+writeText(inline.text)+'</w:r>';
       }else body+='<w:r>'+writeRunStyle(profile?{}:checked.defaultTextStyle)+(inline.type==='tab'?'<w:tab/>':'<w:br/>')+'</w:r>';
     }
-    return body+'</w:p>';
+    return body+bookmarkXml('end')+'</w:p>';
   };
   const sectionXml=(s:DeepReadonly<WriterSection>):string=>{
     const p=s.page,width=twip(p.width,1,31680),height=twip(p.height,1,31680),m=p.margins,extra=s.pageExtras;
@@ -707,6 +718,7 @@ export function writeWriterDocx(candidate:unknown,options:ContainerOptions={}):U
 export function saveWriterDocx(source:WriterDocxSource,candidate:unknown,options:ContainerOptions={}):Uint8Array{
   const saved=sources.get(source);assert(saved,'invalid','Unknown DOCX source capability');
   const model=validateDocument(candidate);valid(model.kind==='writer','Expected Writer model');assert(model.documentId===saved.documentId,'conflict','Document identity mismatch');
+  valid(canonicalData(writerBookmarkAnchors(source.document).map(a=>a.marker))===canonicalData(writerBookmarkAnchors(model).map(a=>a.marker)),'Source bookmark identities and edge order are immutable');
   const media=planMedia(model.resources,source.mainPart,saved.pkg,saved.media),{xml}=mainXml(model,saved.profile,media);
   const settingsChanged=!!model.differentEvenOddPages!==saved.differentEvenOddPages;
   const changed=numberingChanged(saved.profile?.numbering,model.numbering),stories=planStories(model,source.mainPart,saved.profile,saved.pkg,saved.storySources,saved.storyCanonical);

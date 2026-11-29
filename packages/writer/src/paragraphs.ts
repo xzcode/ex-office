@@ -125,6 +125,7 @@ export function splitParagraph(snapshot:DocumentSnapshot,paragraphId:string,offs
 /** Enter replaces a selected range and splits the paragraph in one transaction. */
 export function splitParagraphRange(snapshot:DocumentSnapshot,paragraphId:string,start:number,end:number,operationId:string,newParagraphId:string):DocumentCommand{
   const p=locate(snapshot,paragraphId);assertParagraphRange(p.paragraph,start,end);assertId(newParagraphId);
+  assert(!p.paragraph.nativeBookmarks,'unsupported','Cannot split a paragraph carrying source bookmarks');
   const allocate=allocator(operationId),used=new Set<string>(),template=templateAt(p.runs,start);
   const left=nonEmpty(sliceRuns(p.runs,0,start,used,allocate),template,allocate);
   const right=nonEmpty(sliceRuns(p.runs,end,p.text.length,used,allocate),template,allocate);
@@ -144,6 +145,7 @@ export function paragraphEditDiff(before:string,after:string):{start:number;end:
 export function joinParagraphs(snapshot:DocumentSnapshot,firstId:string,secondId:string):DocumentCommand{
   const first=locate(snapshot,firstId),second=locate(snapshot,secondId);
   assert(JSON.stringify(first.parent)===JSON.stringify(second.parent)&&first.block+1===second.block,'invalid','Paragraphs must be adjacent in the same section');
+  assert(!first.paragraph.nativeBookmarks&&!second.paragraph.nativeBookmarks,'unsupported','Cannot join paragraphs carrying source bookmarks');
   const runs=[...first.runs,...second.runs].map(r=>cloneData(r));
   return patchCommand(snapshot,'WRT-03',[{op:'splice',path:first.parent,index:first.block,deleteCount:2,items:[{...cloneData(first.paragraph),runs}]}]);
 }

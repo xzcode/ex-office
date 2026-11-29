@@ -25,7 +25,7 @@ function parse(value:unknown):Fragment{
   validateDocument(temp);
   const used=new Set<string>();
   for(const p of f.paragraphs){
-    assert(p.type==='paragraph'&&p.styleId===undefined&&Object.keys(p.style??{}).every(k=>(PARA as readonly string[]).includes(k)),'invalid','Clipboard paragraph styles must be direct');
+    assert(p.type==='paragraph'&&p.styleId===undefined&&!p.nativeBookmarks&&!p.nativeMissingStyleId&&Object.keys(p.style??{}).every(k=>(PARA as readonly string[]).includes(k)),'invalid','Clipboard paragraph styles must be direct');
     for(const run of p.runs){
       if(run.type==='text')assert(run.styleId===undefined&&Object.keys(run.style??{}).every(k=>(CHAR as readonly string[]).includes(k)),'invalid','Clipboard run styles must be direct');
       else if(run.type==='image')used.add(run.resourceId);
@@ -65,6 +65,7 @@ export function pasteWriterFragment(snapshot:DocumentSnapshot,range:WriterRange,
   assert(typeof rich==='string'&&rich.length<=MAX_CLIPBOARD&&new TextEncoder().encode(rich).length<=MAX_CLIPBOARD,'limit','Rich clipboard exceeds size budget');
   let value:unknown;try{value=JSON.parse(rich);}catch{assert(false,'invalid','Invalid clipboard JSON');}
   const f=parse(value),r=resolveWriterRange(snapshot,range),model=snapshot.document,allocate=writerIdAllocator(operationId),used=new Set<string>();
+  assert(r.first.block===r.last.block&&f.paragraphs.length===1||r.segments.every(s=>!s.paragraph.nativeBookmarks),'unsupported','Structural paste across source bookmarks is not supported');
   const left=sliceWriterRuns(r.first.runs,0,r.start,used,allocate),right=sliceWriterRuns(r.last.runs,r.end,r.last.text.length,used,allocate);
   const template=templateAt(r.first.runs,r.start),items:Paragraph[]=[],operations:PatchOperation[]=[];
   for(const [id,resource] of Object.entries(f.resources)){

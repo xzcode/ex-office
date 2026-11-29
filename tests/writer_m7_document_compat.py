@@ -21,6 +21,8 @@ def run(directory):
     end=OxmlElement('w:proofErr');end.set(qn('w:type'),'spellEnd');r._r.addnext(end)
     paragraph._p.set(qn('w14:paraId'),'11112222');paragraph._p.set(qn('w14:textId'),'33334444')
     paragraph.add_run(' 的正文及样式。')
+    bookmark=OxmlElement('w:bookmarkStart');bookmark.set(qn('w:id'),'41');bookmark.set(qn('w:name'),'ReportSection');paragraph._p.insert(0,bookmark)
+    bookmark_end=OxmlElement('w:bookmarkEnd');bookmark_end.set(qn('w:id'),'41');paragraph._p.append(bookmark_end)
     pstyle=OxmlElement('w:pStyle');pstyle.set(qn('w:val'),'9999');paragraph._p.get_or_add_pPr().insert(0,pstyle)
     sect=d.sections[0]._sectPr;sect.remove(sect.find(qn('w:pgMar')))
     d.add_heading('二、用户角色',1);listed=d.add_paragraph('用户可以编辑和保存普通文档。')
@@ -43,12 +45,15 @@ def run(directory):
     assert edited.paragraphs[2].runs[0].font.strike is True
     assert edited.paragraphs[2].runs[0]._r.rPr.find(qn('w:shd')).get(qn('w:fill'))=='EFF0F1'
     assert edited.paragraphs[2]._p.pPr.pStyle.val=='9999'
+    marked=edited.paragraphs[2]._p
+    assert marked[1].tag==qn('w:bookmarkStart') and marked[1].get(qn('w:id'))=='41' and marked[1].get(qn('w:name'))=='ReportSection'
+    assert marked[-1].tag==qn('w:bookmarkEnd') and marked[-1].get(qn('w:id'))=='41'
     assert edited.sections[0]._sectPr.find(qn('w:pgMar')) is None
     assert edited.paragraphs[4]._p.pPr.numPr.numId.val==9876
     with ZipFile(p/'ordinary-word.docx') as before,ZipFile(p/'ordinary-word-edited.docx') as after:
         for n in before.namelist():
             if n!='word/document.xml':assert before.read(n)==after.read(n),n
-    print('Independent Chinese DOCX decoration, missing margin/style and minimal numbering preservation passed')
+    print('Independent Chinese DOCX decoration, missing margin/style, minimal numbering and bookmark preservation passed')
 if len(sys.argv)>1:run(sys.argv[1])
 else:
     with TemporaryDirectory() as p:run(p)
