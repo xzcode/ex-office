@@ -441,7 +441,7 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
   if(pageMode){
     const chosenImage=()=>{
       const sel=currentSelection();if(!sel||sel.cross)return undefined;const p=locateParagraph(host.snapshot(),sel.id).paragraph;let offset=0;
-      for(const run of p.runs){const end=offset+inlineText(run).length;if(run.type==='image'&&sel.start<=end&&sel.end>=offset)return run;offset=end;}return undefined;
+      for(const run of p.runs){const end=offset+inlineText(run).length;if(run.type==='image'&&sel.start<=end&&sel.end>=offset)return run.nativeEmbeddedWorkbookId?undefined:run;offset=end;}return undefined;
     };
     const imageWidth=tableField('writerImageWidth','writer-native-image-width','',1,1584,'0.05');
     tableInputs.splice(tableInputs.indexOf(imageWidth),1);const imageLabel=imageWidth.closest('label')!;pictureBar.append(imageLabel);
@@ -617,7 +617,8 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
   let index=0;
   function renderImageCard(image:DeepReadonly<Extract<Paragraph['runs'][number],{type:'image'}>>,parent:HTMLElement):void{
       const r=modelOf(host.snapshot()).resources[image.resourceId],card=node('div','','writer-image-card');card.dataset.imageId=image.id;
-      if(r?.dataBase64&&(r.mimeType==='image/png'||r.mimeType==='image/jpeg')){const preview=node('img');preview.alt=t('writerImage');preview.src='data:'+r.mimeType+';base64,'+r.dataBase64;preview.width=Math.max(1,Math.min(480,Math.round(image.width/EMU_PER_CSS_PIXEL)));card.append(preview);}
+      if(r?.dataBase64&&(r.mimeType==='image/png'||r.mimeType==='image/jpeg')){const preview=node('img');preview.alt=t(image.nativeEmbeddedWorkbookId?'compatibilityLockedObject':'writerImage');preview.src='data:'+r.mimeType+';base64,'+r.dataBase64;preview.width=Math.max(1,Math.min(480,Math.round(image.width/EMU_PER_CSS_PIXEL)));card.append(preview);}
+      if(image.nativeEmbeddedWorkbookId){card.append(node('span',t('compatibilityLockedObject'),'compat-locked'));parent.append(card);return;}
       const label=node('label','','writer-format-field'),width=node('input');width.type='number';width.min='1';width.max='1584';width.step='0.05';width.value=String(Math.round(image.width/EMU_PER_TWIP)/20);width.setAttribute('aria-label',t('writerImageWidth'));width.className='writer-image-width';
       label.append(node('span',t('writerImageWidth')),width);
       width.onchange=()=>safe(()=>{if(host.composing())return;const n=Math.round(width.valueAsNumber*20)*EMU_PER_TWIP;if(host.execute(resizeInlineImage(host.snapshot(),image.id,n)))host.render();});

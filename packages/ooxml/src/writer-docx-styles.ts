@@ -11,6 +11,7 @@ import {parseXml} from './xml.js';
 import {verifySettings,verifyAuxiliaryXml} from './writer-docx-auxiliary.js';
 import type {ContainerOptions} from './limits.js';
 import {readNumbering,supportsNumberingReference,type NumberingSource} from './writer-docx-numbering.js';
+import {EMBEDDED_XLSX_TYPE,validateEmbeddedWorkbookPackage} from './writer-docx-embedded.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const A='http://schemas.openxmlformats.org/drawingml/2006/main';
 const NS='http://www.w3.org/2000/xmlns/';
@@ -255,7 +256,7 @@ export function readStyleProfile(pkg:OpcPackage,options:ContainerOptions,readRun
   const main=pkg.mainPart,expected=new Set<string>(['[Content_Types].xml','_rels/.rels',main]);
   const root=pkg.relationships.get('')??[];
   let mainCount=0,stylePath:string|undefined,themePath:string|undefined,hasMetadata=false,settingsPath:string|undefined,numberingPath:string|undefined;
-  let differentEvenOddPages=false;
+  let differentEvenOddPages=false,embeddedCount=0,embeddedBytes=0,embeddedExpanded=0;
   const customParts:string[]=[];const extraSources=new Set<string>(),stories=new Map<string,DocxStorySource>();
   const typesSeen=new Set<string>();
   function admit(rel:OpcRelationship,type:string):string{
@@ -292,6 +293,11 @@ export function readStyleProfile(pkg:OpcPackage,options:ContainerOptions,readRun
         const path=admit(rel,'application/vnd.openxmlformats-officedocument.wordprocessingml.'+kind+'+xml');stories.set(rel.id,{kind,path});
       }
       else if(rel.type===R+'image'){const type=rel.targetPart?pkg.contentTypes.get(rel.targetPart):undefined;allowed(type==='image/png'||type==='image/jpeg','Unsupported image type');admit(rel,type);}
+      else if(rel.type===R+'package'){
+        const path=admit(rel,EMBEDDED_XLSX_TYPE),bytes=pkg.parts.get(path)!;embeddedBytes+=bytes.length;
+        allowed(++embeddedCount<=32&&embeddedBytes<=32*1024*1024,'Embedded workbook count or byte budget');
+        embeddedExpanded+=validateEmbeddedWorkbookPackage(bytes,options);allowed(embeddedExpanded<=64*1024*1024,'Embedded workbook expanded budget');
+      }
       else allowed(false,'Unsupported document relationship');
     }
   }

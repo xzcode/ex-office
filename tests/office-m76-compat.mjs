@@ -10,7 +10,7 @@ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',R='http:/
 const d=createDocument('writer','compat-docx');
 d.sections[0].blocks[0].runs=[{id:'word-run',type:'text',text:'Original Word'}];
 const p=openOpc(writeWriterDocx(d)),parts=new Map(p.parts),part='word/document.xml';
-let xml=dec.decode(parts.get(part)).replace('<w:p>','<w:p><w:bookmarkStart w:id="1" w:name="Keep"/>').replace('<w:rPr>','<w:rPr><w:strike/>').replace('</w:p>','<w:bookmarkEnd w:id="1"/></w:p>');
+let xml=dec.decode(parts.get(part)).replace('<w:p>','<w:p><w:r/><w:bookmarkStart w:id="1" w:name="Keep"/>').replace('<w:rPr>','<w:rPr><w:strike/>').replace('</w:p>','<w:bookmarkEnd w:id="1"/></w:p>');
 // Genuine PNG preview and inert XLSX package. No OLE binary or executable.
 const png=new Uint8Array(await readFile(join(dir,'preview.png')));
 xml=xml.replace('<w:sectPr>','<w:p><w:r><w:object><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:20pt"><v:imagedata xmlns:r="'+R+'" r:id="rPreview"/></v:shape><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="'+R+'" Type="Embed" ProgID="Excel.Sheet.12" DrawAspect="Icon" r:id="rEmbedded"/></w:object></w:r></w:p><w:sectPr>');
