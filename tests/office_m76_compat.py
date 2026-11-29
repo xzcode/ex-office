@@ -39,7 +39,7 @@ def verify(p):
     assert t.cell(1,1).text=='Updated table cell'
     assert deck.slides[1].shapes[0].text=='Preserve this slide'
     d=Document(p/'compat-edited.docx');assert d.paragraphs[0].text=='Updated Word'
-    assert d.paragraphs[0].runs[0].font.strike is True
+    assert next(r for r in d.paragraphs[0].runs if r.text=='Updated Word').font.strike is True
     with ZipFile(p/'compat.docx') as a,ZipFile(p/'compat-edited.docx') as b:
         for name in a.namelist():
             if name!='word/document.xml':assert a.read(name)==b.read(name),name

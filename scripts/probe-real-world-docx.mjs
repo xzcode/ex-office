@@ -5,6 +5,7 @@ import {writeWriterDocx,writeSheetsXlsx,openOpc,writeZip} from '@office-ex/ooxml
 import {inspectForEditor} from '@office-ex/format-service';
 import {writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {PNG} from '../tests/writer-image-fixture.js';
 const model=createDocument('writer','compat-probe','Compatibility probe');
 const base=writeWriterDocx(model),dec=new TextDecoder(),enc=new TextEncoder();
 const pkg=openOpc(base),main=pkg.mainPart,root=dec.decode(pkg.parts.get(main));
@@ -32,6 +33,11 @@ const cases={
   add('rIdSyntheticWorkbook','package','embeddings/probe.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',writeSheetsXlsx(createDocument('sheets','embedded')));
   return replaceFirstBody(s,paragraph('<w:r><w:object><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="'+R+'" Type="Embed" ProgID="Excel.Sheet.12" DrawAspect="Icon" r:id="rIdSyntheticWorkbook"/></w:object></w:r>'));
  }),
+ embeddedWorkbookPreview:fixture((s,add)=>{
+  add('rIdSyntheticWorkbook','package','embeddings/probe.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',writeSheetsXlsx(createDocument('sheets','embedded')));
+  add('rIdSyntheticPreview','image','media/probe.png','image/png',PNG);
+  return replaceFirstBody(s,paragraph(text+'<w:r><w:object><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:20pt"><v:imagedata xmlns:r="'+R+'" r:id="rIdSyntheticPreview"/></v:shape><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="'+R+'" Type="Embed" ProgID="Excel.Sheet.12" DrawAspect="Icon" r:id="rIdSyntheticWorkbook"/></w:object></w:r>'));
+ }),
  missingMargins:fixture(s=>s.replace(/<w:pgMar\b[^>]*\/>/,'')),
  undefinedStyle:fixture((s,add)=>{add('rIdSyntheticStyles','styles','styles.xml',styleType,emptyStyle);return replaceFirstBody(s,paragraph(text,'<w:pStyle w:val="2"/><w:outlineLvl w:val="1"/>'));}),
  minimalNumbering:fixture((s,add)=>{add('rIdSyntheticNumbering','numbering','numbering.xml',numberType,'<w:numbering xmlns:w="'+W+'"><w:abstractNum w:abstractNumId="1"><w:lvl><w:numFmt w:val="bullet"/><w:suff w:val="tab"/><w:lvlText w:val="•"/><w:rPr><w:color w:val="3370ff"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>');return replaceFirstBody(s,paragraph(text,'<w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="453"/>'));}),
@@ -44,6 +50,6 @@ for(const [name,bytes]of Object.entries(cases)){
  const i=await inspectForEditor(bytes,name+'.docx','probe-'+name);
  results.push({name,editable:!i.report.readOnly,reason:i.semanticFailure?.detail??null,preview:!!i.officeTextPreview});
  console.log(JSON.stringify(results.at(-1)));
- if(['control','strike','shading','missingMargins','undefinedStyle','minimalNumbering','bookmark'].includes(name))assert.equal(i.report.readOnly,false,name+': '+i.semanticFailure?.detail);
+ if(['control','strike','shading','missingMargins','undefinedStyle','minimalNumbering','bookmark','embeddedWorkbookPreview'].includes(name))assert.equal(i.report.readOnly,false,name+': '+i.semanticFailure?.detail);
 }
 if(process.argv[2])await writeFile(process.argv[2],JSON.stringify({source:'synthetic reduced reproductions',results},null,2)+'\n');

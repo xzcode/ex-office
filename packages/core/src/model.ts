@@ -32,7 +32,7 @@ export interface DocumentBase {
   resources: Record<string, ResourceRef>; styles: Record<string, NamedStyle>; defaultTextStyle: TextStyle;
 }
 export interface TextRun { id: string; type: 'text'; text: string; styleId?: string; style?: TextStyle }
-export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string };
+export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string; /** Source-owned DOCX embedded workbook, rendered as its passive raster preview. */ nativeEmbeddedWorkbookId?:string };
 /** Source-owned, zero-width Word bookmark marker at a paragraph edge. */
 export type WriterBookmarkMarker = {edge:"start"|"end";kind:"start";id:number;name:string}|{edge:"start"|"end";kind:"end";id:number};
 export interface Paragraph { id: string; type: 'paragraph'; styleId?: string; /** Dangling DOCX paragraph style reference, not an invented named style. */ nativeMissingStyleId?:string; nativeBookmarks?:readonly WriterBookmarkMarker[]; style?: TextStyle; runs: Inline[] }
@@ -59,6 +59,12 @@ export const WRITER_IMPLICIT_MARGIN=1440*635;
 export interface WriterSection { id: string; nativeImplicitMargins?:true; storyRefs?:WriterStoryRefs; differentFirstPage?:true; pageNumberStart?:number; pageExtras?: {headerDistance?:number;footerDistance?:number;columnSpace?:number;docGridLinePitch?:number}; page: { width: number; height: number; margins: { top: number; right: number; bottom: number; left: number } }; blocks: WriterBlock[] }
 export interface WriterDocument extends DocumentBase { kind: 'writer'; sections: WriterSection[]; defaultParagraphStyleId?:string; numbering?:WriterNumbering; pageStories?:Record<string,WriterPageStory>; differentEvenOddPages?:true }
 /** Ordered anchors. Only top-level body paragraphs are admitted. */
+export function writerEmbeddedWorkbookAnchors(doc:DeepReadonly<WriterDocument>){
+  function scan(blocks:DeepReadonly<WriterBlock[]>):{paragraphId:string;id:string;workbookId:string;resourceId:string;width:number;height:number}[]{
+    return blocks.flatMap(p=>p.type==='paragraph'?p.runs.flatMap(r=>r.type==='image'&&r.nativeEmbeddedWorkbookId?[{paragraphId:p.id,id:r.id,workbookId:r.nativeEmbeddedWorkbookId,resourceId:r.resourceId,width:r.width,height:r.height}]:[]):p.type==='table'?p.rows.flatMap(row=>row.cells.flatMap(cell=>scan(cell.blocks))):[]);
+  }
+  return doc.sections.flatMap(s=>scan(s.blocks));
+}
 export function writerBookmarkAnchors(doc:DeepReadonly<WriterDocument>){
   return doc.sections.flatMap(s=>s.blocks.flatMap(p=>p.type==='paragraph'?(p.nativeBookmarks??[]).map(marker=>({paragraphId:p.id,marker})):[]));
 }
@@ -388,15 +394,16 @@ export function validateDocument(value: unknown): OfficeDocument {
   listReference(model.defaultTextStyle,model.kind==='writer');
   for(const item of Object.values(styles)){const style=item as NamedStyle;listReference(style.properties,model.kind==='writer'&&style.kind==='paragraph');}
   const resources = model.resources;
+  const embeddedWorkbooks=new Set<string>();
   const run = (candidate: unknown, textOnly = false): void => {
-    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName']); id(inline.id);
+    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId']); id(inline.id);
     if (inline.type === 'text') {
-      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
+      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
       text(inline.text); optionalId(inline.styleId, styles); if(inline.styleId!==undefined){const ref=styles[String(inline.styleId)];assert(isRecord(ref)&&(ref.kind===undefined||ref.kind==='character'),'invalid','Text run requires a character style');} if (inline.style !== undefined){validateTextStyle(inline.style);writerRunDecoration(inline.style,model.kind==='writer');listReference(inline.style,false);}
     } else if (inline.type === 'image' && !textOnly) {
       assert(!['text', 'style', 'styleId'].some((key) => key in inline), 'invalid', 'Unexpected image fields');
       assert(inline.resourceId !== undefined, 'invalid', 'Missing image resource'); optionalId(inline.resourceId, resources);
-      integer(inline.width, 1); integer(inline.height, 1);if(inline.drawingName!==undefined)text(inline.drawingName,512);if(inline.pictureName!==undefined)text(inline.pictureName,512);
+      integer(inline.width, 1); integer(inline.height, 1);if(inline.nativeEmbeddedWorkbookId!==undefined){const id=inline.nativeEmbeddedWorkbookId;assert(model.kind==='writer'&&typeof id==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id)&&!embeddedWorkbooks.has(id)&&embeddedWorkbooks.size<32&&inline.drawingName===undefined&&inline.pictureName===undefined,'invalid','Invalid or duplicate source embedded workbook');embeddedWorkbooks.add(id);}if(inline.drawingName!==undefined)text(inline.drawingName,512);if(inline.pictureName!==undefined)text(inline.pictureName,512);
     } else {
       assert(!textOnly && (inline.type === 'tab' || inline.type === 'line-break') && Object.keys(inline).length === 2, 'invalid', 'Unsupported inline model');
     }

@@ -5,12 +5,13 @@
  */
 import type { Element, Document } from '@xmldom/xmldom';
 import { OfficeError, assert, EMU_PER_TWIP } from '@office-ex/contracts';
-import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors } from '@office-ex/core';
+import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors } from '@office-ex/core';
 import { openOpc, writeOpc, type OpcPackage } from './opc.js';
 import { parseXml, serializeXml } from './xml.js';
 import { writeZip } from './zip.js';
 import type { ContainerOptions } from './limits.js';
 import { loadMedia, planMedia, readInlinePicture, writeInlinePicture, addMediaParts, saveMediaPackage, type MediaGraph, type MediaPlan } from './writer-docx-images.js';
+import {readEmbeddedWorkbook} from './writer-docx-embedded.js';
 import { readStyleProfile, type DocxStyleProfile, type DocxStorySource, type ThemeProfile, requireStyleReference, isMissingParagraphStyle } from './writer-docx-styles.js';
 
 import {readNumberingReference,numberingChanged,addNumberingParts} from './writer-docx-numbering.js';
@@ -445,6 +446,11 @@ function readMain(xml:Document,documentId:string,title:string,profile:DocxStyleP
       valid(!tailBookmark,'Inline bookmark positions require a later adapter');sawRun=true;requireElement(r,'r');attrs(r);valid(++runCount<=MAX_RUNS,'Run limit exceeded');
       const items=elements(r);let j=0;let direct:TextStyle|undefined,runStyleId:string|undefined;
       if(items[0]&&isW(items[0],'rPr')){direct=readRunStyle(items[0],profile?id=>{runStyleId=requireStyleReference(profile,id,'character');}:undefined,profile?.theme);j++;}
+      if(items[j]&&isW(items[j]!,'object')){
+        valid(items.length===1&&!direct&&!runStyleId,'An embedded workbook must be in its own unformatted run');
+        const object=readEmbeddedWorkbook(items[j]!,media,'r-'+bi+'-embedded-'+runs.length);
+        valid(object.width<=page.width-page.margins.left-page.margins.right&&object.height<=page.height-page.margins.top-page.margins.bottom,'Embedded workbook preview exceeds usable page');runs.push(object);continue;
+      }
       if(items[j]&&isW(items[j]!,'drawing')){
         valid(items.length===1&&!direct&&!runStyleId,'An inline drawing must be in its own unformatted run');
         const picture=readInlinePicture(items[j]!,media,'r-'+bi+'-image-'+runs.length);
@@ -495,6 +501,8 @@ function readMain(xml:Document,documentId:string,title:string,profile:DocxStyleP
     sections.push({id:'section-'+(sections.length+1),...geometry,blocks});start=end.index+1;
   }
   const result=createDocument('writer',documentId,title);result.defaultTextStyle=profile?.defaults??{};result.styles=profile?.styles??{};result.resources=media.resources;if(profile?.defaultParagraph)result.defaultParagraphStyleId=profile.defaultParagraph;result.sections=sections;if(differentEvenOddPages)result.differentEvenOddPages=true;if(Object.keys(stories).length)result.pageStories=stories;if(profile?.numbering)result.numbering=profile.numbering.numbering;
+  valid(media.embeddedPackages.size===media.embeddedObjects.size,'Unrepresented embedded workbook relationship');
+  valid([...media.mismatchedPreviews].every(id=>media.usedEmbeddedPreviews.has(id)),'Image type mismatch outside embedded workbook preview');
   const checked=validateDocument(result) as WriterDocument;buildWriterNumberingMarkers(checked);return checked;
 }
 function escapeXml(value:string):string{
@@ -719,6 +727,8 @@ export function saveWriterDocx(source:WriterDocxSource,candidate:unknown,options
   const saved=sources.get(source);assert(saved,'invalid','Unknown DOCX source capability');
   const model=validateDocument(candidate);valid(model.kind==='writer','Expected Writer model');assert(model.documentId===saved.documentId,'conflict','Document identity mismatch');
   valid(canonicalData(writerBookmarkAnchors(source.document).map(a=>a.marker))===canonicalData(writerBookmarkAnchors(model).map(a=>a.marker)),'Source bookmark identities and edge order are immutable');
+  const embedded=(doc:DeepReadonly<WriterDocument>)=>writerEmbeddedWorkbookAnchors(doc).map(({paragraphId,id,...marker})=>marker);
+  valid(canonicalData(embedded(source.document))===canonicalData(embedded(model)),'Source embedded workbook identity, geometry and order are immutable');
   const media=planMedia(model.resources,source.mainPart,saved.pkg,saved.media),{xml}=mainXml(model,saved.profile,media);
   const settingsChanged=!!model.differentEvenOddPages!==saved.differentEvenOddPages;
   const changed=numberingChanged(saved.profile?.numbering,model.numbering),stories=planStories(model,source.mainPart,saved.profile,saved.pkg,saved.storySources,saved.storyCanonical);

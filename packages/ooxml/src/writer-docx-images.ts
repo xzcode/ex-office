@@ -10,12 +10,13 @@ import {openOpc,writeOpc,type OpcPackage} from './opc.js';
 import {parseXml,serializeXml} from './xml.js';
 import {writeZip} from './zip.js';
 import type {ContainerOptions} from './limits.js';
+import {writeEmbeddedWorkbook,type EmbeddedWorkbookSource} from './writer-docx-embedded.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',WP='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',A='http://schemas.openxmlformats.org/drawingml/2006/main',PIC='http://schemas.openxmlformats.org/drawingml/2006/picture';
 const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PKG='http://schemas.openxmlformats.org/package/2006/relationships',CT='http://schemas.openxmlformats.org/package/2006/content-types',XMLNS='http://www.w3.org/2000/xmlns/';
 export const IMAGE_REL=R+'/image';
 type ImageInline=Extract<Inline,{type:'image'}>;
-export interface MediaGraph{resources:Record<string,ImageResource>;byRelationship:Map<string,string>;byResource:Map<string,string>;usedDrawingIds:Set<number>}
-export interface MediaPlan{relationships:ReadonlyMap<string,string>;additions:readonly {id:string;path:string;resource:DeepReadonly<ImageResource>}[]}
+export interface MediaGraph{resources:Record<string,ImageResource>;byRelationship:Map<string,string>;byResource:Map<string,string>;usedDrawingIds:Set<number>;embeddedPackages:Set<string>;embeddedObjects:Map<string,EmbeddedWorkbookSource>;mismatchedPreviews:Set<string>;usedEmbeddedPreviews:Set<string>}
+export interface MediaPlan{relationships:ReadonlyMap<string,string>;additions:readonly {id:string;path:string;resource:DeepReadonly<ImageResource>}[];embeddedObjects:ReadonlyMap<string,EmbeddedWorkbookSource>;mismatchedPreviews:ReadonlySet<string>}
 function valid(v:unknown,reason:string):asserts v{if(!v)throw new OfficeError('unsupported','DOCX image profile: '+reason);}
 function element(el:Element,ns:string,n:string):void{valid(el.namespaceURI===ns&&el.localName===n,'Expected '+n);}
 function attrs(el:Element,allowed:readonly string[]=[]):void{
@@ -32,14 +33,15 @@ function zeros(el:Element,keys:readonly string[]):void{attrs(el,keys);empty(el);
 function positiveSize(el:Element):{width:number;height:number}{attrs(el,['cx','cy']);empty(el);return {width:integer(el,'cx',1),height:integer(el,'cy',1)};}
 function readNonvisual(el:Element,positive:boolean):{id:number;name:string}{attrs(el,['id','name','descr','title']);empty(el);const id=integer(el,'id',positive?1:0,0x7fffffff);valid(!el.getAttribute('descr')&&!el.getAttribute('title'),'Image alt metadata not supported by this profile');const name=el.getAttribute('name');valid(name!==null&&name.length<=512&&!/[\x00-\x1f\x7f]/.test(name),'Invalid image name');return {id,name};}
 export function loadMedia(pkg:OpcPackage,main:string):MediaGraph{
-  const g:MediaGraph={resources:Object.create(null),byRelationship:new Map(),byResource:new Map(),usedDrawingIds:new Set()};
+  const g:MediaGraph={resources:Object.create(null),byRelationship:new Map(),byResource:new Map(),usedDrawingIds:new Set(),embeddedPackages:new Set(),embeddedObjects:new Map(),mismatchedPreviews:new Set(),usedEmbeddedPreviews:new Set()};
   let size=0;
   for(const r of pkg.relationships.get(main)??[]){
+    if(r.type===R+'/package'){g.embeddedPackages.add(r.id);continue;}
     if(r.type!==IMAGE_REL)continue;
     valid(r.mode==='Internal'&&r.targetPart&&r.fragment===null,'External or invalid image target');
     const data=pkg.parts.get(r.targetPart),type=pkg.contentTypes.get(r.targetPart);
     valid(data&&(type==='image/png'||type==='image/jpeg'),'Unsupported image content type');
-    const resource=makeImageResource(data);valid(resource.mimeType===type,'Image type mismatch');
+    const resource=makeImageResource(data);if(resource.mimeType!==type)g.mismatchedPreviews.add(r.id);
     valid(!Object.hasOwn(g.resources,resource.id),'Duplicate media content uses different relationships');
     size+=resource.byteLength;valid(size<=16*1024*1024,'Document image payload budget exceeded');
     g.resources[resource.id]=resource;g.byRelationship.set(r.id,resource.id);g.byResource.set(resource.id,r.id);
@@ -64,7 +66,7 @@ export function readInlinePicture(drawing:Element,graph:MediaGraph,id:string):Im
   const [pic]=seq(data!,[[PIC,'pic']]);attrs(pic!);const [nv,fill,sp]=seq(pic!,[[PIC,'nvPicPr'],[PIC,'blipFill'],[PIC,'spPr']]);
   attrs(nv!);const [cnv,props]=seq(nv!,[[PIC,'cNvPr'],[PIC,'cNvPicPr']]);const pictureProps=readNonvisual(cnv!,false);attrs(props!);empty(props!);
   attrs(fill!);const [blip,stretch]=seq(fill!,[[A,'blip'],[A,'stretch']]);attrs(blip!,['r:embed']);empty(blip!);
-  const rel=blip!.getAttributeNS(R,'embed')??'',resourceId=graph.byRelationship.get(rel);valid(resourceId,'Missing embedded image relationship');
+  const rel=blip!.getAttributeNS(R,'embed')??'',resourceId=graph.byRelationship.get(rel);valid(resourceId&&!graph.mismatchedPreviews.has(rel),'Missing embedded image relationship or image type mismatch');
   attrs(stretch!);const [rect]=seq(stretch!,[[A,'fillRect']]);attrs(rect!);empty(rect!);
   attrs(sp!);const [transform,geometry]=seq(sp!,[[A,'xfrm'],[A,'prstGeom']]);attrs(transform!);
   const [off,ext]=seq(transform!,[[A,'off'],[A,'ext']]);zeros(off!,['x','y']);const second=positiveSize(ext!);
@@ -85,10 +87,11 @@ export function planMedia(resources:Readonly<Record<string,DeepReadonly<Resource
     valid(!used.has(id)&&!source?.parts.has(path),'Image relationship or part collision');used.add(id);
     relationships.set(resource.id,id);additions.push({id,path,resource});
   }
-  return {relationships,additions};
+  return {relationships,additions,embeddedObjects:baseline?.embeddedObjects??new Map(),mismatchedPreviews:baseline?.mismatchedPreviews??new Set()};
 }
 export function writeInlinePicture(image:DeepReadonly<ImageInline>,plan:MediaPlan,serial:number):string{
-  const rel=plan.relationships.get(image.resourceId);valid(rel,'Missing image resource in save plan');
+  if(image.nativeEmbeddedWorkbookId)return writeEmbeddedWorkbook(image,plan.embeddedObjects);
+  const rel=plan.relationships.get(image.resourceId);valid(rel&&!plan.mismatchedPreviews.has(rel),'Missing image resource in save plan or preview-only image type mismatch');
   const {width,height}=image;valid(Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0&&width<=100000000&&height<=100000000,'Image geometry exceeds DrawingML limits');
   const escape=(v:string)=>{valid(v.length<=512&&!/[\x00-\x1f\x7f]/.test(v),'Invalid picture name');return v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');};
   const drawingName=escape(image.drawingName??'Picture '+serial),pictureName=escape(image.pictureName??'Picture '+serial);

@@ -44,12 +44,12 @@ export function insertImageAt(s:DocumentSnapshot,paragraphId:string,start:number
   return patchCommand(s,'WRT-03',[...operations,{op:'set',path:[...p.parent,p.block,'runs'],value:[...left,image,...right]}]);
 }
 export function resizeInlineImage(s:DocumentSnapshot,id:string,width:number):DocumentCommand{
-  const loc=locate(s,id),r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
+  const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
   const height=Math.max(1,Math.round(width*r.pixelHeight/r.pixelWidth));geometry(loc.contentWidth,loc.contentHeight,width,height);
   return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
 }
 export function removeInlineImage(s:DocumentSnapshot,id:string):DocumentCommand{
-  const loc=locate(s,id);
+  const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');
   // Keep original resource bytes. Undo may still refer to them.
   if(loc.runs.length===1&&loc.siblings.length>1&&!loc.inCell)
     return patchCommand(s,'WRT-03',[{op:'splice',path:loc.parent,index:loc.block,deleteCount:1,items:[]}]);

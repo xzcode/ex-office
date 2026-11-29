@@ -28,7 +28,7 @@ function parse(value:unknown):Fragment{
     assert(p.type==='paragraph'&&p.styleId===undefined&&!p.nativeBookmarks&&!p.nativeMissingStyleId&&Object.keys(p.style??{}).every(k=>(PARA as readonly string[]).includes(k)),'invalid','Clipboard paragraph styles must be direct');
     for(const run of p.runs){
       if(run.type==='text')assert(run.styleId===undefined&&Object.keys(run.style??{}).every(k=>(CHAR as readonly string[]).includes(k)),'invalid','Clipboard run styles must be direct');
-      else if(run.type==='image')used.add(run.resourceId);
+      else if(run.type==='image'){assert(!run.nativeEmbeddedWorkbookId,'unsupported','Embedded workbooks are source-owned and cannot be copied');used.add(run.resourceId);}
     }
   }
   for(const [id,r] of Object.entries(f.resources)){validateImageResource(r);assert(used.has(id),'invalid','Unreferenced clipboard resource');}
@@ -44,7 +44,7 @@ export function copyWriterFragment(snapshot:DocumentSnapshot,range:WriterRange):
         const effective=resolveTextStyle(base,model.styles,r.styleId?[r.styleId]:[],r.style??{}).style;
         return {id:allocate(),type:'text' as const,text:r.text,style:pick(effective,CHAR)};
       }
-      if(r.type==='image'){const resource=model.resources[r.resourceId];validateImageResource(resource);resources[r.resourceId]=cloneData(resource);}
+      if(r.type==='image'){assert(!r.nativeEmbeddedWorkbookId,'unsupported','Embedded workbooks are source-owned and cannot be copied');const resource=model.resources[r.resourceId];validateImageResource(resource);resources[r.resourceId]=cloneData(resource);}
       return {...r,id:allocate()};
     });
     paragraphs.push({id:allocate(),type:'paragraph',style:pick(base,PARA),runs:runs.length?runs:[{id:allocate(),type:'text',text:''}]});
