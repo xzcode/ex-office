@@ -35,6 +35,7 @@ export function replaceWriterRange(snapshot:DocumentSnapshot,range:WriterRange,r
   if(r.first.block===r.last.block&&!/[\r\n]/.test(replacement)){
     return {command:replaceParagraphRange(snapshot,r.first.paragraph.id,r.start,r.end,replacement,operationId),caret:{paragraphId:r.first.paragraph.id,offset:r.start+replacement.length}};
   }
+  assert(r.segments.every(s=>!s.paragraph.nativeBookmarks),'unsupported','Structural range editing across source bookmarks is not supported');
   const lines=replacement.replace(/\r\n?/g,'\n').split('\n');
   assert(lines.length<=10000,'limit','Pasted paragraph count exceeds budget');
   const allocate=writerIdAllocator(operationId),used=new Set<string>(),template=templateAt(r.first.runs,r.start);

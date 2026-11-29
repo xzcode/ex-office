@@ -33,7 +33,9 @@ export interface DocumentBase {
 }
 export interface TextRun { id: string; type: 'text'; text: string; styleId?: string; style?: TextStyle }
 export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string };
-export interface Paragraph { id: string; type: 'paragraph'; styleId?: string; /** Dangling DOCX paragraph style reference, not an invented named style. */ nativeMissingStyleId?:string; style?: TextStyle; runs: Inline[] }
+/** Source-owned, zero-width Word bookmark marker at a paragraph edge. */
+export type WriterBookmarkMarker = {edge:"start"|"end";kind:"start";id:number;name:string}|{edge:"start"|"end";kind:"end";id:number};
+export interface Paragraph { id: string; type: 'paragraph'; styleId?: string; /** Dangling DOCX paragraph style reference, not an invented named style. */ nativeMissingStyleId?:string; nativeBookmarks?:readonly WriterBookmarkMarker[]; style?: TextStyle; runs: Inline[] }
 /** Merged cells occupy a rectangular grid; only the top-left anchor owns
  * content. Covered slots reference that anchor and never hold hidden blocks. */
 export interface TableCell { id: string; blocks: WriterBlock[]; merge?: {rows:number;columns:number}; coveredBy?:string }
@@ -56,6 +58,10 @@ export interface WriterPageStory extends WriterStoryParagraph {kind:WriterStoryK
 export const WRITER_IMPLICIT_MARGIN=1440*635;
 export interface WriterSection { id: string; nativeImplicitMargins?:true; storyRefs?:WriterStoryRefs; differentFirstPage?:true; pageNumberStart?:number; pageExtras?: {headerDistance?:number;footerDistance?:number;columnSpace?:number;docGridLinePitch?:number}; page: { width: number; height: number; margins: { top: number; right: number; bottom: number; left: number } }; blocks: WriterBlock[] }
 export interface WriterDocument extends DocumentBase { kind: 'writer'; sections: WriterSection[]; defaultParagraphStyleId?:string; numbering?:WriterNumbering; pageStories?:Record<string,WriterPageStory>; differentEvenOddPages?:true }
+/** Ordered anchors. Only top-level body paragraphs are admitted. */
+export function writerBookmarkAnchors(doc:DeepReadonly<WriterDocument>){
+  return doc.sections.flatMap(s=>s.blocks.flatMap(p=>p.type==='paragraph'?(p.nativeBookmarks??[]).map(marker=>({paragraphId:p.id,marker})):[]));
+}
 
 export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string } | { kind: 'number'; value: number } | { kind: 'boolean'; value: boolean } | { kind: 'error'; value: '#NULL!' | '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#NUM!' | '#N/A' } | { kind: 'formula'; source: string };
 export type CellBorderSide='left'|'right'|'top'|'bottom';
@@ -395,16 +401,29 @@ export function validateDocument(value: unknown): OfficeDocument {
       assert(!textOnly && (inline.type === 'tab' || inline.type === 'line-break') && Object.keys(inline).length === 2, 'invalid', 'Unsupported inline model');
     }
   };
+  const bookmarkIds=new Set<number>(),bookmarkNames=new Set<string>(),openBookmarks=new Set<number>();let bookmarkCount=0;
   const block = (candidate: unknown, depth = 0): void => {
     assert(depth <= 64, 'limit', 'Table nesting budget exceeded');
-    const value = object(candidate, ['id', 'type', 'styleId', 'style', 'runs', 'columnWidths', 'rows', 'cellPadding', 'border', 'nativeTable','nativeMissingStyleId']); id(value.id);
+    const value = object(candidate, ['id', 'type', 'styleId', 'style', 'runs', 'columnWidths', 'rows', 'cellPadding', 'border', 'nativeTable','nativeMissingStyleId','nativeBookmarks']); id(value.id);
     if (value.type === 'paragraph') {
       assert(!['rows','columnWidths','cellPadding','border','nativeTable'].some(k=>k in value), 'invalid', 'Unexpected paragraph fields');
       if(value.nativeMissingStyleId!==undefined){const missing=value.nativeMissingStyleId;assert(typeof missing==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(missing)&&!['__proto__','constructor','prototype'].includes(missing)&&!Object.hasOwn(styles,missing)&&value.styleId===undefined,'invalid','Invalid unresolved native paragraph style');}
+      if(value.nativeBookmarks!==undefined){
+        assert(depth===0,'unsupported','Bookmarks in table cells require a later adapter');
+        let tail=false;for(const raw of list(value.nativeBookmarks,1)){
+          assert(++bookmarkCount<=4096,'limit','Bookmark marker budget exceeded');
+          const m=object(raw,['edge','kind','id','name']);integer(m.id,0,2147483647);const key=Number(m.id);
+          assert(m.edge==='start'||m.edge==='end','invalid','Invalid bookmark edge');assert(!tail||m.edge==='end','invalid','Bookmark edges out of order');tail ||= m.edge==='end';
+          if(m.kind==='start'){
+            assert(typeof m.name==='string'&&/^[\p{L}_][\p{L}\p{N}_]{0,39}$/u.test(m.name),'unsupported','Unsupported bookmark name');
+            const name=m.name.toLowerCase();assert(!bookmarkIds.has(key)&&!bookmarkNames.has(name),'invalid','Duplicate bookmark identity');bookmarkIds.add(key);bookmarkNames.add(name);openBookmarks.add(key);
+          }else{assert(m.kind==='end'&&m.name===undefined&&openBookmarks.delete(key),'invalid','Unmatched bookmark end');}
+        }
+      }
       optionalId(value.styleId, styles); if(value.styleId!==undefined){const ref=styles[String(value.styleId)];assert(isRecord(ref)&&(ref.kind===undefined||ref.kind==='paragraph'),'invalid','Paragraph requires a paragraph style');} if (value.style !== undefined){validateTextStyle(value.style);writerRunDecoration(value.style,false);listReference(value.style,true);}
       list(value.runs).forEach((item) => run(item));
     } else if (value.type === 'table') {
-      assert(!['runs', 'style', 'styleId','nativeMissingStyleId'].some((key) => key in value), 'invalid', 'Unexpected table fields');
+      assert(!['runs', 'style', 'styleId','nativeMissingStyleId','nativeBookmarks'].some((key) => key in value), 'invalid', 'Unexpected table fields');
       if(value.nativeTable!==undefined){const n=object(value.nativeTable,['styleId','autoWidth','autoLayout','directPadding','directBorder','look']);assert(Object.keys(n).length>0,'invalid','Empty native table metadata');if(n.styleId!==undefined)assert(n.styleId==='TableNormal'||n.styleId==='TableGrid','invalid','Unsupported native table style');for(const key of ['autoWidth','autoLayout','directPadding','directBorder'])if(n[key]!==undefined)assert(n[key]===true,'invalid','Invalid native table flag');if(n.look!==undefined){integer(n.look,0,0x7e0);assert((Number(n.look)&~0x7e0)===0,'invalid','Invalid table look mask');}}
       const widths = list(value.columnWidths, 1); widths.forEach((width) => integer(width, 1));
       assert(widths.length<=64&&widths.reduce<number>((sum,w)=>sum+Number(w),0)<=Number.MAX_SAFE_INTEGER,'limit','Table width budget exceeded');
@@ -477,6 +496,7 @@ export function validateDocument(value: unknown): OfficeDocument {
       if(section.nativeImplicitMargins!==undefined)assert(section.nativeImplicitMargins===true&&Object.values(margins).every(n=>n===WRITER_IMPLICIT_MARGIN)&&stories===undefined&&section.storyRefs===undefined&&!(section.pageExtras as WriterSection['pageExtras'])?.headerDistance&&!(section.pageExtras as WriterSection['pageExtras'])?.footerDistance,'invalid','Implicit page margins require the default preview geometry and no running stories');
       list(section.blocks, 1).forEach((candidate) => block(candidate));
     });
+    assert(openBookmarks.size===0,'invalid','Unmatched bookmark start');
   } else if (model.kind === 'sheets') {
     assert(model.dateSystem === '1900' || model.dateSystem === '1904', 'invalid', 'Invalid workbook date system');
     const named=new Set<string>(),namedLower=new Set<string>(['normal']);

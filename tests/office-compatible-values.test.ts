@@ -19,7 +19,7 @@ function sameParts(before:Uint8Array,after:Uint8Array,except:string[]){
 }
 function writer(){
  const d=createDocument('writer','fixture');const p=d.sections[0]!.blocks[0]!;if(p.type!=='paragraph')throw Error();
- p.runs=[{id:'r',type:'text',text:'Original text'}];return alter(writeWriterDocx(d),'word/document.xml',s=>s.replace('<w:rPr>','<w:rPr><w:strike/>').replace('<w:p>','<w:p><w:bookmarkStart w:id="7" w:name="keep"/>').replace('</w:p>','<w:bookmarkEnd w:id="7"/></w:p>'));
+ p.runs=[{id:'r',type:'text',text:'Original text'}];return alter(writeWriterDocx(d),'word/document.xml',s=>s.replace('<w:rPr>','<w:rPr><w:strike/>').replace('<w:p>','<w:p><w:r/><w:bookmarkStart w:id="7" w:name="keep"/>').replace('</w:p>','<w:bookmarkEnd w:id="7"/></w:p>'));
 }
 function sheets(){
  const d=createDocument('sheets','fixture'),s=d.sheets[0]!;
