@@ -27,6 +27,13 @@ export interface NativeParagraphShape {lines:readonly WriterLine[];warnings:read
 export interface WriterParagraphShaper {readonly environmentId:string;shape(model:DeepReadonly<WriterDocument>,paragraph:DeepReadonly<Paragraph>,width:number):NativeParagraphShape}
 export interface WriterLayoutOptions {maxPages?:number;maxClusters?:number;cancellation?:Cancellation;paragraphShaper?:WriterParagraphShaper;numberingMarkers?:ReadonlyMap<string,WriterNumberingMarker>;skipRunningStories?:boolean}
 type ImageRun=DeepReadonly<Extract<Inline,{type:'image'}>>;
+/** Embedded workbooks have inert preview geometry. Fit only the derived
+ * preview, never its source object or relationship metadata. */
+export function fitWriterPreviewImage(image:ImageRun,available:number):ImageRun{
+  if(!image.nativeEmbeddedWorkbookId||image.width<=available)return image;
+  assert(available>=1,'unsupported','Embedded preview has no usable paragraph width');
+  return {...image,width:Math.floor(available),height:Math.max(1,Math.round(image.height*available/image.width))};
+}
 type Glyph={start:number;end:number;text:string;advance:number;ascent:number;descent:number;style:DeepReadonly<TextStyle>;request:FontRequest;kind:'text'|'tab'|'break'|'image';image?:ImageRun};
 const COMPLEX=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u202a-\u202e\u2066-\u2069]/u;
 const CJK=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
@@ -149,6 +156,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
       const emitLine=(line:WriterLine)=>{
         if(firstOutput){firstOutput=false;const marker=numberingMarkers.get(block.id);
           if(marker){
+            if(marker.level.nativeImplicitGeometry)warnings.add('writer.list-implicit-geometry-estimated');
             const measured=measureText(provider,marker.text,marker.style,paraStyle.paragraphDirection??'ltr'),advance=Math.ceil(measured.metrics.advance);
             const hanging=Math.min(marker.indent,Math.max(marker.hanging,advance+12700));if(hanging>marker.hanging)warnings.add('writer.list-marker-width-expanded');
             assert(advance<=hanging,'unsupported','List marker exceeds available leading margin');
@@ -187,6 +195,10 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
         finish();return;
       }
       const {glyphs,style,minimum}=glyphsFor(model,block,provider,warnings,charge,check);
+      for(const glyph of glyphs)if(glyph.image){
+        const fit=fitWriterPreviewImage(glyph.image,g.bodyWidth-Math.max(0,g.first));
+        if(fit!==glyph.image){warnings.add('writer.embedded-preview-scaled');glyph.image=fit;glyph.advance=fit.width;glyph.ascent=fit.height;}
+      }
       const indent=g.left;
       if((style.indent??0)<0)warnings.add('writer.negative-indent-limited');
       const available=g.bodyWidth;
@@ -339,12 +351,14 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
     const planTable=(table:DeepReadonly<Table>):TablePlan=>{
       const pad=table.cellPadding??{top:38100,right:57150,bottom:38100,left:57150};
       const totalWidth=table.columnWidths.reduce((a,b)=>a+b,0);
-      assert(totalWidth<=usableWidth,'unsupported','Table exceeds page content width');
+      const tableIndent=table.nativeTable?.indent??0;assert(totalWidth+tableIndent<=usableWidth,'unsupported','Table exceeds page content width');
+      if(table.nativeTable?.preferredWidths)warnings.add('writer.table-preferred-width-estimated');
+      if(table.nativeTable?.implicitBorderSize)warnings.add('writer.table-border-size-estimated');
       assert(table.columnWidths.every(w=>w>pad.left+pad.right),'unsupported','Table cell has no content width');
       warnings.add('writer.table-row-pagination');
       // Lay out only owning cells. A row-spanning anchor is a single
       // rectangle; covered slots have neither text nor interior borders.
-      const xPositions=[m.left];
+      const xPositions=[m.left+tableIndent];
       for(const width of table.columnWidths)xPositions.push(xPositions.at(-1)!+width);
       type LaidCell={box:WriterTableCellBox;lines:WriterLine[];height:number;rowSpan:number};
       const laidRows:LaidCell[][]=table.rows.map(()=>[]);

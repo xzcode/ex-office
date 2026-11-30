@@ -43,7 +43,7 @@ function children(e:Element):Element[]{
 function attrs(e:Element,allowed:readonly string[]){
   for(let i=0;i<e.attributes.length;i++){
     const a=e.attributes.item(i)!;if(a.namespaceURI===NS)continue;
-    const k=a.namespaceURI===R?'r:'+a.localName:a.namespaceURI===W?'w:'+a.localName:a.namespaceURI===W14?'w14:'+a.localName:a.namespaceURI===O?'o:'+a.localName:a.namespaceURI?'?'+a.name:a.name;
+    const k=a.namespaceURI===R?'r:'+a.localName:a.namespaceURI===W?'w:'+a.localName:a.namespaceURI===W14?'w14:'+a.localName:a.namespaceURI===O?'o:'+a.localName:a.namespaceURI===V?'v:'+a.localName:a.namespaceURI?'?'+a.name:a.name;
     valid(allowed.includes(k)&&a.value.length<=512&&!/[\x00-\x1f\x7f]/.test(a.value),'Unsupported object attribute '+k);
   }
 }
@@ -51,19 +51,41 @@ function stableId(s:string|null):s is string{return !!s&&/^[A-Za-z0-9_][A-Za-z0-
 function geometry(style:string|null):{width:number;height:number}{
   const parsed=new Map<string,number>();
   for(const part of (style??'').split(';').map(s=>s.trim()).filter(Boolean)){
+    // Common producer writes these inert zero-percent hints twice.
+    if(/^mso-(?:width|height)-percent\s*:\s*0$/i.test(part))continue;
     const m=/^(width|height)\s*:\s*(\d{1,4}(?:\.\d{1,6})?)pt$/i.exec(part);
     valid(m&&!parsed.has(m[1]!.toLowerCase()),'Only inline point-sized preview geometry is supported');
     const emu=Math.round(Number(m[2])*20*EMU_PER_TWIP);valid(emu>0&&emu<=100_000_000,'Preview geometry bounds');parsed.set(m[1]!.toLowerCase(),emu);
   }
   const width=parsed.get('width'),height=parsed.get('height');valid(width&&height,'Explicit preview width and height required');return {width,height};
 }
+/** Only the known stock rectangular picture shape template is admitted.
+ * Its formula strings are compared, never evaluated or sent to the renderer. */
+function readStockPictureTemplate(template:Element,graph:MediaGraph):void{
+ const exact=(e:Element,ns:string,name:string,expected:Record<string,string>)=>{
+  valid(is(e,ns,name),'Unsupported VML template element');attrs(e,Object.keys(expected));
+  for(const [key,value]of Object.entries(expected)){const actual=key.startsWith('o:')?e.getAttributeNS(O,key.slice(2)):key.startsWith('v:')?e.getAttributeNS(V,key.slice(2)):e.getAttribute(key);
+   valid(actual===value||(key==='o:spt'&&actual==='75.0'),'Unsupported stock VML template attribute');}
+ };
+ valid(!graph.embeddedShapeType,'Duplicate VML picture template');
+ exact(template,V,'shapetype',{id:'_x0000_t75',coordsize:'21600,21600','o:spt':'75','o:preferrelative':'t',path:'m@4@5l@4@11@9@11@9@5xe',filled:'f',stroked:'f'});
+ const c=children(template);valid(c.length===4,'Unexpected VML template children');
+ exact(c[0]!,V,'stroke',{joinstyle:'miter'});valid(!children(c[0]!).length,'Nested VML stroke');
+ exact(c[1]!,V,'formulas',{});const formulas=children(c[1]!);
+ const expected=['if lineDrawn pixelLineWidth 0','sum @0 1 0','sum 0 0 @1','prod @2 1 2','prod @3 21600 pixelWidth','prod @3 21600 pixelHeight','sum @0 0 1','prod @6 1 2','prod @7 21600 pixelWidth','sum @8 21600 0','prod @7 21600 pixelHeight','sum @10 21600 0'];
+ valid(formulas.length===expected.length,'Invalid stock formula count');
+ for(const [i,f]of formulas.entries()){exact(f,V,'f',{eqn:expected[i]!});valid(!children(f).length,'Nested VML formula');}
+ exact(c[2]!,V,'path',{gradientshapeok:'t','o:connecttype':'rect','o:extrusionok':'f'});valid(!children(c[2]!).length,'Nested VML path');
+ exact(c[3]!,O,'lock',{'v:ext':'edit',aspectratio:'t'});valid(!children(c[3]!).length,'Nested VML lock');
+ graph.embeddedShapeType='_x0000_t75';
+}
 export function readEmbeddedWorkbook(object:Element,graph:MediaGraph,id:string):ImageInline{
   valid(is(object,W,'object'),'Expected object');attrs(object,['w:dxaOrig','w:dyaOrig','w14:anchorId']);
   for(const key of ['dxaOrig','dyaOrig'])if(object.hasAttributeNS(W,key)){const x=object.getAttributeNS(W,key)!;valid(/^\d{1,7}$/.test(x)&&Number(x)>0&&Number(x)<=1_000_000,'Invalid original object geometry');}
   if(object.hasAttributeNS(W14,'anchorId'))valid(/^[0-9a-f]{8}$/i.test(object.getAttributeNS(W14,'anchorId')!),'Invalid anchor ID');
-  const c=children(object);valid(c.length===2&&is(c[0]!,V,'shape')&&is(c[1]!,O,'OLEObject'),'Expected one inline raster shape and one embedded object');
+  const c=children(object);const template=c[0]&&is(c[0],V,'shapetype')?c.shift():undefined;if(template)readStockPictureTemplate(template,graph);valid(c.length===2&&is(c[0]!,V,'shape')&&is(c[1]!,O,'OLEObject'),'Expected one inline raster shape and one embedded object');
   const shape=c[0]!,ole=c[1]!;
-  attrs(shape,['id','style','o:ole']);const shapeId=shape.getAttribute('id');
+  attrs(shape,['id','style','type','o:ole']);const shapeId=shape.getAttribute('id');const type=shape.getAttribute('type');if(type!==null)valid(graph.embeddedShapeType&&type==='#'+graph.embeddedShapeType,'Unresolved VML picture template');if(template)valid(type!==null,'Unused VML picture template');
   if(shapeId!==null)valid(stableId(shapeId),'Invalid preview shape ID');
   if(shape.hasAttributeNS(O,'ole'))valid(['','t','true','1'].includes(shape.getAttributeNS(O,'ole')!),'Unsupported preview object flag');
   const {width,height}=geometry(shape.getAttribute('style'));

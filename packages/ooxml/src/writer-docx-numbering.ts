@@ -47,10 +47,10 @@ function readLevel(e:Element,index:number,single:boolean):WriterListLevel{
  if(p){attrs(p);const pc=nodes(p,['ind','tabs']),ind=pc.get('ind');valid(ind,'Missing list indentation');
   attrs(ind,['left','hanging']);valid(!children(ind).length,'Nested indentation');left=number(ind,'left',1,31680);hanging=number(ind,'hanging',1,left);
   const tabs=pc.get('tabs');if(tabs){attrs(tabs);const tab=nodes(tabs,['tab']).get('tab');valid(tab,'Missing list tab');attrs(tab,['val','pos']);valid(!children(tab).length&&['num','left'].includes(attr(tab,'val')??'')&&number(tab,'pos',1,31680)===left,'Unsupported list tab stop');}
- }else valid(single&&format==='bullet','Missing list paragraph geometry');
- // For the simple producer bullet profile, the preview fallback is 18pt / 9pt.
+ }else valid(single,'Missing list paragraph geometry');
+ // For the simple single-level producer numbering profile, the preview fallback is 18pt / 9pt.
  // Existing definitions are immutable and the source numbering XML is preserved.
- return {format,start,pattern,indent:left*EMU_PER_TWIP,hanging:hanging*EMU_PER_TWIP,alignment:alignment==='left'?'start':alignment==='right'?'end':'center',...(restart===0&&index>0?{neverRestart:true}:{}),...(symbolBullet?{symbolBullet:true}:{}),...paint};
+ return {format,start,pattern,indent:left*EMU_PER_TWIP,hanging:hanging*EMU_PER_TWIP,alignment:alignment==='left'?'start':alignment==='right'?'end':'center',...(!p?{nativeImplicitGeometry:true as const}:{}),...(restart===0&&index>0?{neverRestart:true}:{}),...(symbolBullet?{symbolBullet:true}:{}),...paint};
 }
 export interface NumberingSource {path:string;numbering:WriterNumbering;maxAbstractId:number}
 export function readNumbering(path:string,bytes:Uint8Array,options:ContainerOptions):NumberingSource{
@@ -111,7 +111,8 @@ export function addNumberingParts(parts:Map<string,Uint8Array>,main:string,sourc
    valid(l.indent%EMU_PER_TWIP===0&&l.hanging%EMU_PER_TWIP===0,'List indentation precision');
    const elements=[property('start',l.start),property('numFmt',l.format)];
    if(l.neverRestart)elements.push(property('lvlRestart',0));
-   elements.push(property('suff','tab'),property('lvlText',l.symbolBullet?'\uf0b7':l.pattern),property('lvlJc',l.alignment==='start'?'left':l.alignment==='end'?'right':'center'),node('pPr',{},[node('tabs',{},[node('tab',{val:'num',pos:l.indent/EMU_PER_TWIP})]),node('ind',{left:l.indent/EMU_PER_TWIP,hanging:l.hanging/EMU_PER_TWIP})]));
+   elements.push(property('suff','tab'),property('lvlText',l.symbolBullet?'\uf0b7':l.pattern),property('lvlJc',l.alignment==='start'?'left':l.alignment==='end'?'right':'center'));
+   if(!l.nativeImplicitGeometry)elements.push(node('pPr',{},[node('tabs',{},[node('tab',{val:'num',pos:l.indent/EMU_PER_TWIP})]),node('ind',{left:l.indent/EMU_PER_TWIP,hanging:l.hanging/EMU_PER_TWIP})]));
    const rPr:Element[]=[];
    if(l.symbolBullet)rPr.push(node('rFonts',{ascii:'Symbol',hAnsi:'Symbol',hint:'default'}));
    if(l.markerColor){const c=l.markerColor;valid(c.kind==='rgba'&&c.alpha===255,'Marker color requires opaque RGB');rPr.push(property('color',[c.red,c.green,c.blue].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()));}
