@@ -344,3 +344,17 @@ Next: continue the remaining Excel formatting/formulas and PPT semantic profiles
 ## 2026-11-30 — integrated M7 exit / dev.5 candidate
 
 The bounded M7 development work is consolidated rather than extended as an indefinite list of sub-batches. See [M7-EXIT.md](M7-EXIT.md) for final scope, producer compatibility, independent readback, 338/338 core checks, Linux native validation, diagnostic benchmark values and outstanding gates. Exact candidate CI/preview distribution is required; dev.4 stays published. Historical entries above describe their respective source revisions and do not supersede current master.
+
+
+## 2026-11-30 — M7 development-preview delivery completed
+
+[v0.1.0-dev.5](https://github.com/xzcode/office-ex/releases/tag/v0.1.0-dev.5) is publicly published as a non-draft development prerelease, release ID 463050959, published at 2026-11-30T07:49:39Z. [PR #7](https://github.com/xzcode/office-ex/pull/7) merged into master at `f13281ad8996c7c301d93b082873b2c63aab374f` (tree `c57c8f30e80f8368369fdb5d4c466d0d46943936`). The PR workflow passed, but its checkout was the temporary merge commit, so publication intentionally uses exact post-merge master [CI 46375797108](https://github.com/xzcode/office-ex/actions/runs/46375797108). All required verify and Windows/macOS/Linux package jobs passed; 338/338 core tests, 18 independent interoperability scripts, license audit, six-format native create/save/reopen, eight associations without taking over default apps, independent-window file open and native installation/removal passed in the tested profiles. The [publication workflow 46376167282](https://github.com/xzcode/office-ex/actions/runs/46376167282) succeeded using verified artifacts office-ex-preview-win32-x64 15357085389, office-ex-preview-linux-x64 15356667812, office-ex-preview-darwin-arm64 15356097823. Public tag points to the exact source above; all 20 uploaded release assets carry SHA-256 digests and passed the publisher's hash/size checks. Previous tags and releases remain unchanged.
+
+Primary installers (bytes / SHA-256):
+- Office-EX-0.1.0-dev.5-darwin-arm64.dmg: 153320193 / `6ecddfc86afb895a391bd06ecd07e5dc6767fedc3320d3f18041f5f1929bd6d8`
+- Office-EX-0.1.0-dev.5-linux-x64.deb: 112903370 / `ac90243e4bbd645f0aba12d061cf042dedd727f804dcfb8428f3432d7fabc278`
+- Office-EX-0.1.0-dev.5-win32-x64-setup.exe: 129319932 / `8bd73cc7829aa236411c75fc151d986d123b2deecc798426a7006d24bed79bdf`
+
+[SHA256SUMS](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/SHA256SUMS) · [Release evidence](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/preview-release-evidence.json).
+
+M7 is complete for the bounded development-preview delivery scope. This does not certify full Office compatibility, the original private document's end-to-end editing, formal publisher trust, comprehensive performance, human locale review, physical IME/printing or reference Office fidelity. Formal release gates remain open and unchanged. Any subsequent development should start from the released master baseline and use separate tracked objectives; do not reopen M7 as an endless sequence or claim unsupported features are verified.

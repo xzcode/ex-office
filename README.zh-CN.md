@@ -8,38 +8,38 @@ Office EX 使用 TypeScript 开发，作为桌面应用运行。文档模型、�
 
 ## 下载
 
-当前已发布的最新开发预览版为 **[v0.1.0-dev.4](https://github.com/xzcode/office-ex/releases/tag/v0.1.0-dev.4)**。
+当前已发布的最新开发预览版为 **[v0.1.0-dev.5](https://github.com/xzcode/office-ex/releases/tag/v0.1.0-dev.5)**。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.4/Office-EX-0.1.0-dev.4-win32-x64-setup.exe) |
-| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.4/Office-EX-0.1.0-dev.4-darwin-arm64.dmg) |
-| Linux x64 | [下载 DEB](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.4/Office-EX-0.1.0-dev.4-linux-x64.deb) |
+| Windows x64 | [下载 EXE](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/Office-EX-0.1.0-dev.5-win32-x64-setup.exe) |
+| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/Office-EX-0.1.0-dev.5-darwin-arm64.dmg) |
+| Linux x64 | [下载 DEB](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/Office-EX-0.1.0-dev.5-linux-x64.deb) |
 
-查看[全部版本](https://github.com/xzcode/office-ex/releases)、[SHA-256 校验文件](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.4/SHA256SUMS)及[发布验收记录](https://github.com/xzcode/office-ex/actions/runs/45955956363)。
+查看[全部版本](https://github.com/xzcode/office-ex/releases)、[SHA-256 校验文件](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/SHA256SUMS)及[发布验收记录](https://github.com/xzcode/office-ex/actions/runs/46375797108)。
 
 目前为开发预览版，而非正式生产版本。Windows 安装包尚未签名，macOS 应用采用临时签名且未公证。请保持系统安全保护开启，并备份重要文档。
 
 ## 功能
 
-已发布的 dev.4 预览版实现并验证了以下功能的约定子集。
+已发布的 dev.5 预览版实现并验证了以下功能的约定子集。
 
 | 模块 | 功能 |
 | --- | --- |
-| Writer 文字 | DOC / DOCX 编辑、文字样式、表格与合并单元格、分节排版、页眉页脚、自动页码、首页及奇偶页、多段落页眉页脚、段落分页 |
-| Sheets 表格 | XLS / XLSX 编辑、虚拟化单元格网格、格式设置、48 个公式函数、条件格式、基础柱状图、折线图和饼图、富文本及普通命名样式 |
-| Slides 演示 | PPT / PPTX 编辑、文本及图形、图片、组合、原生合并表格及单元格格式、对齐和等距排列、演示模式 |
+| Writer 文字 | DOC / DOCX 编辑、文字样式、表格与合并单元格、分节排版、页眉页脚、自动页码、首页及奇偶页、多段落页眉页脚、段落分页、源书签与生成器格式保留、嵌入工作簿静态预览 |
+| Sheets 表格 | XLS / XLSX 编辑、虚拟化单元格网格、格式设置、48 个公式函数、条件格式、基础柱状图、折线图和饼图、富文本及普通命名样式、受支持 XLSX/BIFF8 XLS 的斜线和四边独立边框 |
+| Slides 演示 | PPT / PPTX 编辑、文本及图形、图片、组合、原生合并表格、富文本选区与段落编辑、单元格格式、对齐和等距排列、演示模式 |
 | PDF | PDF 阅读与受支持文档的导出 |
 | 桌面 | 默认独立文档窗口（可选标签页）、八种文件关联、标题栏拖动及面板调宽、撤销重做、原格式保存与另存、历史备份、崩溃恢复、主题、22 个界面语言区域 |
 
-在受支持范围内保留原始文件的原生部件。对于超出编辑能力的复杂文档，采用保护策略，避免静默丢弃或扁平化内容。嵌入式 Office 对象、部分生成器的简化编号、未定义样式引用、旧版二进制格式、高级排版、公式、图表、表格、打印、无障碍与参考 Office 排版精度尚未全面兼容。内部 .oex 草稿不是 Microsoft Office 格式。
+在受支持范围内保留原始文件的原生部件，支持受控 DOCX、XLSX、PPTX 文本和数值的保留式兼容编辑。对于超出编辑能力的复杂文档，采用保护策略，避免静默丢弃或扁平化内容。嵌入式 Office 对象、部分生成器的简化编号、未定义样式引用、旧版二进制格式、高级排版、公式、图表、表格、打印、无障碍与参考 Office 排版精度尚未全面兼容。内部 .oex 草稿不是 Microsoft Office 格式。
 
 ## 开发进度
 
-- **M0–M6：** 已完成开发预览版交付。dev.4 候选版本通过 316 项核心测试，以及 Windows、macOS、Linux 的原生打包和安装验收。
-- **M7.1–M7.5：** 已随 dev.4 交付。继续推进真实文档兼容性、稳定性和体验；dev.4 之后新增能力属于后续开发版本。
+- **M0–M7：** 开发预览版交付完成。dev.5 发布源码通过 338 项核心测试、18 组独立互操作脚本，以及 Windows、macOS、Linux 原生打包与安装验收。
+- **正式生产版本：** 尚未达到完整验收门槛；高级 Office 结构、更广泛旧格式兼容、参考 Office 精度、性能、签名、打印、物理 IME 与人工语言审校仍需验证。
 
-M7 已集中收尾并形成 dev.5 开发预览候选版本，新增保留式兼容编辑、复杂生成器 DOCX 适配、BIFF8 边框及 PPTX 富文本表格编辑。本地 338 项核心测试及独立格式回读通过，仍需候选源码三平台 CI 与预览版发布验收。以上能力尚未包含在已发布的 dev.4 安装包中。详见 [M7 收尾报告](docs/M7-EXIT.md)；与已发布安装包一致的源码请使用 [dev.4 标签](https://github.com/xzcode/office-ex/tree/v0.1.0-dev.4)。
+详见 [M7 收尾报告](docs/M7-EXIT.md)及[精确发布源码](https://github.com/xzcode/office-ex/tree/v0.1.0-dev.5)。主分支的说明文档可能比已发布的安装包源码更新。
 
 ## 从源码构建
 
