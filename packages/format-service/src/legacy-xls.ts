@@ -5,12 +5,18 @@
  * Exact reconstruction gates semantic edits; unknown records are never discarded.
  */
 import {assert,assertUnicode,OfficeError} from '@office-ex/contracts';
-import {createDocument,validateDocument,type SheetsDocument,type Sheet,type Cell,type CellStyle,type Color,type TextStyle} from '@office-ex/core';
+import {createDocument,validateDocument,type SheetsDocument,type Sheet,type Cell,type CellStyle,type CellBorderLine,type CellBorderEdge,type Color,type TextStyle} from '@office-ex/core';
 import {readCfb,writeCfb,type CfbOptions} from '@office-ex/cfb';
 import {parseFormula,serializeFormula,formulaIsSupported,WorkbookCalculator,calculationKey,type FormulaNode,type FormulaReference,type BinaryOperator,type FormulaError,type CalculatedValue,type WorkbookSnapshot} from '@office-ex/sheets';
 const MAX=32*1024*1024, MAX_RECORD=8224;
 const allowedFont=['fontFamily','fontSize','bold','italic','underline','color'];
-const allowedStyle=[...allowedFont,'alignment','verticalAlignment','wrapText','fill','border'];
+const allowedStyle=[...allowedFont,'alignment','verticalAlignment','wrapText','fill','border','borderEdges','diagonalBorder'];
+// MS-XLS CellXF / BorderStyle: left/right/top/bottom and diagonal
+// have independent line codes and 7-bit palette indices.
+const biffBorderStyles:Record<CellBorderLine,number>={thin:1,medium:2,dashed:3,dotted:4,thick:5,double:6,hair:7,mediumDashed:8,dashDot:9,mediumDashDot:10,dashDotDot:11,mediumDashDotDot:12,slantDashDot:13};
+const uniformBorderWidths:Readonly<Record<string,number>>={thin:9525,medium:25400,thick:38100};
+const borderSides=['left','right','top','bottom'] as const;
+
 const errors:Record<FormulaError,number>={'#NULL!':0,'#DIV/0!':7,'#VALUE!':15,'#REF!':23,'#NAME?':29,'#NUM!':36,'#N/A':42};
 const funcs:Record<string,number>={COUNT:0,IF:1,SUM:4,AVERAGE:5,MIN:6,MAX:7,ABS:24,ROUND:27,AND:36,OR:37,NOT:38,COUNTA:169};
 const operators:Record<BinaryOperator,number>={'+':3,'-':4,'*':5,'/':6,'^':7,'&':8,'<':9,'<=':10,'=':11,'>=':12,'>':13,'<>':14};
@@ -89,7 +95,15 @@ function styleTables(doc:WorkbookSnapshot){
     const h=s.alignment?({start:1,center:2,end:3,justify:5})[s.alignment]:0;
     const v=s.verticalAlignment?({top:0,center:1,bottom:2})[s.verticalAlignment]:2;
     let b1=0,b2=0,fill=0x20c0;
-    if(s.border){const line=({9525:1,25400:2,38100:5} as Record<number,number>)[s.border.width];ok(line,'Only uniform thin, medium or thick border supported');const c=color(s.border.color,0x40);b1=line*0x1111|(c<<16)|(c<<23);b2=c|(c<<7);}
+    let edges=s.borderEdges;
+    if(s.border){const line=Object.keys(uniformBorderWidths).find(k=>uniformBorderWidths[k]===s.border!.width);ok(line,'Only uniform thin, medium or thick border supported');edges=Object.fromEntries(borderSides.map(side=>[side,{line:line as CellBorderLine,color:s.border!.color}]));}
+    for(const [i,side] of borderSides.entries()){
+      const edge=edges?.[side];if(!edge)continue;
+      const line=biffBorderStyles[edge.line],ci=color(edge.color,0x40);ok(line,'Unsupported border line');
+      b1|=line<<(i*4);
+      if(i<2)b1|=ci<<(16+i*7);else b2|=ci<<((i-2)*7);
+    }
+    if(s.diagonalBorder){const edge=s.diagonalBorder,line=biffBorderStyles[edge.line];ok(line,'Unsupported diagonal border line');b1|=(edge.down?0x40000000:0)|(edge.up?0x80000000:0);b2|=color(edge.color,0x40)<<14|line<<21;}
     if(s.fill){b2|=1<<26;fill=color(s.fill,0x40)|(0x41<<7);}
     return cat(w16(font(f)),w16(formatId(c?.numberFormat??'General')),w16(style?0xfff5:1),Uint8Array.of(h|(s.wrapText?8:0)|(v<<4),0,0,style?0xf4:0xf8),w32(b1),w32(b2),w16(fill));
   }
@@ -169,7 +183,21 @@ export function openLegacyXls(bytes:Uint8Array,documentId:string,title='Workbook
   function style(i:number):Style{ok(i>=16&&i<xf.length,'Invalid cell XF');const x=xf[i];ok(x.length===20,'Invalid XF length');const fi=u16(x,0);ok(fi!==4&&fi-(fi>4?1:0)<fonts.length,'Invalid font index');const f=fonts[fi-(fi>4?1:0)],s:CellStyle={};
     if(fi!==0)Object.assign(s,f);
     const h=x[6]&7,v=(x[6]>>4)&7;ok([0,1,2,3,5].includes(h)&&v<=2,'Unsupported alignment');if(h)s.alignment=({1:'start',2:'center',3:'end',5:'justify'} as const)[h as 1|2|3|5];if(v!==2)s.verticalAlignment=v===0?'top':'center';if(x[6]&8)s.wrapText=true;
-    const b1=u32(x,10),b2=u32(x,14);if(b1&0xffff){const w=({1:9525,2:25400,5:38100} as Record<number,number>)[b1&15];ok(w,'Unsupported border');s.border={width:w,color:color((b1>>>16)&127)};}if((b2>>>26)&63)s.fill=color(u16(x,18)&127);
+    const b1=u32(x,10),b2=u32(x,14),edges:NonNullable<CellStyle['borderEdges']>={};
+    const readEdge=(line:number,ci:number):CellBorderEdge|undefined=>{
+      if(!line){ok(!ci,'Unrepresented border color');return;}
+      return {line:inverse(biffBorderStyles,line),color:color(ci)};
+    };
+    for(const [i,side]of borderSides.entries()){
+      const edge=readEdge((b1>>>(i*4))&15,i<2?(b1>>>(16+i*7))&127:(b2>>>((i-2)*7))&127);if(edge)edges[side]=edge;
+    }
+    const first=edges.left;
+    if(first&&Object.keys(edges).length===4&&uniformBorderWidths[first.line]&&borderSides.every(side=>JSON.stringify(edges[side])===JSON.stringify(first)))s.border={width:uniformBorderWidths[first.line]!,color:first.color};
+    else if(Object.keys(edges).length)s.borderEdges=edges;
+    const down=!!(b1&0x40000000),up=!!(b1&0x80000000),diagonal=readEdge((b2>>>21)&15,(b2>>>14)&127);
+    ok(!!diagonal===(up||down),'Unrepresented diagonal border direction');
+    if(diagonal)s.diagonalBorder={...diagonal,...(up?{up:true}:{}),...(down?{down:true}:{})};
+    if((b2>>>26)&63)s.fill=color(u16(x,18)&127);
     const format=formats.get(u16(x,2));ok(format!==undefined,'Unknown number format');return {...(Object.keys(s).length?{style:s}:{}),...(format!=='General'?{numberFormat:format}:{})};
   }
   const cachedValues:[string,CalculatedValue][]=[];d.sheets=[];let actualStrings=0;

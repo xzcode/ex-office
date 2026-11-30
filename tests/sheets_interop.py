@@ -42,4 +42,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert x.colour_map[xf.background.pattern_colour_index] == (255, 200, 100)
     assert xf.border.left_line_style == 1
     assert s.merged_cells == [(4, 5, 0, 2)] and s.horz_split_pos == s.vert_split_pos == 1
-print("Independent XLSX/openpyxl + BIFF8/xlrd interoperability passed (values, caches, styles, dates and panes).")
+    x=xlrd.open_workbook(p/'border-workbook.xls',formatting_info=True)
+    s=x.sheet_by_index(0)
+    for i in range(13):
+        b=x.xf_list[s.cell_xf_index(i,0)].border
+        assert b.left_line_style==i+1 and b.right_line_style==6 and b.top_line_style==4 and b.bottom_line_style==10
+        assert b.diag_line_style==i+1 and b.diag_up==int(i%3!=1) and b.diag_down==int(i%3!=0)
+        for attr, expected in [('left_colour_index',(10,20,30)),('right_colour_index',(80,90,100)),('top_colour_index',(110,120,130)),('bottom_colour_index',(140,150,160)),('diag_colour_index',(31,80,160))]:
+            assert x.colour_map[getattr(b,attr)]==expected
+    assert s.cell_value(0,1)==91
+    x=xlrd.open_workbook(p/'border-edited.xls',formatting_info=True);s=x.sheet_by_index(0)
+    a=x.xf_list[s.cell_xf_index(0,0)].border;b=x.xf_list[s.cell_xf_index(0,1)].border
+    assert not a.diag_up and not a.diag_down and a.diag_line_style==0 and a.bottom_line_style==10
+    assert b.diag_up and b.diag_down and b.diag_line_style==12 and x.colour_map[b.diag_colour_index]==(22,88,144) and b.left_line_style==1
+    assert s.cell_value(0,1)==91
+print("Independent XLSX/openpyxl + BIFF8/xlrd interoperability passed (values, caches, styles, dates, panes and all 13 border codes).")

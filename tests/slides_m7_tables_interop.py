@@ -55,7 +55,19 @@ def run(directory):
     with ZipFile(p/'merged.pptx') as a,ZipFile(p/'merged-edited.pptx') as b:
         for n in a.namelist():
             if n not in ['ppt/slides/slide1.xml','[Content_Types].xml']:assert a.read(n)==b.read(n),n
-    print('Independent python-pptx verifies merged rectangles, text, formats, new dimensions and unchanged source parts')
+    rich=Presentation(p/'merged-paragraph-edited.pptx').slides[0].shapes[0].table
+    c=rich.cell(2,3);assert c.is_merge_origin and c.span_height==2 and rich.cell(3,3).is_spanned
+    assert c.text=='Bold\n Tail第二行\n3,3'
+    first,second,third=c.text_frame.paragraphs
+    assert first.alignment==PP_ALIGN.CENTER and second.alignment==PP_ALIGN.CENTER
+    assert first.runs[0].font.bold and first.runs[0].font.color.rgb==RGBColor(34,68,102)
+    assert second.runs[0].text==' Tail' and second.runs[0].font.italic and second.runs[0].font.color.rgb==RGBColor(140,20,40)
+    assert second.runs[1].text=='第二行' and second.runs[1].font.underline
+    assert third.text=='3,3'
+    with ZipFile(p/'merged.pptx') as a,ZipFile(p/'merged-paragraph-edited.pptx') as b:
+        for n in a.namelist():
+            if n not in ['ppt/slides/slide1.xml','[Content_Types].xml']:assert a.read(n)==b.read(n),n
+    print('Independent python-pptx verifies merged rectangles, mixed paragraph edits, formats, dimensions and unchanged source parts')
 
 if len(sys.argv)>1:run(sys.argv[1])
 else:
