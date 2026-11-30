@@ -170,7 +170,7 @@ function readPage(el:Element,stories:Record<string,WriterPageStory>):Pick<Writer
   valid(size&&isW(size,'pgSz'),'Explicit section page size required');
   attrs(size,['w:w','w:h','w:orient']);empty(size);
   if(margins){attrs(margins,['w:top','w:right','w:bottom','w:left','w:header','w:footer','w:gutter']);empty(margins);}
-  else valid(Object.keys(stories).length===0,'Implicit page margins with running stories require a later adapter');
+  else valid(Object.values(stories).every(s=>[s,...s.additionalParagraphs??[]].every(p=>!p.text&&!p.pageNumber&&!p.after)),'Implicit page margins with nonblank running stories require a later adapter');
   const width=numberProp(size,'w',1,31680),height=numberProp(size,'h',1,31680),orientation=prop(size,'orient');
   valid(orientation===undefined||orientation===(width>height?'landscape':'portrait'),'Inconsistent page orientation');
   if(margins)valid(prop(margins,'gutter')===undefined||prop(margins,'gutter')==='0','Unsupported gutter');
@@ -295,15 +295,15 @@ function readTable(el:Element,id:string,maxWidth:number,read:(p:Element)=>Writer
   const children=elements(el);valid(children.length>=3&&isW(children[0]!,'tblPr')&&isW(children[1]!,'tblGrid'),'Explicit table properties and grid required');
   const props=children[0]!,grid=children[1]!;attrs(props);attrs(grid);
   const builtin=profile?.builtinTableStyles?.has('TableNormal')===true,native:NonNullable<Table['nativeTable']>={};
-  let width:number|undefined,padding:Table['cellPadding'],border:Table['border'],fixed=false,borderSeen=false;
+  let width:number|undefined,padding:Table['cellPadding'],border:Table['border'],fixed=false,borderSeen=false,implicitBorderSize=false,explicitBorderSize=false;
   const seen=new Set<string>();
   for(const item of elements(props)){
     const n=item.localName;valid(item.namespaceURI===W&&n!==null&&!seen.has(n),'Duplicate or unknown table property');seen.add(n);
     if(n==='tblStyle'){attrs(item,['w:val']);empty(item);const style=prop(item,'val');valid(builtin&&(style==='TableNormal'||style==='TableGrid')&&profile?.builtinTableStyles?.has(style),'Unsupported table style '+style);native.styleId=style;}
-    else if(n==='tblW'){if(prop(item,'type')==='auto'){attrs(item,['w:w','w:type']);empty(item);valid(builtin&&prop(item,'w')==='0','Unsupported auto table width');native.autoWidth=true;}else width=dxa(item,1);}
+    else if(n==='tblW'){if(prop(item,'type')==='auto'){attrs(item,['w:w','w:type']);empty(item);valid(prop(item,'w')==='0','Unsupported auto table width');native.autoWidth=true;}else width=dxa(item,1);}
     else if(n==='tblLayout'){attrs(item,['w:type']);empty(item);const kind=prop(item,'type');valid(kind==='fixed'||(builtin&&kind==='autofit'),'Unsupported table layout');fixed=kind==='fixed';}
     else if(n==='tblLook'){valid(builtin,'Table look requires a verified table style');native.look=readLook(item);}
-    else if(n==='tblInd'){valid(builtin&&dxa(item)===0,'Unsupported table indentation');}
+    else if(n==='tblInd'){const indent=dxa(item);if(indent)native.indent=indent;}
     else if(n==='tblCellMar'){
       attrs(item);const margins=elements(item);valid(margins.length===4,'Explicit cell margins required');
       const pad:Record<string,number>={};
@@ -318,23 +318,26 @@ function readTable(el:Element,id:string,maxWidth:number,read:(p:Element)=>Writer
         const value=prop(edge,'val');
         if(value==='nil'){valid(builtin&&['sz','space','color'].every(k=>prop(edge,k)===undefined)&&(spec===undefined||spec==='nil'),'Mixed or unsupported nil border');spec='nil';continue;}
         valid(value==='single'&&spec!=='nil','Only uniform single-line borders supported');
-        const size=numberProp(edge,'sz',2,96),color=prop(edge,'color')??'';
+        const missing=prop(edge,'sz')===undefined;if(missing)implicitBorderSize=true;else explicitBorderSize=true;valid(!(implicitBorderSize&&explicitBorderSize),'Mixed implicit and explicit table border sizes');const size=missing?4:numberProp(edge,'sz',2,96),color=prop(edge,'color')??'';
         valid(/^[0-9a-fA-F]{6}$/.test(color)&&(prop(edge,'space')===undefined||prop(edge,'space')==='0'),'Unsupported table border color or spacing');
         const code=size+':'+color.toUpperCase();valid(spec===undefined||spec===code,'Mixed table border styles unsupported');spec=code;
         border={width:Math.round(size*12700/8),color:{kind:'rgba',red:parseInt(color.slice(0,2),16),green:parseInt(color.slice(2,4),16),blue:parseInt(color.slice(4,6),16),alpha:255}};
       }
     }else unsupported('Unsupported table property '+n);
   }
-  valid((fixed||builtin)&&(width!==undefined||native.autoWidth)&& (padding||builtin),'Explicit or verified table geometry required');
+  valid((fixed||builtin)&&(width!==undefined||native.autoWidth),'Explicit or verified table geometry required');
+  if(implicitBorderSize)native.implicitBorderSize=true;
+  const tablePadding=padding;let perCellPadding:Table['cellPadding'],sawCellMargins=false,sawMissingCellMargins=false;
   if(!fixed)native.autoLayout=true;
   if(builtin&&padding)native.directPadding=true;
   if(builtin&&borderSeen)native.directBorder=true;
-  if(!padding)padding={...BUILTIN_TABLE_PADDING};
+  if(!padding&&builtin)padding={...BUILTIN_TABLE_PADDING};
   if(!borderSeen&&native.styleId==='TableGrid')border={...GRID_BORDER,color:{...GRID_BORDER.color}};
   const columns=elements(grid);valid(columns.length>=1&&columns.length<=64,'Table column limit exceeded');
   const columnWidths=columns.map(col=>{requireElement(col,'gridCol');attrs(col,['w:w']);empty(col);return numberProp(col,'w',1,31680)*EMU_PER_TWIP;});
   const gridWidth=columnWidths.reduce((a,b)=>a+b,0);
-  valid((native.autoWidth||gridWidth===width)&&gridWidth<=maxWidth&&columnWidths.every(w=>w>padding!.left+padding!.right),'Invalid table grid or content width');
+  valid((native.autoWidth||gridWidth===width)&&gridWidth+(native.indent??0)<=maxWidth,'Invalid table grid or content width');
+  let preferredWidths:number[]|undefined,hasPreferredWidthMismatch=false;const firstRowWidths:number[]=[];
   const rows=children.slice(2);valid(rows.length>=1&&rows.length<=500&&rows.length*columns.length<=10000,'Table cell budget exceeded');charge(rows.length*columns.length);
   type Cell=Table['rows'][number]['cells'][number];
   type Vertical={anchor:Cell;span:number};
@@ -346,18 +349,26 @@ function readTable(el:Element,id:string,maxWidth:number,read:(p:Element)=>Writer
     for(const cell of cells){
       requireElement(cell,'tc');attrs(cell);const body=elements(cell);
       valid(body.length>=2&&isW(body[0]!,'tcPr'),'Explicit cell properties and paragraph required');
-      const tcPr=body[0]!;attrs(tcPr);let cellWidth:number|undefined,span=1,vertical:'restart'|'continue'|undefined;
+      const tcPr=body[0]!;attrs(tcPr);let cellWidth:number|undefined,span=1,vertical:'restart'|'continue'|undefined,cellPad:Table['cellPadding'];
       const seen=new Set<string>();
       for(const item of elements(tcPr)){
         const n=item.localName;valid(item.namespaceURI===W&&n!==null&&!seen.has(n),'Duplicate or foreign cell property');seen.add(n);
         if(n==='tcW')cellWidth=dxa(item,1);
+        else if(n==='tcMar'){attrs(item);const margins=elements(item),pad:Record<string,number>={};valid(margins.length===4,'Explicit cell margins required');for(const child of margins){const edge=child.localName;valid(child.namespaceURI===W&&edge!==null&&(CELL_EDGES as readonly string[]).includes(edge)&&!Object.hasOwn(pad,edge),'Unsupported cell margin');pad[edge]=dxa(child);}cellPad={top:pad.top!,right:pad.right!,bottom:pad.bottom!,left:pad.left!};}
         else if(n==='gridSpan'){attrs(item,['w:val']);empty(item);span=numberProp(item,'val',1,64);}
         else if(n==='vMerge'){attrs(item,['w:val']);empty(item);const v=prop(item,'val')??'continue';valid(v==='restart'||v==='continue','Unsupported vertical merge mode');vertical=v;}
         else unsupported('Unsupported table cell property '+n);
       }
       valid(ci+span<=columns.length,'Cell span exceeds table grid');
       const width=columnWidths.slice(ci,ci+span).reduce((a,b)=>a+b,0);
-      valid(cellWidth===width,'Cell width differs from its grid span');
+      valid(cellWidth!==undefined,'Explicit cell width required');
+      if(cellPad){sawCellMargins=true;valid(!tablePadding&&!sawMissingCellMargins,'Mixed table and per-cell padding');if(perCellPadding)valid(canonicalData(perCellPadding)===canonicalData(cellPad),'Mixed per-cell margins');else perCellPadding=cellPad;padding=cellPad;}
+      else{sawMissingCellMargins=true;valid(!sawCellMargins,'Missing explicit per-cell margin');}
+      valid(padding&&width>padding.left+padding.right,'Cell padding or content width is unsupported');
+      if(ri===0&&span===1)firstRowWidths.push(cellWidth);
+      if(cellWidth!==width){valid(native.autoWidth&&fixed&&span===1&&!vertical,'Unsupported preferred cell width');hasPreferredWidthMismatch=true;}
+      if(ri>0&&firstRowWidths.length===columns.length)valid(cellWidth===firstRowWidths.slice(ci,ci+span).reduce((a,b)=>a+b,0),'Mixed row preferred widths');
+      if(hasPreferredWidthMismatch)valid(span===1&&!vertical,'Preferred-width merged cells require a later adapter');
       const slotId=(c:number)=>id+'-cell-'+ri+'-'+c;
       if(vertical==='continue'){
         const chain=previous.get(ci);valid(chain&&chain.span===span&&chain.anchor.merge,'Vertical merge has no matching preceding anchor');
@@ -379,32 +390,37 @@ function readTable(el:Element,id:string,maxWidth:number,read:(p:Element)=>Writer
     return {id:id+'-row-'+ri,cells:slots};
   });
   valid(started.every(c=>c.merge!.rows>1),'Vertical merge restart without continuation');
+  if(sawCellMargins){valid(perCellPadding&&!sawMissingCellMargins,'Mixed per-cell margins');native.cellMargins=true;}
+  if(hasPreferredWidthMismatch){valid(firstRowWidths.length===columns.length&&resultRows.every(row=>row.cells.every(c=>!c.merge&&!c.coveredBy)),'Preferred widths require unmerged rectangular cells');preferredWidths=firstRowWidths;native.preferredWidths=preferredWidths;}
+  if(!builtin&&native.autoWidth){valid(fixed&&native.cellMargins,'Auto width without verified style requires explicit uniform cell margins');native.producerFixed=true;}
+  valid(builtin||!native.styleId&&!native.autoLayout&&!native.look&&(!native.indent&&!native.cellMargins&&!native.implicitBorderSize||fixed),'Unsupported direct producer table geometry');
+  valid(padding&&columnWidths.every(w=>w>padding!.left+padding!.right),'Missing table cell padding');
   return {id,type:'table',columnWidths,cellPadding:padding,...(border?{border}:{}),...(Object.keys(native).length?{nativeTable:native}:{}),rows:resultRows};
 }
 function writeTable(table:DeepReadonly<Table>,maxWidth:number,write:(p:DeepReadonly<Paragraph>)=>string,charge:(n:number)=>void,profile?:DocxStyleProfile):string{
   const pad=table.cellPadding??TABLE_DEFAULT_PADDING;
   const exact=(n:number,min=0)=>{valid(n%EMU_PER_TWIP===0,'Table dimensions require whole twips');return twip(n,min,31680);};
   const widths=table.columnWidths.map(w=>exact(w,1)),sum=widths.reduce((a,b)=>a+b,0);
-  valid(sum<=31680&&sum*EMU_PER_TWIP<=maxWidth&&table.columnWidths.every(w=>w>pad.left+pad.right),'Table exceeds page or cell content width');
+  valid(sum<=31680&&sum*EMU_PER_TWIP+(table.nativeTable?.indent??0)<=maxWidth&&table.columnWidths.every(w=>w>pad.left+pad.right),'Table exceeds page or cell content width');
   valid(table.rows.length<=500&&widths.length<=64&&table.rows.length*widths.length<=10000,'Table cell budget exceeded');charge(table.rows.length*widths.length);
   const native=table.nativeTable,builtin=profile?.builtinTableStyles?.has('TableNormal')===true;
-  valid(!native||builtin&&(!native.styleId||profile?.builtinTableStyles?.has(native.styleId)),'Native table metadata requires its verified source styles');
+  valid(!native||builtin&&(!native.styleId||profile?.builtinTableStyles?.has(native.styleId))||!native.styleId&&!native.autoLayout&&!native.look&&(!native.autoWidth||native.producerFixed&&native.cellMargins),'Native table metadata requires verified styles or explicit fixed producer geometry');
   let properties=(native?.styleId?tag('tblStyle',{val:native.styleId}):'')+tag('tblW',native?.autoWidth?{w:0,type:'auto'}:{w:sum,type:'dxa'});
-  const inherited=native?.styleId==='TableGrid'?GRID_BORDER:undefined;
+  const inherited=native?.styleId==='TableGrid'?GRID_BORDER:undefined;if(native?.indent)properties+=tag('tblInd',{w:exact(native.indent),type:'dxa'});
   if(table.border&&(native?.directBorder||canonicalData(table.border)!==canonicalData(inherited??null))){
     const c=table.border.color;valid(c.kind==='rgba'&&c.alpha===255,'Only opaque RGB table borders supported');
     const size=Math.round(table.border.width*8/12700);valid(size>=2&&size<=96&&Math.round(size*12700/8)===table.border.width,'Table border size is not representable');
     const color=[c.red,c.green,c.blue].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
-    properties+='<w:tblBorders>'+TABLE_EDGES.map(edge=>tag(edge,{val:'single',sz:size,space:0,color})).join('')+'</w:tblBorders>';
+    properties+='<w:tblBorders>'+TABLE_EDGES.map(edge=>tag(edge,{val:'single',...(native?.implicitBorderSize?{}:{sz:size}),space:0,color})).join('')+'</w:tblBorders>';
   }else if(!table.border&&(inherited||native?.directBorder))properties+='<w:tblBorders>'+TABLE_EDGES.map(edge=>tag(edge,{val:'nil'})).join('')+'</w:tblBorders>';
   properties+=tag('tblLayout',{type:native?.autoLayout?'autofit':'fixed'});
-  if(!builtin||native?.directPadding||canonicalData(pad)!==canonicalData(BUILTIN_TABLE_PADDING))properties+='<w:tblCellMar>'+CELL_EDGES.map(edge=>tag(edge,{w:exact(pad[edge]),type:'dxa'})).join('')+'</w:tblCellMar>';
+  if(!native?.cellMargins&&(!builtin||native?.directPadding||canonicalData(pad)!==canonicalData(BUILTIN_TABLE_PADDING)))properties+='<w:tblCellMar>'+CELL_EDGES.map(edge=>tag(edge,{w:exact(pad[edge]),type:'dxa'})).join('')+'</w:tblCellMar>';
   if(native?.look!==undefined)properties+=lookTag(native.look);
   const anchors=new Map<string,{row:number;column:number;cell:DeepReadonly<Table['rows'][number]['cells'][number]>}>();
   for(const [ri,row] of table.rows.entries())for(const [ci,cell] of row.cells.entries())if(cell.merge)anchors.set(cell.id,{row:ri,column:ci,cell});
   function cellProperties(i:number,span:number,vertical?:'restart'|'continue'):string{
-    const width=widths.slice(i,i+span).reduce((a,b)=>a+b,0);
-    return '<w:tcPr>'+tag('tcW',{w:width,type:'dxa'})+(span>1?tag('gridSpan',{val:span}):'')+(vertical?tag('vMerge',vertical==='restart'?{val:'restart'}:{}):'')+'</w:tcPr>';
+    const width=(native?.preferredWidths?.map(w=>exact(w,1))??widths).slice(i,i+span).reduce((a,b)=>a+b,0);
+    return '<w:tcPr>'+tag('tcW',{w:width,type:'dxa'})+(span>1?tag('gridSpan',{val:span}):'')+(vertical?tag('vMerge',vertical==='restart'?{val:'restart'}:{}):'')+(native?.cellMargins?'<w:tcMar>'+CELL_EDGES.map(edge=>tag(edge,{w:exact(pad[edge]),type:'dxa'})).join('')+'</w:tcMar>':'')+'</w:tcPr>';
   }
   return '<w:tbl><w:tblPr>'+properties+'</w:tblPr><w:tblGrid>'+widths.map(w=>tag('gridCol',{w})).join('')+'</w:tblGrid>'+table.rows.map((row,ri)=>'<w:tr>'+row.cells.map((cell,i)=>{
     if(cell.coveredBy){

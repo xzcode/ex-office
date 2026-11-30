@@ -39,7 +39,7 @@ Office EX preserves original native package parts where supported. Documents out
 - **M0–M6:** development-preview delivery completed. The dev.4 candidate passed 316 core tests and Windows, macOS and Linux native package/installer verification.
 - **M7.1–M7.5:** delivered in dev.4. Real-world format compatibility and product stability work continue; features added after dev.4 belong to future development builds.
 
-The default `master` branch is now the active development baseline through M7.6, with source-preserving compatibility editing for supported DOCX, XLSX and PPTX text/value slots. This is not full layout or format fidelity, and these changes are not included in the published dev.4 installers. For reproducible released source, use the [dev.4 tag](https://github.com/xzcode/office-ex/tree/v0.1.0-dev.4). The README describes the published preview and identifies ongoing work separately.
+The M7 consolidated development-preview candidate (dev.5) adds source-preserving compatibility editing, deeper producer DOCX support, BIFF8 border fidelity and rich PPTX table editing. The local candidate passes 338 core tests and independent format readback; exact-source platform CI and preview distribution remain required. These capabilities are not in the published dev.4 installers. See [M7 exit report](docs/M7-EXIT.md) for scope and limitations; use the [dev.4 tag](https://github.com/xzcode/office-ex/tree/v0.1.0-dev.4) for released source.
 
 ## Build from source
 

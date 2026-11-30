@@ -23,7 +23,7 @@ export function writerEffectiveStyle(model:WriterReadDocument,p:WriterReadParagr
  const level=model.numbering?.lists[String(ref.numId)]?.levels[ref.level];assert(level,'unsupported','Missing list level');
  // Numbering provides the default indentation; explicit paragraph indentation
  // wins. Text starts at the body column, not at the marker's hanging origin.
- return {...style,indent:p.style?.indent??level.indent,firstLineIndent:0};
+ const indent=p.style?.indent??level.indent;return {...style,indent:level.nativeImplicitGeometry&&p.style?.firstLineIndent===undefined?Math.max(indent,level.indent):indent,firstLineIndent:0};
 }
 export interface WriterNumberingMarker {text:string;level:DeepReadonly<WriterListLevel>;style:DeepReadonly<TextStyle>;indent:number;hanging:number}
 export function buildWriterNumberingMarkers(model:WriterReadDocument):ReadonlyMap<string,WriterNumberingMarker>{

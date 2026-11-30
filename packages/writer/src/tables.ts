@@ -15,7 +15,7 @@ function get(snapshot:DocumentSnapshot,id:string):TableLocation{
     assert(table.type==='table','invalid','Expected table ID');
     // All mutating table commands are limited to the rectangular paragraph-only profile.
     assert(table.rows.every(r=>r.cells.every(c=>c.blocks.every(b=>b.type==='paragraph'))),'unsupported','Table contains unsupported blocks or inline content');
-    return {section:s,index,table,path:['sections',s,'blocks',index],maxWidth:section.page.width-section.page.margins.left-section.page.margins.right};
+    return {section:s,index,table,path:['sections',s,'blocks',index],maxWidth:section.page.width-section.page.margins.left-section.page.margins.right-(table.nativeTable?.indent??0)};
   }
   assert(false,'invalid','Table not found');
 }
@@ -42,6 +42,7 @@ function widthBounds(table:DeepReadonly<Table>,widths:readonly number[],max:numb
   }
 }
 function replace(snapshot:DocumentSnapshot,loc:TableLocation,table:Table):DocumentCommand{
+  if(table.nativeTable?.preferredWidths&&JSON.stringify(table.columnWidths)!==JSON.stringify(loc.table.columnWidths))delete table.nativeTable.preferredWidths;
   return patchCommand(snapshot,'WRT-03',[{op:'set',path:loc.path,value:table}]);
 }
 export function insertTableAfter(snapshot:DocumentSnapshot,paragraphId:string,rows:number,cols:number,operationId:string):DocumentCommand{
@@ -92,6 +93,8 @@ export function resizeTableColumn(snapshot:DocumentSnapshot,id:string,at:number,
 }
 export function setTableBorder(snapshot:DocumentSnapshot,id:string,border:{width:number;color:Color}|null):DocumentCommand{
   const loc=get(snapshot,id),table=cloneData(loc.table) as Table;
+  if(table.nativeTable?.implicitBorderSize)delete table.nativeTable.implicitBorderSize;
+  if(table.nativeTable&&!Object.keys(table.nativeTable).length)delete table.nativeTable;
   if(border){assertPlainData(border);assert(Number.isSafeInteger(border.width)&&border.width>=1&&border.width<=152400,'invalid','Invalid border width');validateColor(border.color);table.border=cloneData(border);}
   else delete table.border;
   return replace(snapshot,loc,table);
@@ -105,6 +108,7 @@ export function deleteTable(snapshot:DocumentSnapshot,id:string):DocumentCommand
  * its ID in row-major order. Covered cells contain no duplicate content. */
 export function mergeTableCells(snapshot:DocumentSnapshot,id:string,row:number,column:number,rows:number,columns:number):DocumentCommand{
   const loc=get(snapshot,id),table=cloneData(loc.table) as Table;
+  assert(!table.nativeTable?.preferredWidths,'unsupported','Resize table columns before merging preferred-width cells');
   index(row,table.rows.length);index(column,table.columnWidths.length);counts(rows,columns);
   assert(rows*columns>1&&row+rows<=table.rows.length&&column+columns<=table.columnWidths.length,'invalid','Merge exceeds table bounds');
   const anchor=table.rows[row]!.cells[column]!,blocks:TableCell['blocks']=[];

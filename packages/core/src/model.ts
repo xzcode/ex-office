@@ -11,7 +11,7 @@ export interface WriterParagraphRule {color:Color;width:number;space:number}
 /** Bounded WordprocessingML numbering. References are native positive numIds;
  * zero explicitly cancels inherited numbering. Definitions are immutable per id. */
 export interface WriterListReference {numId:number;level:number}
-export interface WriterListLevel {format:'decimal'|'bullet';start:number;pattern:string;indent:number;hanging:number;alignment:'start'|'center'|'end';neverRestart?:boolean;symbolBullet?:boolean;markerColor?:Color;markerFontSize?:number}
+export interface WriterListLevel {format:'decimal'|'bullet';start:number;pattern:string;indent:number;hanging:number;alignment:'start'|'center'|'end';neverRestart?:boolean;symbolBullet?:boolean;markerColor?:Color;markerFontSize?:number;nativeImplicitGeometry?:true}
 export interface WriterNumbering {nextId:number;lists:Record<string,{levels:WriterListLevel[]}>}
 export interface TextStyle {
   fontFamily?: string; fontAscii?:string; fontHighAnsi?:string; fontEastAsia?:string; fontComplex?:string; fontSize?: number; complexFontSize?:number; bold?: boolean; italic?: boolean; underline?: boolean;
@@ -32,14 +32,14 @@ export interface DocumentBase {
   resources: Record<string, ResourceRef>; styles: Record<string, NamedStyle>; defaultTextStyle: TextStyle;
 }
 export interface TextRun { id: string; type: 'text'; text: string; styleId?: string; style?: TextStyle }
-export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string; /** Source-owned DOCX embedded workbook, rendered as its passive raster preview. */ nativeEmbeddedWorkbookId?:string };
+export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string; nativePictureAspectLock?:true; /** Source-owned DOCX embedded workbook, rendered as its passive raster preview. */ nativeEmbeddedWorkbookId?:string };
 /** Source-owned, zero-width Word bookmark marker at a paragraph edge. */
 export type WriterBookmarkMarker = {edge:"start"|"end";kind:"start";id:number;name:string}|{edge:"start"|"end";kind:"end";id:number};
 export interface Paragraph { id: string; type: 'paragraph'; styleId?: string; /** Dangling DOCX paragraph style reference, not an invented named style. */ nativeMissingStyleId?:string; nativeBookmarks?:readonly WriterBookmarkMarker[]; style?: TextStyle; runs: Inline[] }
 /** Merged cells occupy a rectangular grid; only the top-left anchor owns
  * content. Covered slots reference that anchor and never hold hidden blocks. */
 export interface TableCell { id: string; blocks: WriterBlock[]; merge?: {rows:number;columns:number}; coveredBy?:string }
-export interface Table { id: string; type: 'table'; nativeTable?: {styleId?:'TableNormal'|'TableGrid'; autoWidth?:true; autoLayout?:true; directPadding?:true; directBorder?:true; look?:number}; columnWidths: number[]; rows: { id: string; cells: TableCell[] }[]; cellPadding?: {top:number;right:number;bottom:number;left:number}; border?: {width:number;color:Color} }
+export interface Table { id: string; type: 'table'; nativeTable?: {styleId?:'TableNormal'|'TableGrid'; autoWidth?:true; autoLayout?:true; directPadding?:true; directBorder?:true; look?:number; producerFixed?:true; indent?:number; preferredWidths?:number[]; cellMargins?:true; implicitBorderSize?:true}; columnWidths: number[]; rows: { id: string; cells: TableCell[] }[]; cellPadding?: {top:number;right:number;bottom:number;left:number}; border?: {width:number;color:Color} }
 export type WriterBlock = Paragraph | Table | { id: string; type: 'page-break' };
 /** A bounded single-paragraph running story. PAGE is a typed field, never
  * source markup or a script. Text before/after it is plain Unicode. */
@@ -385,7 +385,7 @@ export function validateDocument(value: unknown): OfficeDocument {
       assert(/^[1-9]\d*$/.test(key)&&Number(key)<Number(numbering.nextId),'invalid','Invalid numbering identity');
       const def=object(item,['levels']),levels=list(def.levels,1);assert(levels.length<=9,'invalid','Numbering level budget exceeded');
       for(const [i,candidate]of levels.entries()){
-        const level=object(candidate,['format','start','pattern','indent','hanging','alignment','neverRestart','symbolBullet','markerColor','markerFontSize']);
+        const level=object(candidate,['format','start','pattern','indent','hanging','alignment','neverRestart','symbolBullet','markerColor','markerFontSize','nativeImplicitGeometry']);
         assert(level.format==='decimal'||level.format==='bullet','unsupported','Unsupported list format');integer(level.start,1,32767);text(level.pattern,64,false);
         const pattern=String(level.pattern);
         assert(!/[\x00-\x1f\x7f]/.test(pattern),'invalid','List pattern controls');
@@ -396,6 +396,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         if(level.neverRestart!==undefined)bool(level.neverRestart);
         if(level.symbolBullet!==undefined)assert(level.format==='bullet'&&pattern==='•'&&level.symbolBullet===true,'invalid','Invalid Symbol bullet fallback');
         if(level.markerColor!==undefined){validateColor(level.markerColor);assert(level.markerColor.kind==='rgba'&&level.markerColor.alpha===255,'unsupported','List marker color requires opaque RGB');}
+        if(level.nativeImplicitGeometry!==undefined)assert(level.nativeImplicitGeometry===true&&level.indent===360*635&&level.hanging===180*635,'invalid','Invalid implicit numbering geometry');
         if(level.markerFontSize!==undefined){integer(level.markerFontSize,6350,3276*6350);assert(Number(level.markerFontSize)%6350===0,'invalid','List marker size must use half points');}
       }
     }
@@ -410,14 +411,14 @@ export function validateDocument(value: unknown): OfficeDocument {
   const resources = model.resources;
   const embeddedWorkbooks=new Set<string>();
   const run = (candidate: unknown, textOnly = false): void => {
-    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId']); id(inline.id);
+    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock']); id(inline.id);
     if (inline.type === 'text') {
-      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
+      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
       text(inline.text); optionalId(inline.styleId, styles); if(inline.styleId!==undefined){const ref=styles[String(inline.styleId)];assert(isRecord(ref)&&(ref.kind===undefined||ref.kind==='character'),'invalid','Text run requires a character style');} if (inline.style !== undefined){validateTextStyle(inline.style);writerRunDecoration(inline.style,model.kind==='writer');listReference(inline.style,false);}
     } else if (inline.type === 'image' && !textOnly) {
       assert(!['text', 'style', 'styleId'].some((key) => key in inline), 'invalid', 'Unexpected image fields');
       assert(inline.resourceId !== undefined, 'invalid', 'Missing image resource'); optionalId(inline.resourceId, resources);
-      integer(inline.width, 1); integer(inline.height, 1);if(inline.nativeEmbeddedWorkbookId!==undefined){const id=inline.nativeEmbeddedWorkbookId;assert(model.kind==='writer'&&typeof id==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id)&&!embeddedWorkbooks.has(id)&&embeddedWorkbooks.size<32&&inline.drawingName===undefined&&inline.pictureName===undefined,'invalid','Invalid or duplicate source embedded workbook');embeddedWorkbooks.add(id);}if(inline.drawingName!==undefined)text(inline.drawingName,512);if(inline.pictureName!==undefined)text(inline.pictureName,512);
+      integer(inline.width, 1); integer(inline.height, 1);if(inline.nativeEmbeddedWorkbookId!==undefined){const id=inline.nativeEmbeddedWorkbookId;assert(model.kind==='writer'&&typeof id==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id)&&!embeddedWorkbooks.has(id)&&embeddedWorkbooks.size<32&&inline.drawingName===undefined&&inline.pictureName===undefined,'invalid','Invalid or duplicate source embedded workbook');embeddedWorkbooks.add(id);}if(inline.drawingName!==undefined)text(inline.drawingName,512);if(inline.pictureName!==undefined)text(inline.pictureName,512);if(inline.nativePictureAspectLock!==undefined)assert(inline.nativePictureAspectLock===true&&!inline.nativeEmbeddedWorkbookId,'invalid','Invalid picture aspect lock');
     } else {
       assert(!textOnly && (inline.type === 'tab' || inline.type === 'line-break') && Object.keys(inline).length === 2, 'invalid', 'Unsupported inline model');
     }
@@ -445,8 +446,16 @@ export function validateDocument(value: unknown): OfficeDocument {
       list(value.runs).forEach((item) => run(item));
     } else if (value.type === 'table') {
       assert(!['runs', 'style', 'styleId','nativeMissingStyleId','nativeBookmarks'].some((key) => key in value), 'invalid', 'Unexpected table fields');
-      if(value.nativeTable!==undefined){const n=object(value.nativeTable,['styleId','autoWidth','autoLayout','directPadding','directBorder','look']);assert(Object.keys(n).length>0,'invalid','Empty native table metadata');if(n.styleId!==undefined)assert(n.styleId==='TableNormal'||n.styleId==='TableGrid','invalid','Unsupported native table style');for(const key of ['autoWidth','autoLayout','directPadding','directBorder'])if(n[key]!==undefined)assert(n[key]===true,'invalid','Invalid native table flag');if(n.look!==undefined){integer(n.look,0,0x7e0);assert((Number(n.look)&~0x7e0)===0,'invalid','Invalid table look mask');}}
+      if(value.nativeTable!==undefined){const n=object(value.nativeTable,['styleId','autoWidth','autoLayout','directPadding','directBorder','look','producerFixed','indent','preferredWidths','cellMargins','implicitBorderSize']);assert(Object.keys(n).length>0,'invalid','Empty native table metadata');if(n.styleId!==undefined)assert(n.styleId==='TableNormal'||n.styleId==='TableGrid','invalid','Unsupported native table style');for(const key of ['autoWidth','autoLayout','directPadding','directBorder','producerFixed','cellMargins','implicitBorderSize'])if(n[key]!==undefined)assert(n[key]===true,'invalid','Invalid native table flag');if(n.look!==undefined){integer(n.look,0,0x7e0);assert((Number(n.look)&~0x7e0)===0,'invalid','Invalid table look mask');}}
       const widths = list(value.columnWidths, 1); widths.forEach((width) => integer(width, 1));
+      if(value.nativeTable!==undefined){
+        const n=value.nativeTable as NonNullable<Table['nativeTable']>;
+        if(n.indent!==undefined){integer(n.indent,635,31680*635);assert(n.indent%635===0,'invalid','Native table indent requires whole twips');}
+        if(n.preferredWidths!==undefined){const hints=list(n.preferredWidths,1);assert(hints.length===widths.length&&hints.some((w,i)=>w!==widths[i]),'invalid','Invalid native preferred width vector');for(const w of hints){integer(w,635,31680*635);assert(Number(w)%635===0,'invalid','Native preferred width requires whole twips');}}
+        if(n.cellMargins)assert(value.cellPadding!==undefined&&!n.directPadding,'invalid','Conflicting native table margin profiles');
+        if(n.producerFixed)assert(n.autoWidth===true&&!n.autoLayout&&!n.styleId&&!n.look&&n.cellMargins,'invalid','Invalid direct fixed producer table profile');
+        if(n.implicitBorderSize)assert((value.border as Table['border'])?.width===6350,'invalid','Implicit border size requires half-point preview');
+      }
       assert(widths.length<=64&&widths.reduce<number>((sum,w)=>sum+Number(w),0)<=Number.MAX_SAFE_INTEGER,'limit','Table width budget exceeded');
       if(value.cellPadding!==undefined){const pad=object(value.cellPadding,['top','right','bottom','left']);for(const key of ['top','right','bottom','left'])integer(pad[key],0,12_700*144);}
       if(value.border!==undefined){const border=object(value.border,['width','color']);integer(border.width,1,12_700*12);validateColor(border.color);}
@@ -464,6 +473,7 @@ export function validateDocument(value: unknown): OfficeDocument {
           }
           assert(cell.coveredBy===undefined,'invalid','Dangling covered table slot');
           if(cell.merge!==undefined){
+            assert(!(value.nativeTable as Table['nativeTable'])?.preferredWidths,'unsupported','Preferred-width table requires explicit geometry normalization before merging');
             const m=object(cell.merge,['rows','columns']);integer(m.rows,1,rows.length-ri);integer(m.columns,1,widths.length-ci);
             const h=Number(m.rows),w=Number(m.columns);assert(h*w>1,'invalid','Empty table merge');
             for(let r=ri;r<ri+h;r++)for(let c=ci;c<ci+w;c++){
@@ -514,7 +524,7 @@ export function validateDocument(value: unknown): OfficeDocument {
       const margins = object(page.margins, ['top', 'right', 'bottom', 'left']);
       integer(margins.top, 0); integer(margins.right, 0); integer(margins.bottom, 0); integer(margins.left, 0);
       assert(margins.left + margins.right < page.width && margins.top + margins.bottom < page.height, 'invalid', 'Margins leave no content area');
-      if(section.nativeImplicitMargins!==undefined)assert(section.nativeImplicitMargins===true&&Object.values(margins).every(n=>n===WRITER_IMPLICIT_MARGIN)&&stories===undefined&&section.storyRefs===undefined&&!(section.pageExtras as WriterSection['pageExtras'])?.headerDistance&&!(section.pageExtras as WriterSection['pageExtras'])?.footerDistance,'invalid','Implicit page margins require the default preview geometry and no running stories');
+      if(section.nativeImplicitMargins!==undefined)assert(section.nativeImplicitMargins===true&&Object.values(margins).every(n=>n===WRITER_IMPLICIT_MARGIN)&&(!stories||Object.values(stories).every(raw=>{const story=raw as WriterPageStory;return [story,...story.additionalParagraphs??[]].every(p=>!p.text&&!p.pageNumber&&!p.after);}))&&!(section.pageExtras as WriterSection['pageExtras'])?.headerDistance&&!(section.pageExtras as WriterSection['pageExtras'])?.footerDistance,'invalid','Implicit page margins require default preview geometry and only blank running stories');
       list(section.blocks, 1).forEach((candidate) => block(candidate));
     });
     assert(openBookmarks.size===0,'invalid','Unmatched bookmark start');

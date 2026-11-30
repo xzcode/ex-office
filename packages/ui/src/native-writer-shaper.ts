@@ -7,7 +7,7 @@ import { bundledFontFamily } from '@office-ex/pdf';
 import {assert,EMU_PER_CSS_PIXEL,OfficeError} from '@office-ex/contracts';
 import {paragraphBoundaries,inlineText,resolveTextStyle,writerEffectiveStyle,type DeepReadonly,type Paragraph,type WriterDocument,type TextStyle,type Inline} from '@office-ex/core';
 import type {WriterParagraphShaper,NativeParagraphShape,WriterLine,WriterCaret,WriterImageBox,WriterVisualCluster} from '@office-ex/render';
-import {writerParagraphGeometry} from '@office-ex/render';
+import {writerParagraphGeometry,fitWriterPreviewImage} from '@office-ex/render';
 const PX=EMU_PER_CSS_PIXEL;
 const emu=(value:number)=>Math.round(value*PX);
 const px=(value:number)=>value/PX+'px';
@@ -32,6 +32,12 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   for(const d of para.diagnostics)warnings.add(d.code);
   const style=writerEffectiveStyle(model,p);
   const geometry=writerParagraphGeometry(style,width),indent=geometry.origin;if(style.indent!==undefined&&style.indent<0)warnings.add('writer.negative-indent-limited');
+  const previewRuns=p.runs.map(run=>{
+    if(run.type!=='image')return run;
+    const fitted=fitWriterPreviewImage(run,geometry.bodyWidth-Math.max(0,geometry.first));
+    if(fitted!==run)warnings.add('writer.embedded-preview-scaled');
+    return fitted;
+  });
   const resolved=p.runs.map(run=>{
     if(run.type!=='text')return style;
     const result=resolveTextStyle(style,model.styles,run.styleId?[run.styleId]:[],run.style??{});
@@ -42,7 +48,7 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   // line metrics and exact-height clipping are still fidelity limitations.
   let natural=Math.ceil((style.fontSize??152400)*1.55);
   for(let i=0;i<p.runs.length;i++){
-    const run=p.runs[i]!;
+    const run=previewRuns[i]!;
     natural=Math.max(natural,run.type==='image'?run.height+Math.ceil((style.fontSize??152400)*0.4):Math.ceil((resolved[i]!.fontSize??152400)*1.55));
   }
   const pitch=Math.max(1,Math.ceil(Math.max(natural*(style.lineMultiple??240)/240,style.lineHeight??0,style.minLineHeight??0,natural)/PX*64)/64);
@@ -56,7 +62,7 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   element.style.textAlign=style.alignment??'start';
   const pieces:Piece[]=[];let offset=0;
   for(let i=0;i<p.runs.length;i++){
-    const run=p.runs[i]!,content=inlineText(run);
+    const run=previewRuns[i]!,content=inlineText(run);
     if(run.type==='image'){
       const resource=model.resources[run.resourceId];assert(resource?.dataBase64&&(resource.mimeType==='image/png'||resource.mimeType==='image/jpeg'),'unsupported','Missing image bytes');
       assert(run.width<=geometry.bodyWidth-Math.max(0,geometry.first),'unsupported','Image exceeds paragraph width');
