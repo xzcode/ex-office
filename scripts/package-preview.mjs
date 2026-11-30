@@ -7,6 +7,7 @@ import {createReadStream} from 'node:fs';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {tmpdir} from 'node:os';
+import {verifyDmg} from './dmg-verify.mjs';
 import {fileTypes,desktopEntry,mimePackage,windowsRegistry,macDocumentDeclarations} from './file-associations.mjs';
 
 const root=resolve('.'),out=resolve(process.env.OFFICE_EX_PACKAGE_OUT??'out/m5-preview');
@@ -99,7 +100,7 @@ try{
    const dmg=join(out,slug+'.dmg');await rm(dmg,{force:true});
    await symlink('/Applications',join(work,'Applications'));
    run('hdiutil',['create','-ov','-format','UDZO','-volname','Office EX Preview','-srcfolder',work,dmg]);
-   run('hdiutil',['verify',dmg]);outputs.push(dmg);
+   await verifyDmg(dmg);outputs.push(dmg);
   }else if(platform==='linux'){
    const debRoot=join(work,'deb'),target=join(debRoot,'opt','office-ex-preview');await mkdir(join(debRoot,'DEBIAN'),{recursive:true});await mkdir(dirname(target),{recursive:true});
    await cp(stage,target,{recursive:true,verbatimSymlinks:true});
