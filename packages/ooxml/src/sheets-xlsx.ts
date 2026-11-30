@@ -741,3 +741,18 @@ export function readRecoverySheetFormatting(opc:OpcPackage,options:ContainerOpti
  });
  return {font:base,styles:styles.length?styles:[{}],richFont:e=>font(e,true)};
 }
+
+/** Shared native encoding helpers for append-only source-overlay styles.
+ * These never modify or interpret unknown source style records. */
+export function overlayBuiltInNumberFormat(code:string):number|undefined{
+ const key=Object.keys(builtins).find(k=>builtins[Number(k)]===code);return key===undefined?undefined:Number(key);
+}
+export function overlayCellBorderXml(style:Pick<CellStyle,'border'|'borderEdges'|'diagonalBorder'>):string{return borderXml(style);}
+export function overlaySourceBorderSupported(e:Element,opc:OpcPackage,options:ContainerOptions):boolean{
+ try{
+  const rel=(opc.relationships.get(opc.mainPart!)??[]).find(r=>r.type===REL+'/theme'),context=rel?.targetPart?readWorkbookTheme(opc.parts.get(rel.targetPart)!,options):{};
+  const path=(opc.relationships.get(opc.mainPart!)??[]).find(r=>r.type===REL+'/styles')?.targetPart;
+  if(path){const top=root(opc.parts.get(path)!,'styleSheet',options),colors=one(childElements(top),'colors',false),indexed=colors&&one(childElements(colors),'indexedColors',false);if(indexed)context.indexed=childElements(indexed).map(e=>readArgb(get(e,'rgb')));}
+  parseBorder(e,context);return true;
+ }catch(e){if(e instanceof OfficeError&&['unsupported','invalid','limit'].includes(e.code))return false;throw e;}
+}
