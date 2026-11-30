@@ -20,3 +20,10 @@ export async function revealControl(page,selector){
  if(property){const tab=page.locator('.office-properties-tabs [data-property-tab="'+property+'"]');if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();}
  return page.locator(selector);
 }
+
+/** Explicitly exercise original source preview/fallback instead of the
+ * new default editable-copy workspace. No changes to the original. */
+export async function revealOriginalOfficeView(page){
+ await page.waitForFunction(()=>document.querySelector('#editable-copy-original,.compatibility-detail,#xlsx-value-preview,#office-text-preview,#compatibility-edit-start'),null,{timeout:30000});
+ const b=page.locator('#editable-copy-original');if(await b.count())await b.click();
+}

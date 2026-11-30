@@ -84,13 +84,14 @@ export function parseTabStates(value: unknown): TabState[] {
     return { id: item.id, title: item.title, dirty: item.dirty, revision: item.revision };
   });
 }
-export interface DraftSaveRequest { documentId: string; sourceToken?: string; bytes: Uint8Array; revision: number; contentId: string; saveAs: boolean; title: string }
+export interface DraftSaveRequest { documentId: string; sourceToken?: string; bytes: Uint8Array; revision: number; contentId: string; saveAs: boolean; title: string; recoveryCopy?:true }
 export function parseDraftSave(value: unknown): DraftSaveRequest {
-  const item = fields(value, ['documentId', 'sourceToken', 'bytes', 'revision', 'contentId', 'saveAs', 'title']);
+  const item = fields(value, ['documentId', 'sourceToken', 'bytes', 'revision', 'contentId', 'saveAs', 'title','recoveryCopy']);
   ipcId(item.documentId); if (item.sourceToken !== undefined) ipcId(item.sourceToken);
   bytes(item.bytes); revision(item.revision); contentId(item.contentId); string(item.title, 1024, 'document title');
   if (typeof item.saveAs !== 'boolean') invalid('Invalid Save As flag');
-  return { documentId: item.documentId, ...(item.sourceToken === undefined ? {} : { sourceToken: item.sourceToken }), bytes: item.bytes, revision: item.revision, contentId: item.contentId, saveAs: item.saveAs, title: item.title };
+  if(item.recoveryCopy!==undefined&&(item.recoveryCopy!==true||item.saveAs!==true||item.sourceToken===undefined))invalid('Editable copy requires Save As and its original source capability');
+  return { documentId: item.documentId, ...(item.sourceToken === undefined ? {} : { sourceToken: item.sourceToken }), bytes: item.bytes, revision: item.revision, contentId: item.contentId, saveAs: item.saveAs, title: item.title,...(item.recoveryCopy?{recoveryCopy:true as const}:{}) };
 }
 /** DOCX IPC accepts only a bounded serialized model, never a caller-chosen ZIP.
  * Semantic verification occurs in the independent verifier renderer.

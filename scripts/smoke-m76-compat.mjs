@@ -1,3 +1,4 @@
+import {revealOriginalOfficeView} from './ribbon-test-controls.mjs';
 // SPDX-License-Identifier: MIT
 /** Three source-preserving editors through the real sandboxed save IPC. */
 import {_electron as electron} from 'playwright-core';
@@ -17,7 +18,7 @@ try{
  app=await electron.launch({chromiumSandbox:true,args:[...(process.env.OFFICE_EX_HEADLESS==='1'?['--headless','--ozone-platform=headless']:[]),resolve('apps/desktop')],env:{...process.env,OFFICE_EX_PROFILE_DIR:profile},timeout:30000});
  const home=await app.firstWindow();await home.waitForSelector('body[data-ready=true]');
  await home.locator('#settings').click();await home.locator('#language').selectOption('en-US');await home.locator('#settings-dialog button[value=close]').click();
- async function open(path){const opening=app.waitForEvent('window',{timeout:30000});await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},path);await home.locator('#open').click();const page=await opening;await page.waitForSelector('#compatibility-edit-start');return page;}
+ async function open(path){const opening=app.waitForEvent('window',{timeout:30000});await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},path);await home.locator('#open').click();const page=await opening;await revealOriginalOfficeView(page);await page.waitForSelector('#compatibility-edit-start');return page;}
  const cases=[{format:'docx',before:'Original Word',after:'Native Word',part:'word/document.xml'},{format:'xlsx',before:'20',after:'78.5',part:'xl/worksheets/sheet1.xml'},{format:'pptx',before:'Original slide',after:'Native PPT',part:'ppt/slides/slide1.xml'}];
  for(const {format,before,after,part}of cases){
   const path=join(work,'Document '+format+'.'+format);await copyFile(join(fixtures,'compat.'+format),path);const original=await readFile(path);
