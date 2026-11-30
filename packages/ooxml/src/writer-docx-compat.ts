@@ -9,6 +9,7 @@ import {OfficeError,assertUnicode,isRecord} from '@office-ex/contracts';
 import {makeImageResource,sha256,type ImageResource} from '@office-ex/core';
 import {openOpc,writeOpc,type OpcPackage} from './opc.js';
 import {parseXml,serializeXml,childElements} from './xml.js';
+import {verifyAuxiliaryXml} from './writer-docx-auxiliary.js';
 import {bytesEqual,checkCancelled,type ContainerOptions} from './limits.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',V='urn:schemas-microsoft-com:vml',O='urn:schemas-microsoft-com:office:office',A='http://schemas.openxmlformats.org/drawingml/2006/main',WP='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',XML='http://www.w3.org/XML/1998/namespace';
 const MAX_SOURCE=32*1024*1024,MAX_TEXT=2*1024*1024,MAX_SEGMENTS=20000,MAX_BLOCKS=10000,MAX_IMAGES=16*1024*1024,MAX_EMBEDS=32;
@@ -42,14 +43,30 @@ function checkActive(pkg:OpcPackage,options:ContainerOptions):void{
  const rootAllowed=new Set([R+'/officeDocument',R+'/extended-properties','http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties','http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail']);
  need((pkg.relationships.get('')??[]).every(r=>rootAllowed.has(r.type)),'Unsupported root graph');
  const ordinary=new Set(['styles','numbering','settings','webSettings','fontTable','theme','header','footer','image']);
+ // Unbound custom XML is passive package data, as in ordinary Word
+ // templates. Preserve it only when its graph is XML-only, internal and
+ // contains no bindings to the editable document.
+ const custom=new Set<string>();
+ for(const rel of mainRels.filter(r=>r.type===R+'/customXml')){
+  need(rel.mode==='Internal'&&rel.targetPart&&!rel.fragment&&!custom.has(rel.targetPart)&&['application/xml','text/xml'].includes(pkg.contentTypes.get(rel.targetPart)??''),'Unsupported custom XML relation');
+  custom.add(rel.targetPart);verifyAuxiliaryXml(pkg.parts.get(rel.targetPart)!,options);
+  const related=pkg.relationships.get(rel.targetPart)??[];
+  need(related.length<=1,'Unknown custom XML graph');
+  for(const prop of related){
+   need(prop.type===R+'/customXmlProps'&&prop.mode==='Internal'&&prop.targetPart&&!prop.fragment&&pkg.contentTypes.get(prop.targetPart)==='application/vnd.openxmlformats-officedocument.customXmlProperties+xml','Unsupported custom XML dependency');
+   verifyAuxiliaryXml(pkg.parts.get(prop.targetPart)!,options,'datastoreItem','http://schemas.openxmlformats.org/officeDocument/2006/customXml');
+   need(!(pkg.relationships.get(prop.targetPart)??[]).length,'Nested custom XML dependency');
+  }
+ }
  let embedded=0;
  for(const [owner,rels]of pkg.relationships){
-  if(!owner)continue;
+  if(!owner||custom.has(owner))continue;
   need(owner===main||mainRels.some(r=>r.targetPart===owner&&[R+'/header',R+'/footer'].includes(r.type)),'Unknown relationship owner');
   for(const rel of rels){
    checkCancelled(options);need(rel.mode==='Internal'&&rel.targetPart&&!rel.fragment,'External or fragment relationship','unsafe');
    const kind=rel.type.startsWith(R+'/')?rel.type.slice(R.length+1):rel.type==='http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects'?'styles':undefined;
-   if(kind==='package'){
+   if(kind==='customXml'){need(owner===main&&custom.has(rel.targetPart),'Unexpected custom XML relationship');}
+   else if(kind==='package'){
     need(owner===main&&pkg.contentTypes.get(rel.targetPart)===XLSX&&++embedded<=MAX_EMBEDS,'Only bounded embedded XLSX packages are supported');
     const nested=pkg.parts.get(rel.targetPart)!;need(nested.length<=8*1024*1024,'Embedded workbook budget','limit');
     const x=openOpc(nested,{...options,limits:{...options.limits,maxTotalBytes:Math.min(options.limits?.maxTotalBytes??32*1024*1024,32*1024*1024)}});
@@ -65,7 +82,7 @@ function checkActive(pkg:OpcPackage,options:ContainerOptions):void{
   if(!/\.xml$/i.test(path)||!path.startsWith('word/'))continue;
   checkCancelled(options);
   const root=parseXml(bytes,options).documentElement!;
-  const blocked=['documentProtection','writeProtection','ins','del','moveFrom','moveTo','fldChar','fldSimple','instrText','altChunk','sdt','customXml','subDoc','vanish','webHidden','specVanish','pPrChange','rPrChange','tblPrChange','tcPrChange','trPrChange','sectPrChange'];
+  const blocked=['documentProtection','writeProtection','ins','del','moveFrom','moveTo','fldChar','fldSimple','instrText','altChunk','sdt','customXml','subDoc','vanish','webHidden','specVanish','pPrChange','rPrChange','tblPrChange','tcPrChange','trPrChange','sectPrChange','dataBinding','permStart','permEnd','control'];
   const deny=new Set(blocked),stack=[root];while(stack.length){checkCancelled(options);const node=stack.pop()!;need(node.namespaceURI!==W||!deny.has(node.localName??''),'Protected, tracked, field or hidden text requires a separate adapter');stack.push(...childElements(node));}
  }
 }

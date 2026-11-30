@@ -23,10 +23,10 @@ try{
  const saveTarget=async(path)=>app.evaluate(({dialog},p)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:p});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);
  for(const [ext,selector]of [['xlsx','#sheets-scroll'],['docx','#writer-native-workspace,.writer-native-workspace'],['pptx','#slide-canvas']]){
   const src=join(work,'source.'+ext),dest=join(work,'edited.'+ext);await copyFile(join(fixtures,'producer.'+ext),src);const original=await readFile(src);
-  await open(src,selector);await page.waitForSelector('#editable-copy-banner');
-  assert.match(await page.locator('#document-status').textContent(),/Not saved|Unsaved|Editable copy/i);
+  await open(src,selector);await page.waitForSelector('#editable-copy-banner,#source-overlay-banner');const overlay=await page.locator('#source-overlay-banner').count()>0;
+  assert.match(await page.locator('#document-status').textContent(),/Not saved|Unsaved|Editable copy|Preserve original format/i);
   await page.locator('#editable-copy-original').click();await page.waitForSelector('#editable-copy-open');
-  await page.locator('#editable-copy-open').click();await page.waitForSelector('#editable-copy-banner');
+  await page.locator('#editable-copy-open').click();await page.waitForSelector(overlay?'#source-overlay-banner':'#editable-copy-banner');
   const edit=async(value)=>{
    if(ext==='xlsx'){
     await page.locator('#sheets-scroll [data-address=A1]').click();const input=page.locator('#sheets-formula');await input.fill(value);await input.press('Enter');
@@ -45,10 +45,10 @@ try{
   const first='Edited '+ext;await edit(first);await wait(async()=>await page.locator('#editable-copy-original').isDisabled(),'dirty recovery guard');
   // A real main-owned save request attempts the original path. Even
   // after explicit overwrite confirmation it must fail.
-  await saveTarget(src);await page.locator('#save').click();await wait(async()=>/Save As requires a different target/i.test((await page.locator('#message').getAttribute('title'))??''),'original path refused');
-  assert.deepEqual(await readFile(src),original);assert.ok(await page.locator('#editable-copy-banner').count());
-  await saveTarget(dest);await page.locator('#save').click();await wait(async()=>await readValue(dest)===first,'first copy save');
-  await wait(async()=>await page.locator('#editable-copy-banner').count()===0,'normal native mode after save');assert.deepEqual(await readFile(src),original);
+  await saveTarget(src);await page.locator(overlay?'#source-overlay-copy':'#save').click();await wait(async()=>/Save As requires a different target/i.test((await page.locator('#message').getAttribute('title'))??''),'original path refused');
+  assert.deepEqual(await readFile(src),original);assert.ok(await page.locator('#editable-copy-banner,#source-overlay-banner').count());
+  await saveTarget(dest);await page.locator(overlay?'#source-overlay-copy':'#save').click();await wait(async()=>await readValue(dest)===first,'first copy save');
+  await wait(async()=>await page.locator('#editable-copy-banner,#source-overlay-banner').count()===0,'normal native mode after save');assert.deepEqual(await readFile(src),original);
   const second='Second '+ext;await edit(second);await page.locator('#save').click();await wait(async()=>await readValue(dest)===second,'second native save');
   await close();await open(dest,selector);assert.equal(await page.locator('#editable-copy-banner').count(),0);assert.equal(await readValue(dest),second);assert.deepEqual(await readFile(src),original);await close();
   console.log('PASS '+ext+' normal editable import, source-view choice, original overwrite refused, copy save, second save and native reopen');

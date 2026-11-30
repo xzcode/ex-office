@@ -363,3 +363,8 @@ M7 is complete for the bounded development-preview delivery scope. This does not
 ## 2026-11-30 — M8 editable-first import candidate
 
 New general editable-copy architecture for DOCX/XLSX/PPTX: exact native editing first, eligible semantic-profile failures recover into the normal editing workspace, original source protected by copy-only first-save authorization. See [M8 editable-first import](M8-EDITABLE-IMPORT.md) for scope, verification and remaining limitations. Local 342/342 tests, 19 independent scripts and three-format Linux native smoke passed; exact cross-platform candidate CI and publication remain open. Do not treat loss-aware copy import as full-fidelity original editing. Published dev.5 remains unchanged.
+
+
+## 2026-11-30 — M8 source-preserving editor overlay
+
+The general editable import from PR #8 is merged. Add an independently verified source-save overlay for eligible modern XLSX/DOCX/PPTX content edits; preserve source styles, shared-string identities, Word auxiliary XML, PPT notes/images and unchanged package parts. Keep an explicit editable-copy fallback for unsupported formatting and structure changes. Local core 345/345, standalone independent three-format overlay corpus, Linux native overlay/copy smoke 6/6 and dependency audit passed. See [M8 source overlay](M8-SOURCE-OVERLAY.md) for limits and exact evidence. Candidate CI remains open; published dev.5 is unchanged.
