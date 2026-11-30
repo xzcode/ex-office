@@ -39,7 +39,8 @@ def generate(p):
     s.row_dimensions[3].height=31;s.column_dimensions['C'].width=25
     b.create_sheet('Other')['A1']='=Report!B1+3'
     b.save(p/'m6-sheet.xlsx')
-    s['A1'].border=Border(diagonal=Side(style='thin',color='FF000000'),diagonalUp=True);b.save(p/'m6-unsupported-diagonal.xlsx')
+    s['A1'].border=Border(diagonal=Side(style='thin',color='FF224466'),diagonalUp=True,diagonalDown=True,bottom=Side(style='double',color='FF118844'));b.save(p/'m78-diagonal.xlsx')
+    s['A1'].border=Border(diagonal=Side(style='thin',color='FF224466'),diagonalUp=True,outline=False);b.save(p/'m78-unsupported-nonoutline.xlsx')
     b=Workbook();report=b.active;report.title='Report';report['A1']='Conditional report'
     data=b.create_sheet('Data')
     for i,row in enumerate([['Apple','East',10],['apple','West',20],['Pear','East',30],['A*','East',40]],1):
@@ -130,6 +131,7 @@ def generate(p):
         for j,value in enumerate(row):t.cell(i,j).text=value
     s=r.slides.add_slide(r.slide_layouts[5]);s.shapes.title.text='第二张幻灯片';r.save(p/'m6-slide-table.pptx')
     t.cell(0,0).merge(t.cell(0,1));t.cell(0,0).text_frame.paragraphs[0].runs[0].font.bold=True;r.save(p/'advanced.pptx')
+    t.cell(1,0)._tc.get_or_add_tcPr().set('vert','vert');r.save(p/'m79-unsupported-vertical.pptx')
 def verify(p):
     subprocess.run([os.environ.get('NODE','node'),'--import','tsx','tests/office-external-compat.mjs',str(p)],cwd=ROOT,check=True)
     a=load_workbook(p/'standard-edited.xlsx',data_only=True);assert a['销售']['B1'].value==300 and a['销售']['B2'].value==600
@@ -143,6 +145,7 @@ def verify(p):
     with ZipFile(p/'m6-sheet.xlsx') as before,ZipFile(p/'m6-sheet-edited.xlsx') as after:
         for name in ['xl/styles.xml','xl/theme/theme1.xml','docProps/core.xml','docProps/app.xml']:
             assert before.read(name)==after.read(name),name
+    diag=load_workbook(p/'m78-diagonal-edited.xlsx')['Report'];assert diag['A1'].border.diagonalUp and diag['A1'].border.diagonalDown and diag['A1'].border.diagonal.style=='thin' and diag['A1'].border.diagonal.color.rgb=='FF224466';assert diag['A1'].border.bottom.style=='double' and diag['A1'].font.bold;assert diag['B1'].value==23
     b=load_workbook(p/'m6-lookups-edited.xlsx');cached=load_workbook(p/'m6-lookups-edited.xlsx',data_only=True)
     original=load_workbook(p/'m6-lookups.xlsx')
     assert b['Data']['C1'].value==20

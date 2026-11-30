@@ -45,7 +45,11 @@ const editedChart=saveSheetsXlsx(charts.bytes,chartSource.document);await write(
 await write('m6-charts-new.xlsx',writeSheetsXlsx(chartSource.document));
 chartSource.document.sheets[0].charts.splice(1,1);chartSource.document.sheets[0].name='Renamed chart';
 await write('m6-charts-rebuilt.xlsx',saveSheetsXlsx(charts.bytes,chartSource.document));
-const diagonal=await inspect('m6-unsupported-diagonal.xlsx');assert.equal(diagonal.result.report.readOnly,true);assert.match(diagonal.result.semanticFailure.detail,/diagonal/);
+const diagonal=await inspect('m78-diagonal.xlsx');assert.equal(diagonal.result.report.readOnly,false,diagonal.result.semanticFailure?.detail);
+const diagSource=openSheetsXlsx(diagonal.bytes,'compat-corpus','Diagonal report');assert.ok(diagSource.document.sheets[0].cells['1:1'].style.diagonalBorder.up&&diagSource.document.sheets[0].cells['1:1'].style.diagonalBorder.down);
+assert.deepEqual(saveSheetsXlsx(diagonal.bytes,diagSource.document),diagonal.bytes);diagSource.document.sheets[0].cells['1:1'].style.bold=true;diagSource.document.sheets[0].cells['1:2'].value={kind:'number',value:23};
+await write('m78-diagonal-edited.xlsx',saveSheetsXlsx(diagonal.bytes,diagSource.document));
+const nonoutline=await inspect('m78-unsupported-nonoutline.xlsx');assert.equal(nonoutline.result.report.readOnly,true);assert.match(nonoutline.result.semanticFailure.detail,/nonoutline/);
 const complicated=await inspect('extended.xlsx');assert.equal(complicated.result.report.readOnly,true);assert.match(complicated.result.semanticFailure.detail,/Unknown element r in si|Conditional|Hidden worksheet/);
 assert.deepEqual(complicated.result.xlsxValuePreview.sheets.map(s=>s.name),['业务数据','汇总']);
 assert.equal(complicated.result.xlsxValuePreview.sheets[0].cells['1:1'].value,'业务数据');
@@ -167,7 +171,11 @@ assert.equal(slides.slides[0].shapes[0].textFrame.autofit.mode,'shape');
 slides.slides[0].shapes[0].runs[0].text='编辑普通文本框';
 await write('shapes-edited.pptx',prepareSlidesSave('pptx',serializeDraft(slides),'compat-corpus',ppt.bytes));
 assert.throws(()=>writeLegacyPpt(slides));
-for(const [name,kind,expected]of [['advanced.docx','word','Read-only content'],['advanced.pptx','slides','文件']]){
+const advanced=await inspect('advanced.pptx');assert.equal(advanced.result.report.readOnly,false,advanced.result.semanticFailure?.detail);
+const advancedSource=openSlidesPptx(advanced.bytes,'compat-corpus','Rich merged table');
+assert.equal(advancedSource.document.slides[0].shapes[1].table.formats['0:0'].richText[0].runs[0].style.bold,true);
+assert.ok(Buffer.from(saveSlidesPptx(advanced.bytes,advancedSource.document)).equals(advanced.bytes));
+for(const [name,kind,expected]of [['advanced.docx','word','Read-only content'],['m79-unsupported-vertical.pptx','slides','文件']]){
  const {bytes,result}=await inspect(name);assert.equal(result.report.readOnly,true,name);assert.equal(result.editableWriter,undefined);assert.equal(result.editableSlides,undefined);
  assert.ok(result.semanticFailure?.detail,name);assert.equal(result.officeTextPreview.kind,kind);
  const paragraphs=result.officeTextPreview.pages.flatMap(p=>p.blocks.flatMap(b=>b.kind==='paragraph'?[b.text]:b.rows.flat()));

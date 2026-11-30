@@ -65,9 +65,10 @@ export function createSlideShapeElement(shape:SlideSceneShape,fitOverride?:numbe
     for(const [ri,row]of shape.table.cells.entries())for(const [ci,text]of row.entries()){
       const merge=coverage.get(ri+':'+ci);if(merge&&(merge.row!==ri||merge.column!==ci))continue;
       const format=shape.table.formats?.[ri+':'+ci];
-      const cell=document.createElement('div');cell.className='slides-table-cell';cell.dataset.row=String(ri);cell.dataset.column=String(ci);cell.textContent=text;
+      const cell=document.createElement('div');cell.className='slides-table-cell';cell.dataset.row=String(ri);cell.dataset.column=String(ci);if(!format?.richText)cell.textContent=text;
       const head=shape.table.firstRow&&ri===0,band=shape.table.bandRow&&ri%2===1,c=shape.accent;
-      applySlideTextStyle(cell,{...shape.font,bold:!!head,color:head?{kind:'rgba',red:255,green:255,blue:255,alpha:255}:shape.font.color,...format?.textStyle},text);
+      const base={...shape.font,bold:!!head,color:head?{kind:'rgba' as const,red:255,green:255,blue:255,alpha:255}:shape.font.color,...format?.textStyle};applySlideTextStyle(cell,base,text);
+      if(format?.richText)for(const paragraph of format.richText){const p=document.createElement('div');p.className='slides-table-rich-paragraph';p.style.textAlign=paragraph.alignment??'start';applySlideTextStyle(p,paragraph.runs.some(r=>r.text)?base:{...base,...paragraph.endStyle});for(const r of paragraph.runs){const span=document.createElement('span');span.textContent=r.text;applySlideTextStyle(span,{...base,...r.style},r.text);p.append(span);}if(!paragraph.runs.some(r=>r.text))p.append(document.createElement('br'));cell.append(p);}
       Object.assign(cell.style,{minWidth:'0',minHeight:'0',overflow:'hidden',whiteSpace:'pre-wrap',overflowWrap:'break-word',border:'1px solid white',boxSizing:'border-box',padding:'4px 8px',background:head?slideCssColor(c):band?'rgba('+c.red+','+c.green+','+c.blue+',.22)':'rgba('+c.red+','+c.green+','+c.blue+',.10)'});
       Object.assign(cell.style,{gridRow:(ri+1)+' / span '+(merge?.rowCount??1),gridColumn:(ci+1)+' / span '+(merge?.columnCount??1),display:'flex',flexDirection:'column',justifyContent:format?.verticalAlignment==='center'?'center':format?.verticalAlignment==='bottom'?'flex-end':'flex-start',textAlign:format?.alignment??'start'});
       if(format?.fill!==undefined)cell.style.background=format.fill===null?'transparent':slideCssColor(format.fill);

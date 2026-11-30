@@ -40,7 +40,7 @@ try{
  const open=async(name)=>{const path=join(work,name);await copyFile(join(fixtures,name),path);await app.evaluate(({dialog},filePath)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});},path);await page.locator('#open').click();return path;};
  await close();
  await open('advanced.docx');await page.waitForSelector('#office-text-preview');assert.match(await page.locator('.office-text-body').textContent(),/办公软件/);assert.match(await page.locator('.office-text-body').textContent(),/Read-only content/);assert.equal(await page.locator('#undo').isDisabled(),true);check('Protected Word document shows main-story text and table cells');await close();
- await open('advanced.pptx');await page.waitForSelector('#office-text-preview');assert.match(await page.locator('.office-text-body').textContent(),/第一张幻灯片/);assert.match(await page.locator('.office-text-body').textContent(),/文件/);
+ await open('m79-unsupported-vertical.pptx');await page.waitForSelector('#office-text-preview');assert.match(await page.locator('.office-text-body').textContent(),/第一张幻灯片/);assert.match(await page.locator('.office-text-body').textContent(),/文件/);
  await page.locator('#office-text-preview-page').selectOption({value:'1'});assert.match(await page.locator('.office-text-body').textContent(),/第二张幻灯片/);assert.equal(await page.locator('#undo').isDisabled(),true);check('Protected PPTX shows individual slide text and table cells');await close();
  const editable=await open('ordinary-shapes.pptx');await page.waitForSelector('#slides-workspace');
  const before=openSlidesPptx(await readFile(editable),'growth').document.slides[0].shapes[0];

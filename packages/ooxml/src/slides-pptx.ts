@@ -6,7 +6,7 @@
  */
 import { XMLSerializer, type Element } from '@xmldom/xmldom';
 import { OfficeError } from '@office-ex/contracts';
-import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableBorder, walkSlideShapes, resolveSlideConnector, isConnectorTarget, type SlideConnections, type SlideConnection, type SlidePreset, type SlideArrow, type SlideDash, createDocument, validateDocument, makeImageResource, decodeImageBytes, resolveTextStyle, DEFAULT_SLIDE_THEME_COLORS, resolveSlideThemeColor, resolveSlideThemeFont, splitSlideParagraphs, firstSlideParagraphRun, type SlideParagraphFormat, type SlideBullet, type SlideTextFrame, type SlidesDocument, type Slide, type Shape, type TextRun, type TextStyle, type Color, type DeepReadonly } from '@office-ex/core';
+import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableRichParagraph, type SlideTableFont, type SlideTableBorder, walkSlideShapes, resolveSlideConnector, isConnectorTarget, type SlideConnections, type SlideConnection, type SlidePreset, type SlideArrow, type SlideDash, createDocument, validateDocument, makeImageResource, decodeImageBytes, resolveTextStyle, DEFAULT_SLIDE_THEME_COLORS, resolveSlideThemeColor, resolveSlideThemeFont, splitSlideParagraphs, firstSlideParagraphRun, type SlideParagraphFormat, type SlideBullet, type SlideTextFrame, type SlidesDocument, type Slide, type Shape, type TextRun, type TextStyle, type Color, type DeepReadonly } from '@office-ex/core';
 import { openOpc, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements } from './xml.js';
 import { writeZip } from './zip.js';
@@ -120,7 +120,7 @@ function shapeXml(shape:DeepReadonly<Shape>,numericIds:ReadonlyMap<string,number
    const flags=m?tableMergeAttributes(m,i,j):'';
    const props=f?.textStyle?runStyleXml(f.textStyle,'rPr',d):'';
    const pPr=f?.alignment?'<a:pPr algn="'+({start:'l',center:'ctr',end:'r'}[f.alignment])+'"/>':'';
-   const paragraphs=text.split('\n').map(v=>'<a:p>'+pPr+(v?'<a:r>'+props+'<a:t xml:space="preserve">'+esc(v)+'</a:t></a:r>':f?.textStyle?runStyleXml(f.textStyle,'endParaRPr',d):'')+'</a:p>').join('');
+   const paragraphs=f?.richText?f.richText.map(p=>'<a:p>'+(p.alignment?'<a:pPr algn="'+({start:'l',center:'ctr',end:'r'}[p.alignment])+'"/>':'')+p.runs.map(r=>'<a:r>'+(Object.keys(r.style).length?runStyleXml(r.style,'rPr',d):'')+'<a:t xml:space="preserve">'+esc(r.text)+'</a:t></a:r>').join('')+(p.endStyle?runStyleXml(p.endStyle,'endParaRPr',d):'')+'</a:p>').join(''):text.split('\n').map(v=>'<a:p>'+pPr+(v?'<a:r>'+props+'<a:t xml:space="preserve">'+esc(v)+'</a:t></a:r>':f?.textStyle?runStyleXml(f.textStyle,'endParaRPr',d):'')+'</a:p>').join('');
    return '<a:tc'+flags+'><a:txBody><a:bodyPr/><a:lstStyle/>'+paragraphs+'</a:txBody>'+tableCellFormatXml(f,d)+'</a:tc>';
   }).join('')+'</a:tr>').join('');
   return '<p:graphicFrame><p:nvGraphicFramePr>'+identity+'<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="'+g.x+'" y="'+g.y+'"/><a:ext cx="'+g.width+'" cy="'+g.height+'"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>'+style+'<a:tblGrid>'+t.columnWidths.map(w=>'<a:gridCol w="'+w+'"/>').join('')+'</a:tblGrid>'+rows+'</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
@@ -368,20 +368,20 @@ function parseSlideTable(e:Element,id:string,depth:number):Shape{
    const parts=children(cell,['a:txBody','a:tcPr']),f=readTableCellFormat(one(parts,'tcPr')!),body=one(parts,'txBody')!;attrs(body,[]);
    const bc=children(body,['a:bodyPr','a:lstStyle','a:p']);empty(one(bc,'bodyPr')!);empty(one(bc,'lstStyle')!);
    const paragraphs=bc.filter(x=>x.localName==='p');gate(paragraphs.length>=1&&paragraphs.length<=4097,'Missing or excessive table cell paragraphs');
-   let uniform:NonNullable<SlideTableCellFormat['textStyle']>|undefined,alignment:SlideTableCellFormat['alignment']|undefined,haveParagraph=false;
-   const record=(style:NonNullable<SlideTableCellFormat['textStyle']>)=>{if(uniform)gate(tableCanonical(uniform)===tableCanonical(style),'Mixed table cell font formatting');else uniform=style;};
-   const text=paragraphs.map(p=>{
+   let uniform:SlideTableFont|undefined,alignment:SlideTableCellFormat['alignment']|undefined,haveParagraph=false,mixed=false;
+   const record=(style:SlideTableFont)=>{if(uniform){if(tableCanonical(uniform)!==tableCanonical(style))mixed=true;}else uniform=style;};
+   const rich:SlideTableRichParagraph[]=paragraphs.map(p=>{
     attrs(p,[]);const pc=children(p,['a:pPr','a:r','a:endParaRPr']),pr=one(pc,'pPr',false),end=one(pc,'endParaRPr',false);
     let base:NonNullable<SlideTableCellFormat['textStyle']>={},align:SlideTableCellFormat['alignment'];
     if(pr){attrs(pr,['algn']);const a=get(pr,'algn');if(a!==undefined){gate(['l','r','ctr'].includes(a),'Unsupported cell paragraph alignment');align=({l:'start',r:'end',ctr:'center'} as const)[a as 'l'];}base=readTableFont(one(children(pr,['a:defRPr']),'defRPr',false));}
-    if(haveParagraph)gate(alignment===align,'Mixed table cell paragraph alignment');else{alignment=align;haveParagraph=true;}
-    const runs=pc.filter(x=>x.localName==='r');
-    const value=runs.map(r=>{attrs(r,[]);const rc=children(r,['a:rPr','a:t']),style={...base,...readTableFont(one(rc,'rPr',false))};record(style);return leaf(one(rc,'t')!,['xml:space']);}).join('');
-    if(!runs.length)record({...base,...readTableFont(end)});
-    else if(end)gate(tableCanonical({...base,...readTableFont(end)})===tableCanonical(uniform),'Mixed table paragraph-end font');
-    return value;
-   }).join('\n');
-   if(uniform&&Object.keys(uniform).length)f.textStyle=uniform;if(alignment)f.alignment=alignment;
+    if(haveParagraph){if(alignment!==align)mixed=true;}else{alignment=align;haveParagraph=true;}
+    const runs=pc.filter(x=>x.localName==='r').map(r=>{attrs(r,[]);const rc=children(r,['a:rPr','a:t']),style={...base,...readTableFont(one(rc,'rPr',false))};record(style);return {text:leaf(one(rc,'t')!,['xml:space']),style};});
+    const endStyle=end||Object.keys(base).length?{...base,...readTableFont(end)}:undefined;
+    if(!runs.length)record(endStyle??{});else if(endStyle)record(endStyle);
+    return {runs,...(align?{alignment:align}:{}),...(endStyle?{endStyle}:{})};
+   });
+   const text=rich.map(p=>p.runs.map(r=>r.text).join('')).join('\n');
+   if(mixed)f.richText=rich;else{if(uniform&&Object.keys(uniform).length)f.textStyle=uniform;if(alignment)f.alignment=alignment;}
    if(Object.keys(f).length)formats[ri+':'+ci]=f;
    return text;
   }));

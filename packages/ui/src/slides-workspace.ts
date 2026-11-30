@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { EMU_PER_CSS_PIXEL, EMU_PER_POINT, ROTATION_UNITS_PER_DEGREE, OfficeError } from '@office-ex/contracts';
 import { cloneData,slideTableCoverage,resolveSlideThemeColor,resolveSlideThemeFont,walkSlideShapes, isConnectorTarget, resolveSlideConnector, previewModelPatch, type PatchOperation, type DocumentSnapshot, type DocumentCommand, type ImageResource, type Shape, type Geometry, type TextStyle, type SlideParagraphFormat, type Color, type DeepReadonly, type SlidePreset, type SlideCrop, type SlideStroke, type SlideDash,type SlideTableData,type SlideTableRange,type SlideTableCellFormat } from '@office-ex/core';
-import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateShape, presentation, insertShapes, insertSlideTable, replaceSlideTable, editSlideTableGrid, type SlideTableEdit, distributeSlideShapes, removeShapes, duplicateShapes, setShapeGeometries, setShapePaint, reorderShapes, alignShapes, insertSlideImage, aspectFitImage, shapeText, replaceShapeText, slideTextEditDiff, formatShapeText, formatSlideParagraphs, setShapeTextFrame, setSlideBackground, setSlideSize, setSlideTheme, DEFAULT_SLIDE_THEME, pasteShapes, groupShapes, ungroupShape, canUngroupShape, setSlideImageCrop, flipSlideShapes, connectSlideShapes, setSlideConnections, type ShapeSnapshot, type ShapeAlignment, type LayerMove } from '@office-ex/slides';
+import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateShape, presentation, insertShapes, insertSlideTable, replaceSlideTable, editSlideTableGrid, setSlideTableCellText, type SlideTableEdit, distributeSlideShapes, removeShapes, duplicateShapes, setShapeGeometries, setShapePaint, reorderShapes, alignShapes, insertSlideImage, aspectFitImage, shapeText, replaceShapeText, slideTextEditDiff, formatShapeText, formatSlideParagraphs, setShapeTextFrame, setSlideBackground, setSlideSize, setSlideTheme, DEFAULT_SLIDE_THEME, pasteShapes, groupShapes, ungroupShape, canUngroupShape, setSlideImageCrop, flipSlideShapes, connectSlideShapes, setSlideConnections, type ShapeSnapshot, type ShapeAlignment, type LayerMove } from '@office-ex/slides';
 import { buildSlideScene, walkSlideScene, hitTest, shapeTransform, inverse, transform, multiply, IDENTITY, groupChildTransform, slideShapeParentTransform, type Matrix, type SlideScene, type Point } from '@office-ex/render';
 import type { MessageKey } from '@office-ex/i18n';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
@@ -208,7 +208,8 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       if(f?.textStyle){const s=f.textStyle;if(s.color)input.style.color=cssColor(s.color);if(s.bold!==undefined)input.style.fontWeight=s.bold?'700':'400';if(s.italic!==undefined)input.style.fontStyle=s.italic?'italic':'normal';if(s.underline!==undefined)input.style.textDecoration=s.underline?'underline':'none';if(s.fontFamily)input.style.fontFamily=resolveSlideThemeFont(s.fontFamily,doc().theme)??s.fontFamily;if(s.fontSize)input.style.fontSize=Math.min(32,s.fontSize/EMU_PER_CSS_PIXEL)+'px';}
       input.style.textAlign=f?.alignment??'start';
       input.onfocus=()=>chooseTableCell(r,c,merge?.rowCount??1,merge?.columnCount??1);
-      input.oninput=()=>{table.cells[r]![c]=input.value;};
+      if(f?.richText)input.dataset.richText='true';
+      input.oninput=()=>safe(()=>{try{setSlideTableCellText(table,r,c,input.value);}catch(error){input.value=table.cells[r]![c]!;throw error;}});
       matrix.append(input);
     }
     syncTableRange();

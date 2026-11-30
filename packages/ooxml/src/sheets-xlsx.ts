@@ -5,7 +5,7 @@
  */
 import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
-import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle } from '@office-ex/core';
+import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle } from '@office-ex/core';
 import { columnName, columnNumber, parseFormula, formulaIsSupported, WorkbookCalculator, calculationKey, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements } from './xml.js';
@@ -31,7 +31,7 @@ const relationFile=(path:string)=>{const i=path.lastIndexOf('/');return path.sli
 
 const builtins:Readonly<Record<number,string>>={0:'General',1:'0',2:'0.00',3:'#,##0',4:'#,##0.00',9:'0%',10:'0.00%',11:'0.00E+00',14:'mm-dd-yy',20:'h:mm',21:'h:mm:ss',22:'m/d/yy h:mm',49:'@'};
 const FONT_KEYS=['fontFamily','fontSize','bold','italic','underline','color'] as const;
-const STYLE_KEYS=[...FONT_KEYS,'fill','border','borderEdges','alignment','verticalAlignment','wrapText'];
+const STYLE_KEYS=[...FONT_KEYS,'fill','border','borderEdges','diagonalBorder','alignment','verticalAlignment','wrapText'];
 const ERROR=new Set(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A']);
 function requireProfile(condition:unknown,detail:string):asserts condition{if(!condition)throw new OfficeError('unsupported','XLSX profile: '+detail);}
 function esc(s:string):string{requireProfile(!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(s),'XML text contains unsupported controls');return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/\r/g,'&#13;');}
@@ -148,17 +148,20 @@ function richXml(runs:readonly SheetRichRun[]):string{
 const borderWidth:Readonly<Record<string,number>>={thin:9525,medium:25400,thick:38100};
 const borderSides=['left','right','top','bottom'] as const;
 const borderLines=new Set<CellBorderLine>(['hair','thin','medium','thick','dotted','dashed','mediumDashed','double','dashDot','mediumDashDot','dashDotDot','mediumDashDotDot','slantDashDot']);
-type ImportedBorder=Pick<CellStyle,'border'|'borderEdges'>;
+type ImportedBorder=Pick<CellStyle,'border'|'borderEdges'|'diagonalBorder'>;
 function borderXml(style:ImportedBorder):string{
  let edges=style.borderEdges;
  if(style.border){
   const line=Object.keys(borderWidth).find(k=>borderWidth[k]===style.border!.width);requireProfile(line,'Unsupported uniform border width');
   edges=Object.fromEntries(borderSides.map(side=>[side,{line:line as CellBorderLine,color:style.border!.color}]));
  }
- return '<border>'+borderSides.map(side=>{const e=edges?.[side];return e?'<'+side+' style="'+e.line+'"><color rgb="'+rgb(e.color)+'"/></'+side+'>':'<'+side+'/>';}).join('')+'<diagonal/></border>';
+ const diagonal=style.diagonalBorder;
+ const edgeXml=(side:string,e:CellBorderEdge|undefined)=>e?'<'+side+' style="'+e.line+'"><color rgb="'+rgb(e.color)+'"/></'+side+'>':'<'+side+'/>';
+ return '<border'+(diagonal?.up?' diagonalUp="1"':'')+(diagonal?.down?' diagonalDown="1"':'')+'>'+borderSides.map(side=>edgeXml(side,edges?.[side])).join('')+edgeXml('diagonal',diagonal)+'</border>';
 }
 function parseBorder(e:Element,context:ColorContext):ImportedBorder|undefined{
- attrs(e,['diagonalUp','diagonalDown','outline']);requireProfile(!flag(get(e,'diagonalUp'))&&!flag(get(e,'diagonalDown'))&&flag(get(e,'outline'),true),'Unsupported diagonal or nonoutline border');
+ attrs(e,['diagonalUp','diagonalDown','outline']);requireProfile(flag(get(e,'outline'),true),'Unsupported nonoutline border');
+ const up=flag(get(e,'diagonalUp')),down=flag(get(e,'diagonalDown'));
  const children=nodes(e,['left','right','top','bottom','diagonal']);
  const edges:NonNullable<CellStyle['borderEdges']>={};
  for(const side of borderSides){
@@ -169,11 +172,15 @@ function parseBorder(e:Element,context:ColorContext):ImportedBorder|undefined{
   const sourceColor=one(c,'color',false),color=sourceColor?readRgb(sourceColor,context):hexColor('000000');
   edges[side]={line:kind as CellBorderLine,color};
  }
- const diag=one(children,'diagonal',false);if(diag)plain(diag);
- const keys=Object.keys(edges) as CellBorderSide[];if(!keys.length)return undefined;
+ const diag=one(children,'diagonal',false);let diagonalBorder:CellStyle['diagonalBorder'];
+ if(diag){attrs(diag,['style']);const kind=get(diag,'style'),c=nodes(diag,['color']);
+  if(!kind||kind==='none')requireProfile(!c.length&&!up&&!down,'Diagonal direction without a represented line');
+  else{requireProfile((up||down)&&borderLines.has(kind as CellBorderLine),'Unsupported diagonal line or direction');const sourceColor=one(c,'color',false);diagonalBorder={line:kind as CellBorderLine,color:sourceColor?readRgb(sourceColor,context):hexColor('000000'),...(up?{up:true}:{}),...(down?{down:true}:{})};}
+ }else requireProfile(!up&&!down,'Missing diagonal border element');
+ const extra=diagonalBorder?{diagonalBorder}:{};const keys=Object.keys(edges) as CellBorderSide[];if(!keys.length)return diagonalBorder?extra:undefined;
  const first=edges[keys[0]!]!;
- if(keys.length===4&&borderWidth[first.line]&&keys.every(side=>same(edges[side],first)))return {border:{width:borderWidth[first.line]!,color:first.color}};
- return {borderEdges:edges};
+ if(keys.length===4&&borderWidth[first.line]&&keys.every(side=>same(edges[side],first)))return {border:{width:borderWidth[first.line]!,color:first.color},...extra};
+ return {borderEdges:edges,...extra};
 }
 function readDxf(e:Element,context:ColorContext):ConditionalCellStyle{
  attrs(e,[]);const c=nodes(e,['font','fill']),style:ConditionalCellStyle={};
@@ -230,7 +237,7 @@ function styleWriter(document:WorkbookSnapshot){
     if(!Number.isFinite(numId)){if(!formats.has(format))formats.set(format,164+formats.size);numId=formats.get(format)!;}
     const font:TextStyle={...defaultFont};for(const key of FONT_KEYS){const value=direct[key];if(value!==undefined)Object.assign(font,{[key]:value});}
     const fi=dedup(fonts,fontXml(font)),fill=direct.fill?dedup(fills,'<fill><patternFill patternType="solid"><fgColor rgb="'+rgb(direct.fill)+'"/><bgColor indexed="64"/></patternFill></fill>'):0;
-    const border=direct.border||direct.borderEdges?dedup(borders,borderXml(direct)):0;
+    const border=direct.border||direct.borderEdges||direct.diagonalBorder?dedup(borders,borderXml(direct)):0;
     const horizontal=direct.alignment?({start:'left',center:'center',end:'right',justify:'justify'} as const)[direct.alignment]:undefined;
     const vertical=direct.verticalAlignment;
     const alignment=(horizontal||vertical||direct.wrapText!==undefined)?'<alignment'+(horizontal?' horizontal="'+horizontal+'"':'')+(vertical?' vertical="'+vertical+'"':'')+(direct.wrapText!==undefined?' wrapText="'+Number(direct.wrapText)+'"':'')+'/>':'';

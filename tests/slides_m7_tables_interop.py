@@ -21,6 +21,11 @@ def run(directory):
     cell.vertical_anchor=MSO_ANCHOR.MIDDLE;cell.margin_left=Inches(.2)
     paragraph=cell.text_frame.paragraphs[0];paragraph.alignment=PP_ALIGN.CENTER
     run=paragraph.runs[0];run.font.bold=True;run.font.name='Arial';run.font.size=Pt(16);run.font.color.rgb=RGBColor(255,255,255)
+    mixed=t.cell(2,3);mixed.text='';mp=mixed.text_frame.paragraphs[0];mp.alignment=PP_ALIGN.CENTER
+    a=mp.add_run();a.text='Bold';a.font.bold=True;a.font.name='Arial';a.font.size=Pt(20);a.font.color.rgb=RGBColor(34,68,102)
+    a=mp.add_run();a.text=' Tail';a.font.italic=True;a.font.name='Calibri';a.font.size=Pt(15);a.font.color.rgb=RGBColor(140,20,40)
+    end=OxmlElement('a:endParaRPr');end.set('sz','1800');mp._p.append(end)
+    mp=mixed.text_frame.add_paragraph();mp.alignment=PP_ALIGN.RIGHT;a=mp.add_run();a.text='第二行';a.font.underline=True;a.font.size=Pt(18)
     tcpr=cell._tc.get_or_add_tcPr()
     edge=OxmlElement('a:lnL');edge.set('w','19050');fill=OxmlElement('a:solidFill');rgb=OxmlElement('a:srgbClr');rgb.set('val','334455');fill.append(rgb);edge.append(fill)
     dash=OxmlElement('a:prstDash');dash.set('val','dash');edge.append(dash);tcpr.insert(0,edge)
@@ -41,6 +46,12 @@ def run(directory):
     assert c.margin_left==Inches(.2)
     assert c._tc.tcPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}lnL').get('w')=='19050'
     assert t.cell(3,4).fill.fore_color.rgb==RGBColor(100,200,40)
+    mixed=t.cell(3,3);assert mixed.text=='Bold New Tail\n第二行';a,b=mixed.text_frame.paragraphs
+    assert a.alignment==PP_ALIGN.CENTER and b.alignment==PP_ALIGN.RIGHT
+    assert a.runs[0].text=='Bold' and a.runs[0].font.bold and a.runs[0].font.size==Pt(20) and a.runs[0].font.color.rgb==RGBColor(34,68,102)
+    assert a.runs[1].text==' New Tail' and a.runs[1].font.italic and a.runs[1].font.size==Pt(15) and a.runs[1].font.color.rgb==RGBColor(140,20,40)
+    assert a._p.find('{http://schemas.openxmlformats.org/drawingml/2006/main}endParaRPr').get('sz')=='1800'
+    assert b.runs[0].font.underline
     with ZipFile(p/'merged.pptx') as a,ZipFile(p/'merged-edited.pptx') as b:
         for n in a.namelist():
             if n not in ['ppt/slides/slide1.xml','[Content_Types].xml']:assert a.read(n)==b.read(n),n
