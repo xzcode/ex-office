@@ -1,5 +1,7 @@
 # Office EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Office EX logo" />
+
 [English](README.md) | **简体中文**
 
 自主研发、跨平台、离线优先的开源办公套件，涵盖文字处理、电子表格和演示文稿。

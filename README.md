@@ -1,5 +1,7 @@
 # Office EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Office EX logo" />
+
 **English** | [简体中文](README.zh-CN.md)
 
 An independent, open-source, cross-platform, offline-first office suite for word processing, spreadsheets, and presentations.

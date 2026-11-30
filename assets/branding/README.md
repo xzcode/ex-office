@@ -1,5 +1,5 @@
-# Office EX application mark
+# Office EX branding
 
-Original project-owned geometric EX monogram, licensed under the repository MIT license. No typeface, external logo, stock icon or trademark artwork was copied. The dark blue rounded-square tile uses transparent outer pixels, a white E and a mint X.
-
-`mark.json` is the single editable geometry source. `scripts/build-branding.mjs` creates the SVG, transparent PNGs, multi-resolution ICO and ICNS from that source without network access, platform font rendering or additional dependencies. Generated assets stay under dist and are included in native preview distributions, not checked in as binaries. The mark is a development-preview design; it has not received user visual approval or trademark clearance.
+The current source is the centrally approved [EX Brand V1.0](
+https://github.com/xzcode/ex-brand/tree/7086bb1e6c74a72b023703cd52630376118e7777/approved/v1.0/icons/office-ex
+), vendored under assets/ex-brand/exports. The packaging generator verifies the exact hashes and emits the existing output names and manifest. mark.json is historical and no longer used as a source. No new design or native-HD claim.

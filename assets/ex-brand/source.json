@@ -1,0 +1,64 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.1",
+  "repository": "xzcode/ex-brand",
+  "commit": "7086bb1e6c74a72b023703cd52630376118e7777",
+  "product": "office-ex",
+  "native_sha256": "e7ba773f4a4e8fd131f9702ac4b293986e134d5b9440542c03019234d555cd17",
+  "quality": "approved source-derived raster exports; not native HD",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "e7ba773f4a4e8fd131f9702ac4b293986e134d5b9440542c03019234d555cd17",
+      "source": "icons/office-ex/native.png"
+    },
+    "assets/ex-brand/exports/16.png": {
+      "sha256": "4ddd446fd2311a7263f10a2cc9602c32503e4683f951ac5c9ca0145ddca0db62",
+      "source": "icons/office-ex/16.png"
+    },
+    "assets/ex-brand/exports/24.png": {
+      "sha256": "78a6f52ea6e4eb27125bf6e0d80e6739956fb40a35d528b85ae827581e023609",
+      "source": "icons/office-ex/24.png"
+    },
+    "assets/ex-brand/exports/32.png": {
+      "sha256": "fd4f986519f3b8a2af19471932d95faf21001a2ee0b1b66b1b9a173f651fdaae",
+      "source": "icons/office-ex/32.png"
+    },
+    "assets/ex-brand/exports/48.png": {
+      "sha256": "99e7d2e17218b0be01c8944b09067387b9d96c9cd30a48c2ed1dfe21141a2ce1",
+      "source": "icons/office-ex/48.png"
+    },
+    "assets/ex-brand/exports/64.png": {
+      "sha256": "ee4215591d52dfc7354714c80b371cbd7f01012c7fd755ff93ab6bbc616e6721",
+      "source": "icons/office-ex/64.png"
+    },
+    "assets/ex-brand/exports/128.png": {
+      "sha256": "6ab23c01f414cb6304ac1d62dfedc63c5ccaad359b4e88a11d1961fd00417cba",
+      "source": "icons/office-ex/128.png"
+    },
+    "assets/ex-brand/exports/256.png": {
+      "sha256": "b3e697fc09951c1aff4c89b8b044a27f5a175543cf579a75fa4f6deb5cef161b",
+      "source": "icons/office-ex/256.png"
+    },
+    "assets/ex-brand/exports/512.png": {
+      "sha256": "1834270286d9e552a2354346105df596fda1fd1846f3e47fe35fd872e56a2d15",
+      "source": "icons/office-ex/512.png"
+    },
+    "assets/ex-brand/exports/1024.png": {
+      "sha256": "172f1a6b647caf6897f910b4eae37ceb40e9dc0e0cd9ffb7437fd27f28f05241",
+      "source": "icons/office-ex/1024.png"
+    },
+    "assets/ex-brand/exports/icon.ico": {
+      "sha256": "fceac210401bf213bc52e6d7c7f2e322c8f6bd309584809efae42d69895ba849",
+      "source": "icons/office-ex/icon.ico"
+    },
+    "assets/ex-brand/exports/icon.icns": {
+      "sha256": "3870b3cdea257adc387fb322e5ee7c3a021c7a142845d70816000dec61040ee9",
+      "source": "icons/office-ex/icon.icns"
+    },
+    "assets/ex-brand/exports/office-ex.svg": {
+      "sha256": "d191a179e235116d04bef2d32abc8fbba38e6b60bb8976aad8d6d4500428fdb7",
+      "source": "SVG wrapper containing exact locked native PNG; not vector redraw"
+    }
+  },
+  "notes": "All product logos use the same locked artwork. Existing system status/notification glyphs are not product logos."
+}
