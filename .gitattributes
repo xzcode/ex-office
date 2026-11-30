@@ -8,3 +8,6 @@
 
 # The font manifest hashes these original upstream license bytes.
 /assets/fonts/*-COPYRIGHT.txt -text
+
+# Preserve the exact byte-pinned EX Brand exports across Windows checkouts.
+/assets/ex-brand/exports/** -text
