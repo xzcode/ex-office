@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {cloneData,DocumentSession,writerEffectiveStyle} from '@office-ex/core';
+import {setCellDiagonalBorder} from '@office-ex/sheets';
 import {insertTableRow,replaceParagraphRange,setTableBorder,effectivePageStory,setWriterPageStory,setWriterPageNumberStart} from '@office-ex/writer';
 import {inspectForEditor,serializeDraft,prepareWriterDocxSave,prepareSlidesSave,prepareSheetsSave,writeLegacyPpt} from '@office-ex/format-service';
 import {openOpc,openWriterDocx,saveWriterDocx,writeZip,openSheetsXlsx,saveSheetsXlsx,writeSheetsXlsx,openSlidesPptx,saveSlidesPptx} from '@office-ex/ooxml';
@@ -49,6 +50,10 @@ const diagonal=await inspect('m78-diagonal.xlsx');assert.equal(diagonal.result.r
 const diagSource=openSheetsXlsx(diagonal.bytes,'compat-corpus','Diagonal report');assert.ok(diagSource.document.sheets[0].cells['1:1'].style.diagonalBorder.up&&diagSource.document.sheets[0].cells['1:1'].style.diagonalBorder.down);
 assert.deepEqual(saveSheetsXlsx(diagonal.bytes,diagSource.document),diagonal.bytes);diagSource.document.sheets[0].cells['1:1'].style.bold=true;diagSource.document.sheets[0].cells['1:2'].value={kind:'number',value:23};
 await write('m78-diagonal-edited.xlsx',saveSheetsXlsx(diagonal.bytes,diagSource.document));
+const ds=new DocumentSession(diagSource.document),sheetId=diagSource.document.sheets[0].id;
+ds.execute(setCellDiagonalBorder(ds.snapshot(),sheetId,{row:1,column:1,rowCount:1,columnCount:1},null));
+ds.execute(setCellDiagonalBorder(ds.snapshot(),sheetId,{row:1,column:2,rowCount:2,columnCount:1},{line:'mediumDashDot',color:{kind:'rgba',red:31,green:80,blue:160,alpha:255},up:true,down:true}));
+await write('m78b-diagonal-edited.xlsx',saveSheetsXlsx(diagonal.bytes,ds.snapshot().document));
 const nonoutline=await inspect('m78-unsupported-nonoutline.xlsx');assert.equal(nonoutline.result.report.readOnly,true);assert.match(nonoutline.result.semanticFailure.detail,/nonoutline/);
 const complicated=await inspect('extended.xlsx');assert.equal(complicated.result.report.readOnly,true);assert.match(complicated.result.semanticFailure.detail,/Unknown element r in si|Conditional|Hidden worksheet/);
 assert.deepEqual(complicated.result.xlsxValuePreview.sheets.map(s=>s.name),['业务数据','汇总']);

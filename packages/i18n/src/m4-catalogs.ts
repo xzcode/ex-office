@@ -2,6 +2,14 @@
 // Candidate M4 translations. Human terminology and native layout review remain M5 gates.
 export const m4Catalogs = {
   "en-US": {
+    "sheetDiagonalBorder": "Diagonal border",
+    "sheetDiagonalDirection": "Diagonal direction",
+    "sheetDiagonalUp": "Bottom left to top right",
+    "sheetDiagonalDown": "Top left to bottom right",
+    "sheetDiagonalBoth": "Both directions",
+    "slideTableTextSelection": "Format selected text",
+    "slideTableCellSelection": "Format selected cells",
+    "slideTableTextPreview": "Cell text preview",
     "compatibilityEditTitle": "Source-preserving editing",
     "compatibilityEditStart": "Edit supported values",
     "compatibilityEditNotice": "Limited editing view, not the original layout. Only the listed text or existing values may change. Other source parts remain preserved. Formula recalculation and automatic crash recovery are not available in this mode.",
@@ -250,6 +258,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "New Writer and Slides documents use this text language. Existing files retain their own language."
   },
   "zh-CN": {
+    "sheetDiagonalBorder": "斜线边框",
+    "sheetDiagonalDirection": "斜线方向",
+    "sheetDiagonalUp": "左下至右上",
+    "sheetDiagonalDown": "左上至右下",
+    "sheetDiagonalBoth": "双向交叉",
+    "slideTableTextSelection": "设置选中文字格式",
+    "slideTableCellSelection": "设置选中单元格格式",
+    "slideTableTextPreview": "单元格文字预览",
     "compatibilityEditTitle": "保真兼容编辑",
     "compatibilityEditStart": "编辑受支持的内容",
     "compatibilityEditNotice": "受限编辑视图，不代表原始版式。仅可修改列出的文字或现有单元格值，其他原生结构保留。此模式不支持公式重算或自动崩溃恢复。",
@@ -498,6 +514,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "新建 Writer 和 Slides 文档使用此文字语言，现有文件保留自身语言。"
   },
   "zh-TW": {
+    "sheetDiagonalBorder": "斜線框線",
+    "sheetDiagonalDirection": "斜線方向",
+    "sheetDiagonalUp": "左下至右上",
+    "sheetDiagonalDown": "左上至右下",
+    "sheetDiagonalBoth": "雙向交叉",
+    "slideTableTextSelection": "設定選取文字格式",
+    "slideTableCellSelection": "設定選取儲存格格式",
+    "slideTableTextPreview": "儲存格文字預覽",
     "compatibilityEditTitle": "保真相容編輯",
     "compatibilityEditStart": "編輯支援的內容",
     "compatibilityEditNotice": "受限編輯檢視，不代表原始版面。僅可修改列出的文字或現有數值，其他原生結構保留。不支援公式重算或自動當機復原。",
@@ -746,6 +770,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "新建的 Writer 和 Slides 文件使用此文字語言，現有檔案保留原有語言。"
   },
   "ja-JP": {
+    "sheetDiagonalBorder": "斜め罫線",
+    "sheetDiagonalDirection": "斜線の方向",
+    "sheetDiagonalUp": "左下から右上",
+    "sheetDiagonalDown": "左上から右下",
+    "sheetDiagonalBoth": "両方向",
+    "slideTableTextSelection": "選択文字の書式",
+    "slideTableCellSelection": "選択セルの書式",
+    "slideTableTextPreview": "セル文字プレビュー",
     "compatibilityEditTitle": "原本保持編集",
     "compatibilityEditStart": "対応する内容を編集",
     "compatibilityEditNotice": "制限付き編集で、元のレイアウトではありません。表示されたテキストや既存の値だけを変更し、他の部分を保持します。数式再計算と自動クラッシュ復旧は非対応です。",
@@ -994,6 +1026,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "新しい Writer と Slides 文書にこの言語を使用します。既存ファイルの言語は保持されます。"
   },
   "ko-KR": {
+    "sheetDiagonalBorder": "대각선 테두리",
+    "sheetDiagonalDirection": "대각선 방향",
+    "sheetDiagonalUp": "왼쪽 아래에서 오른쪽 위",
+    "sheetDiagonalDown": "왼쪽 위에서 오른쪽 아래",
+    "sheetDiagonalBoth": "양방향",
+    "slideTableTextSelection": "선택한 텍스트 서식",
+    "slideTableCellSelection": "선택한 셀 서식",
+    "slideTableTextPreview": "셀 텍스트 미리보기",
     "compatibilityEditTitle": "원본 보존 편집",
     "compatibilityEditStart": "지원되는 내용 편집",
     "compatibilityEditNotice": "제한된 편집 화면이며 원래 레이아웃이 아닙니다. 표시된 텍스트나 기존 값만 변경하며 다른 부분은 보존합니다. 수식 재계산과 자동 충돌 복구는 지원하지 않습니다.",
@@ -1242,6 +1282,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "새 Writer 및 Slides 문서는 이 텍스트 언어를 사용합니다. 기존 파일의 언어는 유지됩니다."
   },
   "fr-FR": {
+    "sheetDiagonalBorder": "Bordure diagonale",
+    "sheetDiagonalDirection": "Direction diagonale",
+    "sheetDiagonalUp": "Bas gauche vers haut droit",
+    "sheetDiagonalDown": "Haut gauche vers bas droit",
+    "sheetDiagonalBoth": "Deux directions",
+    "slideTableTextSelection": "Format du texte sélectionné",
+    "slideTableCellSelection": "Format des cellules sélectionnées",
+    "slideTableTextPreview": "Aperçu du texte de la cellule",
     "compatibilityEditTitle": "Édition préservant la source",
     "compatibilityEditStart": "Modifier les valeurs prises en charge",
     "compatibilityEditNotice": "Vue limitée, sans mise en page originale. Seuls les textes ou valeurs existantes affichés sont modifiables. Les autres éléments sont préservés. Pas de recalcul ni de récupération automatique.",
@@ -1490,6 +1538,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Les nouveaux documents Writer et Slides utilisent cette langue. Les fichiers existants conservent leur langue."
   },
   "de-DE": {
+    "sheetDiagonalBorder": "Diagonaler Rahmen",
+    "sheetDiagonalDirection": "Diagonalrichtung",
+    "sheetDiagonalUp": "Unten links nach oben rechts",
+    "sheetDiagonalDown": "Oben links nach unten rechts",
+    "sheetDiagonalBoth": "Beide Richtungen",
+    "slideTableTextSelection": "Ausgewählten Text formatieren",
+    "slideTableCellSelection": "Ausgewählte Zellen formatieren",
+    "slideTableTextPreview": "Zelltextvorschau",
     "compatibilityEditTitle": "Quellerhaltende Bearbeitung",
     "compatibilityEditStart": "Unterstützte Werte bearbeiten",
     "compatibilityEditNotice": "Eingeschränkte Ansicht, nicht das Originallayout. Nur angezeigte Texte oder vorhandene Werte sind änderbar. Andere Teile bleiben erhalten. Keine Formelneuberechnung oder automatische Wiederherstellung.",
@@ -1738,6 +1794,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Neue Writer- und Slides-Dokumente verwenden diese Textsprache. Vorhandene Dateien behalten ihre Sprache."
   },
   "es-ES": {
+    "sheetDiagonalBorder": "Borde diagonal",
+    "sheetDiagonalDirection": "Dirección diagonal",
+    "sheetDiagonalUp": "De abajo izquierda a arriba derecha",
+    "sheetDiagonalDown": "De arriba izquierda a abajo derecha",
+    "sheetDiagonalBoth": "Ambas direcciones",
+    "slideTableTextSelection": "Formato del texto seleccionado",
+    "slideTableCellSelection": "Formato de las celdas seleccionadas",
+    "slideTableTextPreview": "Vista previa del texto de celda",
     "compatibilityEditTitle": "Edición con conservación del origen",
     "compatibilityEditStart": "Editar valores compatibles",
     "compatibilityEditNotice": "Vista limitada, no el diseño original. Solo se modifican los textos o valores existentes mostrados. Se conservan las demás partes. Sin recálculo ni recuperación automática.",
@@ -1986,6 +2050,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Los nuevos documentos Writer y Slides usan este idioma. Los archivos existentes conservan el suyo."
   },
   "pt-BR": {
+    "sheetDiagonalBorder": "Borda diagonal",
+    "sheetDiagonalDirection": "Direção diagonal",
+    "sheetDiagonalUp": "Inferior esquerda para superior direita",
+    "sheetDiagonalDown": "Superior esquerda para inferior direita",
+    "sheetDiagonalBoth": "Ambas as direções",
+    "slideTableTextSelection": "Formatar texto selecionado",
+    "slideTableCellSelection": "Formatar células selecionadas",
+    "slideTableTextPreview": "Prévia do texto da célula",
     "compatibilityEditTitle": "Edição com preservação da origem",
     "compatibilityEditStart": "Editar valores compatíveis",
     "compatibilityEditNotice": "Visão limitada, não o layout original. Somente textos ou valores existentes exibidos podem mudar. As outras partes são preservadas. Sem recálculo ou recuperação automática.",
@@ -2234,6 +2306,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Novos documentos Writer e Slides usam este idioma. Arquivos existentes mantêm o próprio idioma."
   },
   "it-IT": {
+    "sheetDiagonalBorder": "Bordo diagonale",
+    "sheetDiagonalDirection": "Direzione diagonale",
+    "sheetDiagonalUp": "Dal basso a sinistra verso alto a destra",
+    "sheetDiagonalDown": "Dall’alto a sinistra verso basso a destra",
+    "sheetDiagonalBoth": "Entrambe le direzioni",
+    "slideTableTextSelection": "Formatta testo selezionato",
+    "slideTableCellSelection": "Formatta celle selezionate",
+    "slideTableTextPreview": "Anteprima testo della cella",
     "compatibilityEditTitle": "Modifica con conservazione dell’origine",
     "compatibilityEditStart": "Modifica valori supportati",
     "compatibilityEditNotice": "Vista limitata, non il layout originale. Sono modificabili solo testi o valori esistenti mostrati. Le altre parti sono conservate. Nessun ricalcolo o recupero automatico.",
@@ -2482,6 +2562,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "I nuovi documenti Writer e Slides usano questa lingua. I file esistenti mantengono la propria."
   },
   "ru-RU": {
+    "sheetDiagonalBorder": "Диагональная граница",
+    "sheetDiagonalDirection": "Направление диагонали",
+    "sheetDiagonalUp": "Снизу слева вверх вправо",
+    "sheetDiagonalDown": "Сверху слева вниз вправо",
+    "sheetDiagonalBoth": "Оба направления",
+    "slideTableTextSelection": "Формат выделенного текста",
+    "slideTableCellSelection": "Формат выделенных ячеек",
+    "slideTableTextPreview": "Предпросмотр текста ячейки",
     "compatibilityEditTitle": "Редактирование с сохранением источника",
     "compatibilityEditStart": "Редактировать поддерживаемые значения",
     "compatibilityEditNotice": "Ограниченный режим, не исходная разметка. Изменяются только показанный текст и существующие значения. Остальные части сохраняются. Пересчёт и автовосстановление недоступны.",
@@ -2730,6 +2818,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Новые документы Writer и Slides используют этот язык. Существующие файлы сохраняют свой язык."
   },
   "ar": {
+    "sheetDiagonalBorder": "حد قطري",
+    "sheetDiagonalDirection": "اتجاه القطر",
+    "sheetDiagonalUp": "من أسفل اليسار إلى أعلى اليمين",
+    "sheetDiagonalDown": "من أعلى اليسار إلى أسفل اليمين",
+    "sheetDiagonalBoth": "الاتجاهان",
+    "slideTableTextSelection": "تنسيق النص المحدد",
+    "slideTableCellSelection": "تنسيق الخلايا المحددة",
+    "slideTableTextPreview": "معاينة نص الخلية",
     "compatibilityEditTitle": "تحرير مع حفظ المصدر",
     "compatibilityEditStart": "تحرير القيم المدعومة",
     "compatibilityEditNotice": "عرض تحرير محدود وليس التخطيط الأصلي. يمكن تغيير النصوص أو القيم الحالية المعروضة فقط مع حفظ الأجزاء الأخرى. لا تتوفر إعادة حساب الصيغ أو الاستعادة التلقائية.",
@@ -2978,6 +3074,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "تستخدم مستندات Writer وSlides الجديدة هذه اللغة. تحتفظ الملفات الموجودة بلغتها."
   },
   "he-IL": {
+    "sheetDiagonalBorder": "גבול אלכסוני",
+    "sheetDiagonalDirection": "כיוון האלכסון",
+    "sheetDiagonalUp": "משמאל למטה לימין למעלה",
+    "sheetDiagonalDown": "משמאל למעלה לימין למטה",
+    "sheetDiagonalBoth": "שני הכיוונים",
+    "slideTableTextSelection": "עיצוב הטקסט שנבחר",
+    "slideTableCellSelection": "עיצוב התאים שנבחרו",
+    "slideTableTextPreview": "תצוגה מקדימה של טקסט התא",
     "compatibilityEditTitle": "עריכה תוך שימור המקור",
     "compatibilityEditStart": "עריכת ערכים נתמכים",
     "compatibilityEditNotice": "תצוגה מוגבלת, לא הפריסה המקורית. ניתן לשנות רק את הטקסט או הערכים הקיימים המוצגים. שאר החלקים נשמרים. אין חישוב נוסחאות מחדש או שחזור אוטומטי.",
@@ -3226,6 +3330,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "מסמכי Writer ו־Slides חדשים משתמשים בשפה זו. קבצים קיימים שומרים על שפתם."
   },
   "hi-IN": {
+    "sheetDiagonalBorder": "विकर्ण बॉर्डर",
+    "sheetDiagonalDirection": "विकर्ण की दिशा",
+    "sheetDiagonalUp": "नीचे बाएँ से ऊपर दाएँ",
+    "sheetDiagonalDown": "ऊपर बाएँ से नीचे दाएँ",
+    "sheetDiagonalBoth": "दोनों दिशाएँ",
+    "slideTableTextSelection": "चयनित पाठ का स्वरूप",
+    "slideTableCellSelection": "चयनित सेल का स्वरूप",
+    "slideTableTextPreview": "सेल पाठ का पूर्वावलोकन",
     "compatibilityEditTitle": "मूल स्रोत सुरक्षित रखकर संपादन",
     "compatibilityEditStart": "समर्थित मान संपादित करें",
     "compatibilityEditNotice": "सीमित दृश्य, मूल लेआउट नहीं। केवल दिखाए गए पाठ या मौजूदा मान बदल सकते हैं। अन्य भाग सुरक्षित रहते हैं। सूत्र पुनर्गणना और स्वतः पुनर्प्राप्ति उपलब्ध नहीं हैं।",
@@ -3474,6 +3586,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "नए Writer और Slides दस्तावेज़ इस भाषा का उपयोग करते हैं। मौजूदा फ़ाइलों की अपनी भाषा बनी रहती है।"
   },
   "th-TH": {
+    "sheetDiagonalBorder": "เส้นขอบแนวทแยง",
+    "sheetDiagonalDirection": "ทิศทางแนวทแยง",
+    "sheetDiagonalUp": "ซ้ายล่างไปขวาบน",
+    "sheetDiagonalDown": "ซ้ายบนไปขวาล่าง",
+    "sheetDiagonalBoth": "ทั้งสองทิศทาง",
+    "slideTableTextSelection": "จัดรูปแบบข้อความที่เลือก",
+    "slideTableCellSelection": "จัดรูปแบบเซลล์ที่เลือก",
+    "slideTableTextPreview": "ตัวอย่างข้อความในเซลล์",
     "compatibilityEditTitle": "แก้ไขโดยคงต้นฉบับ",
     "compatibilityEditStart": "แก้ไขค่าที่รองรับ",
     "compatibilityEditNotice": "มุมมองจำกัด ไม่ใช่เค้าโครงเดิม แก้ไขได้เฉพาะข้อความหรือค่าเดิมที่แสดง ส่วนอื่นคงอยู่ ไม่รองรับการคำนวณสูตรใหม่หรือกู้คืนอัตโนมัติ",
@@ -3722,6 +3842,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "เอกสาร Writer และ Slides ใหม่ใช้ภาษานี้ ไฟล์ที่มีอยู่ยังคงใช้ภาษาของตนเอง"
   },
   "vi-VN": {
+    "sheetDiagonalBorder": "Đường viền chéo",
+    "sheetDiagonalDirection": "Hướng đường chéo",
+    "sheetDiagonalUp": "Dưới trái lên trên phải",
+    "sheetDiagonalDown": "Trên trái xuống dưới phải",
+    "sheetDiagonalBoth": "Cả hai hướng",
+    "slideTableTextSelection": "Định dạng văn bản đã chọn",
+    "slideTableCellSelection": "Định dạng ô đã chọn",
+    "slideTableTextPreview": "Xem trước văn bản trong ô",
     "compatibilityEditTitle": "Chỉnh sửa bảo toàn nguồn",
     "compatibilityEditStart": "Sửa giá trị được hỗ trợ",
     "compatibilityEditNotice": "Chế độ giới hạn, không phải bố cục gốc. Chỉ sửa văn bản hoặc giá trị hiện có được hiển thị, giữ nguyên các phần khác. Không tính lại công thức hoặc khôi phục tự động.",
@@ -3970,6 +4098,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Tài liệu Writer và Slides mới dùng ngôn ngữ này. Tệp hiện có giữ nguyên ngôn ngữ riêng."
   },
   "id-ID": {
+    "sheetDiagonalBorder": "Batas diagonal",
+    "sheetDiagonalDirection": "Arah diagonal",
+    "sheetDiagonalUp": "Kiri bawah ke kanan atas",
+    "sheetDiagonalDown": "Kiri atas ke kanan bawah",
+    "sheetDiagonalBoth": "Kedua arah",
+    "slideTableTextSelection": "Format teks yang dipilih",
+    "slideTableCellSelection": "Format sel yang dipilih",
+    "slideTableTextPreview": "Pratinjau teks sel",
     "compatibilityEditTitle": "Edit dengan sumber dipertahankan",
     "compatibilityEditStart": "Edit nilai yang didukung",
     "compatibilityEditNotice": "Tampilan terbatas, bukan tata letak asli. Hanya teks atau nilai yang ditampilkan dapat diubah. Bagian lain dipertahankan. Tanpa hitung ulang rumus atau pemulihan otomatis.",
@@ -4218,6 +4354,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Dokumen Writer dan Slides baru memakai bahasa ini. File yang sudah ada mempertahankan bahasanya."
   },
   "ms-MY": {
+    "sheetDiagonalBorder": "Sempadan pepenjuru",
+    "sheetDiagonalDirection": "Arah pepenjuru",
+    "sheetDiagonalUp": "Kiri bawah ke kanan atas",
+    "sheetDiagonalDown": "Kiri atas ke kanan bawah",
+    "sheetDiagonalBoth": "Kedua-dua arah",
+    "slideTableTextSelection": "Format teks dipilih",
+    "slideTableCellSelection": "Format sel dipilih",
+    "slideTableTextPreview": "Pratonton teks sel",
     "compatibilityEditTitle": "Sunting dengan sumber dikekalkan",
     "compatibilityEditStart": "Sunting nilai yang disokong",
     "compatibilityEditNotice": "Paparan terhad, bukan reka letak asal. Hanya teks atau nilai sedia ada yang ditunjukkan boleh diubah. Bahagian lain dikekalkan. Tiada pengiraan semula formula atau pemulihan automatik.",
@@ -4466,6 +4610,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Dokumen Writer dan Slides baharu menggunakan bahasa ini. Fail sedia ada mengekalkan bahasanya."
   },
   "tr-TR": {
+    "sheetDiagonalBorder": "Çapraz kenarlık",
+    "sheetDiagonalDirection": "Çapraz yön",
+    "sheetDiagonalUp": "Sol alttan sağ üste",
+    "sheetDiagonalDown": "Sol üstten sağ alta",
+    "sheetDiagonalBoth": "Her iki yön",
+    "slideTableTextSelection": "Seçili metni biçimlendir",
+    "slideTableCellSelection": "Seçili hücreleri biçimlendir",
+    "slideTableTextPreview": "Hücre metni önizlemesi",
     "compatibilityEditTitle": "Kaynağı koruyan düzenleme",
     "compatibilityEditStart": "Desteklenen değerleri düzenle",
     "compatibilityEditNotice": "Sınırlı görünüm, özgün düzen değil. Yalnızca gösterilen metin ve mevcut değerler değiştirilebilir. Diğer parçalar korunur. Formül hesaplama ve otomatik kurtarma yoktur.",
@@ -4714,6 +4866,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Yeni Writer ve Slides belgeleri bu metin dilini kullanır. Mevcut dosyalar kendi dilini korur."
   },
   "nl-NL": {
+    "sheetDiagonalBorder": "Diagonale rand",
+    "sheetDiagonalDirection": "Diagonale richting",
+    "sheetDiagonalUp": "Linksonder naar rechtsboven",
+    "sheetDiagonalDown": "Linksboven naar rechtsonder",
+    "sheetDiagonalBoth": "Beide richtingen",
+    "slideTableTextSelection": "Geselecteerde tekst opmaken",
+    "slideTableCellSelection": "Geselecteerde cellen opmaken",
+    "slideTableTextPreview": "Voorbeeld van celtekst",
     "compatibilityEditTitle": "Bronbehoudende bewerking",
     "compatibilityEditStart": "Ondersteunde waarden bewerken",
     "compatibilityEditNotice": "Beperkte weergave, niet de oorspronkelijke indeling. Alleen getoonde tekst of bestaande waarden zijn wijzigbaar. Andere onderdelen blijven behouden. Geen herberekening of automatisch herstel.",
@@ -4962,6 +5122,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Nieuwe Writer- en Slides-documenten gebruiken deze taal. Bestaande bestanden behouden hun eigen taal."
   },
   "pl-PL": {
+    "sheetDiagonalBorder": "Obramowanie ukośne",
+    "sheetDiagonalDirection": "Kierunek przekątnej",
+    "sheetDiagonalUp": "Od lewego dołu do prawej góry",
+    "sheetDiagonalDown": "Od lewej góry do prawego dołu",
+    "sheetDiagonalBoth": "Oba kierunki",
+    "slideTableTextSelection": "Formatuj zaznaczony tekst",
+    "slideTableCellSelection": "Formatuj zaznaczone komórki",
+    "slideTableTextPreview": "Podgląd tekstu komórki",
     "compatibilityEditTitle": "Edycja z zachowaniem źródła",
     "compatibilityEditStart": "Edytuj obsługiwane wartości",
     "compatibilityEditNotice": "Ograniczony widok, nie oryginalny układ. Można zmieniać tylko pokazany tekst lub istniejące wartości. Inne części są zachowane. Brak przeliczania formuł i automatycznego odzyskiwania.",
@@ -5210,6 +5378,14 @@ export const m4Catalogs = {
     "documentLanguageNote": "Nowe dokumenty Writer i Slides używają tego języka. Istniejące pliki zachowują swój język."
   },
   "uk-UA": {
+    "sheetDiagonalBorder": "Діагональна межа",
+    "sheetDiagonalDirection": "Напрямок діагоналі",
+    "sheetDiagonalUp": "Знизу ліворуч догори праворуч",
+    "sheetDiagonalDown": "Згори ліворуч донизу праворуч",
+    "sheetDiagonalBoth": "Обидва напрямки",
+    "slideTableTextSelection": "Формат виділеного тексту",
+    "slideTableCellSelection": "Формат виділених клітинок",
+    "slideTableTextPreview": "Перегляд тексту клітинки",
     "compatibilityEditTitle": "Редагування зі збереженням джерела",
     "compatibilityEditStart": "Редагувати підтримувані значення",
     "compatibilityEditNotice": "Обмежений вигляд, не оригінальний макет. Змінюються лише показаний текст або наявні значення. Інші частини зберігаються. Без перерахунку формул та автовідновлення.",

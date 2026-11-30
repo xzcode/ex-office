@@ -146,6 +146,13 @@ def verify(p):
         for name in ['xl/styles.xml','xl/theme/theme1.xml','docProps/core.xml','docProps/app.xml']:
             assert before.read(name)==after.read(name),name
     diag=load_workbook(p/'m78-diagonal-edited.xlsx')['Report'];assert diag['A1'].border.diagonalUp and diag['A1'].border.diagonalDown and diag['A1'].border.diagonal.style=='thin' and diag['A1'].border.diagonal.color.rgb=='FF224466';assert diag['A1'].border.bottom.style=='double' and diag['A1'].font.bold;assert diag['B1'].value==23
+    diag2=load_workbook(p/'m78b-diagonal-edited.xlsx')['Report']
+    assert not diag2['A1'].border.diagonalUp and not diag2['A1'].border.diagonalDown
+    assert diag2['A1'].border.bottom.style=='double' and diag2['A1'].font.bold
+    for address in ['B1','B2']:
+        border=diag2[address].border
+        assert border.diagonalUp and border.diagonalDown and border.diagonal.style=='mediumDashDot' and border.diagonal.color.rgb=='FF1F50A0'
+    assert diag2['B1'].value==23
     b=load_workbook(p/'m6-lookups-edited.xlsx');cached=load_workbook(p/'m6-lookups-edited.xlsx',data_only=True)
     original=load_workbook(p/'m6-lookups.xlsx')
     assert b['Data']['C1'].value==20
