@@ -3,7 +3,7 @@
 export const m4Catalogs = {
   "en-US": {
     "sourceOverlayTitle": "Preserve original format",
-    "sourceOverlayNotice": "Edit in the normal workspace. Save writes supported text and cell-value changes to the original, retaining its structure. Other formatting or structural changes require an editable copy. Display may be approximate.",
+    "sourceOverlayNotice": "Edit in the normal workspace. Save writes supported text, cell-value and common cell-format changes to the original, retaining its structure. Other formatting or structural changes require an editable copy. Display may be approximate.",
     "sourceOverlayCopy": "Save as editable copy",
     "sourceOverlaySaveBlocked": "This change cannot be saved while preserving the source structure. Save an editable copy; the original is unchanged.",
     "editableCopyTitle": "Editable copy",
@@ -268,7 +268,7 @@ export const m4Catalogs = {
   },
   "zh-CN": {
     "sourceOverlayTitle": "保留原格式编辑",
-    "sourceOverlayNotice": "可在正常工作区编辑。保存时将受支持的文字或单元格值回写原文档，保留其他原始结构。排版、格式或结构变更请另存可编辑副本。显示效果可能与原件略有差异。",
+    "sourceOverlayNotice": "可在正常工作区编辑。保存时将受支持的文字、单元格值及常见单元格格式回写原文档，保留其他原始结构。排版、格式或结构变更请另存可编辑副本。显示效果可能与原件略有差异。",
     "sourceOverlayCopy": "另存可编辑副本",
     "sourceOverlaySaveBlocked": "当前修改无法在保留原始结构的情况下保存。请使用另存可编辑副本，原文件未被修改。",
     "editableCopyTitle": "可编辑副本",
@@ -533,7 +533,7 @@ export const m4Catalogs = {
   },
   "zh-TW": {
     "sourceOverlayTitle": "保留原始格式編輯",
-    "sourceOverlayNotice": "可在一般工作區編輯。儲存會回寫支援的文字或儲存格值並保留其他原始結構。版面、格式或結構變更請另存可編輯副本。顯示可能與原件略有差異。",
+    "sourceOverlayNotice": "可在一般工作區編輯。儲存會回寫支援的文字、儲存格值與常見儲存格格式並保留其他原始結構。版面、格式或結構變更請另存可編輯副本。顯示可能與原件略有差異。",
     "sourceOverlayCopy": "另存可編輯副本",
     "sourceOverlaySaveBlocked": "目前修改無法保留原始結構儲存。請另存可編輯副本，原件未修改。",
     "editableCopyTitle": "可編輯副本",
@@ -798,7 +798,7 @@ export const m4Catalogs = {
   },
   "ja-JP": {
     "sourceOverlayTitle": "元の形式を保持",
-    "sourceOverlayNotice": "対応する文字とセル値を元の構造を保持して保存します。他の書式や構造の変更は編集可能なコピーに保存してください。表示は近似の場合があります。",
+    "sourceOverlayNotice": "対応する文字、セル値、一般的なセル書式を元の構造を保持して保存します。他の書式や構造の変更は編集可能なコピーに保存してください。表示は近似の場合があります。",
     "sourceOverlayCopy": "編集可能なコピーとして保存",
     "sourceOverlaySaveBlocked": "元の構造を保持して保存できません。編集可能なコピーに保存してください。原本は変更されていません。",
     "editableCopyTitle": "編集可能なコピー",
@@ -1063,7 +1063,7 @@ export const m4Catalogs = {
   },
   "ko-KR": {
     "sourceOverlayTitle": "원본 형식 유지",
-    "sourceOverlayNotice": "지원하는 텍스트와 셀 값은 원본 구조를 유지하며 저장합니다. 다른 서식이나 구조 변경은 편집 가능한 사본에 저장하세요. 표시가 다를 수 있습니다.",
+    "sourceOverlayNotice": "지원하는 텍스트, 셀 값 및 일반 셀 서식은 원본 구조를 유지하며 저장합니다. 다른 서식이나 구조 변경은 편집 가능한 사본에 저장하세요. 표시가 다를 수 있습니다.",
     "sourceOverlayCopy": "편집 가능한 사본으로 저장",
     "sourceOverlaySaveBlocked": "원본 구조를 유지하여 저장할 수 없습니다. 편집 가능한 사본으로 저장하세요. 원본은 변경되지 않았습니다.",
     "editableCopyTitle": "편집 가능한 사본",
@@ -1328,7 +1328,7 @@ export const m4Catalogs = {
   },
   "fr-FR": {
     "sourceOverlayTitle": "Conserver le format original",
-    "sourceOverlayNotice": "Les textes et valeurs pris en charge sont enregistrés en conservant la structure. Les autres modifications nécessitent une copie modifiable. L’affichage peut être approximatif.",
+    "sourceOverlayNotice": "Les textes, valeurs et formats de cellule pris en charge sont enregistrés en conservant la structure. Les autres modifications nécessitent une copie modifiable. L’affichage peut être approximatif.",
     "sourceOverlayCopy": "Enregistrer une copie modifiable",
     "sourceOverlaySaveBlocked": "Impossible de conserver la structure pour cette modification. Enregistrez une copie modifiable ; l’original reste intact.",
     "editableCopyTitle": "Copie modifiable",
@@ -1593,7 +1593,7 @@ export const m4Catalogs = {
   },
   "de-DE": {
     "sourceOverlayTitle": "Originalformat beibehalten",
-    "sourceOverlayNotice": "Unterstützte Texte und Zellwerte werden unter Erhalt der Originalstruktur gespeichert. Andere Änderungen benötigen eine bearbeitbare Kopie. Die Anzeige kann abweichen.",
+    "sourceOverlayNotice": "Unterstützte Texte, Zellwerte und gängige Zellformatierungen werden unter Erhalt der Originalstruktur gespeichert. Andere Änderungen benötigen eine bearbeitbare Kopie. Die Anzeige kann abweichen.",
     "sourceOverlayCopy": "Als bearbeitbare Kopie speichern",
     "sourceOverlaySaveBlocked": "Diese Änderung kann nicht unter Erhalt der Struktur gespeichert werden. Speichern Sie eine bearbeitbare Kopie; das Original bleibt unverändert.",
     "editableCopyTitle": "Bearbeitbare Kopie",
@@ -1858,7 +1858,7 @@ export const m4Catalogs = {
   },
   "es-ES": {
     "sourceOverlayTitle": "Conservar formato original",
-    "sourceOverlayNotice": "Se guardan los textos y valores compatibles conservando la estructura. Otros cambios requieren una copia editable. La visualización puede ser aproximada.",
+    "sourceOverlayNotice": "Se guardan los textos, valores y formatos de celda compatibles conservando la estructura. Otros cambios requieren una copia editable. La visualización puede ser aproximada.",
     "sourceOverlayCopy": "Guardar copia editable",
     "sourceOverlaySaveBlocked": "No se puede guardar este cambio conservando la estructura. Guarde una copia editable; el original no se ha modificado.",
     "editableCopyTitle": "Copia editable",
@@ -2123,7 +2123,7 @@ export const m4Catalogs = {
   },
   "pt-BR": {
     "sourceOverlayTitle": "Preservar formato original",
-    "sourceOverlayNotice": "Textos e valores compatíveis são salvos preservando a estrutura. Outras alterações exigem uma cópia editável. A visualização pode ser aproximada.",
+    "sourceOverlayNotice": "Textos, valores e formatos de célula compatíveis são salvos preservando a estrutura. Outras alterações exigem uma cópia editável. A visualização pode ser aproximada.",
     "sourceOverlayCopy": "Salvar cópia editável",
     "sourceOverlaySaveBlocked": "Não é possível salvar esta alteração preservando a estrutura. Salve uma cópia editável; o original permanece intacto.",
     "editableCopyTitle": "Cópia editável",
@@ -2388,7 +2388,7 @@ export const m4Catalogs = {
   },
   "it-IT": {
     "sourceOverlayTitle": "Mantieni formato originale",
-    "sourceOverlayNotice": "Testi e valori supportati vengono salvati mantenendo la struttura. Le altre modifiche richiedono una copia modificabile. La visualizzazione può essere approssimativa.",
+    "sourceOverlayNotice": "Testi, valori e formati di cella supportati vengono salvati mantenendo la struttura. Le altre modifiche richiedono una copia modificabile. La visualizzazione può essere approssimativa.",
     "sourceOverlayCopy": "Salva copia modificabile",
     "sourceOverlaySaveBlocked": "Impossibile salvare mantenendo la struttura. Salva una copia modificabile; l’originale non è stato modificato.",
     "editableCopyTitle": "Copia modificabile",
@@ -2653,7 +2653,7 @@ export const m4Catalogs = {
   },
   "ru-RU": {
     "sourceOverlayTitle": "Сохранение исходного формата",
-    "sourceOverlayNotice": "Поддерживаемый текст и значения сохраняются с исходной структурой. Для других изменений нужна редактируемая копия. Отображение может быть приблизительным.",
+    "sourceOverlayNotice": "Поддерживаемый текст, значения и обычные форматы ячеек сохраняются с исходной структурой. Для других изменений нужна редактируемая копия. Отображение может быть приблизительным.",
     "sourceOverlayCopy": "Сохранить редактируемую копию",
     "sourceOverlaySaveBlocked": "Нельзя сохранить изменение с исходной структурой. Сохраните редактируемую копию; оригинал не изменён.",
     "editableCopyTitle": "Редактируемая копия",
@@ -2918,7 +2918,7 @@ export const m4Catalogs = {
   },
   "ar": {
     "sourceOverlayTitle": "الحفاظ على التنسيق الأصلي",
-    "sourceOverlayNotice": "تُحفظ النصوص وقيم الخلايا المدعومة مع الحفاظ على البنية. تتطلب التغييرات الأخرى نسخة قابلة للتحرير. قد يختلف العرض عن الأصل.",
+    "sourceOverlayNotice": "تُحفظ النصوص وقيم الخلايا وتنسيقاتها المدعومة مع الحفاظ على البنية. تتطلب التغييرات الأخرى نسخة قابلة للتحرير. قد يختلف العرض عن الأصل.",
     "sourceOverlayCopy": "حفظ نسخة قابلة للتحرير",
     "sourceOverlaySaveBlocked": "لا يمكن حفظ التغيير مع الحفاظ على البنية. احفظ نسخة قابلة للتحرير؛ لم يتغير الأصل.",
     "editableCopyTitle": "نسخة قابلة للتحرير",
@@ -3183,7 +3183,7 @@ export const m4Catalogs = {
   },
   "he-IL": {
     "sourceOverlayTitle": "שמירת הפורמט המקורי",
-    "sourceOverlayNotice": "טקסט וערכי תאים נתמכים נשמרים תוך שמירת המבנה. שינויים אחרים מחייבים עותק לעריכה. התצוגה עשויה להיות מקורבת.",
+    "sourceOverlayNotice": "טקסט, ערכי תאים ועיצוב תאים נתמך נשמרים תוך שמירת המבנה. שינויים אחרים מחייבים עותק לעריכה. התצוגה עשויה להיות מקורבת.",
     "sourceOverlayCopy": "שמירת עותק לעריכה",
     "sourceOverlaySaveBlocked": "לא ניתן לשמור שינוי זה תוך שמירת המבנה. שמרו עותק לעריכה; המקור לא השתנה.",
     "editableCopyTitle": "עותק ניתן לעריכה",
@@ -3448,7 +3448,7 @@ export const m4Catalogs = {
   },
   "hi-IN": {
     "sourceOverlayTitle": "मूल प्रारूप बनाए रखें",
-    "sourceOverlayNotice": "समर्थित पाठ और सेल मान मूल संरचना के साथ सहेजे जाते हैं। अन्य परिवर्तनों के लिए संपादन योग्य प्रति चाहिए। प्रदर्शन अनुमानित हो सकता है।",
+    "sourceOverlayNotice": "समर्थित पाठ, सेल मान और सामान्य सेल स्वरूप मूल संरचना के साथ सहेजे जाते हैं। अन्य परिवर्तनों के लिए संपादन योग्य प्रति चाहिए। प्रदर्शन अनुमानित हो सकता है।",
     "sourceOverlayCopy": "संपादन योग्य प्रति सहेजें",
     "sourceOverlaySaveBlocked": "मूल संरचना रखते हुए यह परिवर्तन सहेजा नहीं जा सकता। संपादन योग्य प्रति सहेजें; मूल फ़ाइल नहीं बदली।",
     "editableCopyTitle": "संपादन योग्य प्रति",
@@ -3713,7 +3713,7 @@ export const m4Catalogs = {
   },
   "th-TH": {
     "sourceOverlayTitle": "รักษารูปแบบต้นฉบับ",
-    "sourceOverlayNotice": "บันทึกข้อความและค่าเซลล์ที่รองรับโดยรักษาโครงสร้างเดิม การเปลี่ยนแปลงอื่นต้องใช้สำเนาที่แก้ไขได้ การแสดงผลอาจต่างจากต้นฉบับ",
+    "sourceOverlayNotice": "บันทึกข้อความ ค่าเซลล์ และรูปแบบเซลล์ที่รองรับโดยรักษาโครงสร้างเดิม การเปลี่ยนแปลงอื่นต้องใช้สำเนาที่แก้ไขได้ การแสดงผลอาจต่างจากต้นฉบับ",
     "sourceOverlayCopy": "บันทึกสำเนาที่แก้ไขได้",
     "sourceOverlaySaveBlocked": "ไม่สามารถบันทึกโดยรักษาโครงสร้างเดิมได้ โปรดบันทึกสำเนาที่แก้ไขได้ ต้นฉบับไม่เปลี่ยนแปลง",
     "editableCopyTitle": "สำเนาที่แก้ไขได้",
@@ -3978,7 +3978,7 @@ export const m4Catalogs = {
   },
   "vi-VN": {
     "sourceOverlayTitle": "Giữ định dạng gốc",
-    "sourceOverlayNotice": "Văn bản và giá trị ô được hỗ trợ được lưu với cấu trúc gốc. Thay đổi khác cần bản sao chỉnh sửa được. Hiển thị có thể gần đúng.",
+    "sourceOverlayNotice": "Văn bản, giá trị và định dạng ô được hỗ trợ được lưu với cấu trúc gốc. Thay đổi khác cần bản sao chỉnh sửa được. Hiển thị có thể gần đúng.",
     "sourceOverlayCopy": "Lưu bản sao chỉnh sửa được",
     "sourceOverlaySaveBlocked": "Không thể lưu thay đổi mà vẫn giữ cấu trúc. Hãy lưu bản sao chỉnh sửa được; bản gốc chưa bị thay đổi.",
     "editableCopyTitle": "Bản sao chỉnh sửa được",
@@ -4243,7 +4243,7 @@ export const m4Catalogs = {
   },
   "id-ID": {
     "sourceOverlayTitle": "Pertahankan format asli",
-    "sourceOverlayNotice": "Teks dan nilai sel yang didukung disimpan dengan struktur asli. Perubahan lainnya memerlukan salinan yang dapat diedit. Tampilan mungkin tidak persis sama.",
+    "sourceOverlayNotice": "Teks, nilai dan format sel yang didukung disimpan dengan struktur asli. Perubahan lainnya memerlukan salinan yang dapat diedit. Tampilan mungkin tidak persis sama.",
     "sourceOverlayCopy": "Simpan salinan dapat diedit",
     "sourceOverlaySaveBlocked": "Perubahan tidak dapat disimpan dengan struktur asli. Simpan salinan yang dapat diedit; asli tidak berubah.",
     "editableCopyTitle": "Salinan dapat diedit",
@@ -4508,7 +4508,7 @@ export const m4Catalogs = {
   },
   "ms-MY": {
     "sourceOverlayTitle": "Kekalkan format asal",
-    "sourceOverlayNotice": "Teks dan nilai sel yang disokong disimpan dengan struktur asal. Perubahan lain memerlukan salinan boleh sunting. Paparan mungkin berbeza.",
+    "sourceOverlayNotice": "Teks, nilai dan format sel yang disokong disimpan dengan struktur asal. Perubahan lain memerlukan salinan boleh sunting. Paparan mungkin berbeza.",
     "sourceOverlayCopy": "Simpan salinan boleh sunting",
     "sourceOverlaySaveBlocked": "Perubahan tidak boleh disimpan dengan struktur asal. Simpan salinan boleh sunting; asal tidak berubah.",
     "editableCopyTitle": "Salinan boleh sunting",
@@ -4773,7 +4773,7 @@ export const m4Catalogs = {
   },
   "tr-TR": {
     "sourceOverlayTitle": "Özgün biçimi koru",
-    "sourceOverlayNotice": "Desteklenen metin ve hücre değerleri özgün yapı korunarak kaydedilir. Diğer değişiklikler düzenlenebilir kopya gerektirir. Görünüm yaklaşık olabilir.",
+    "sourceOverlayNotice": "Desteklenen metin, hücre değerleri ve biçimleri özgün yapı korunarak kaydedilir. Diğer değişiklikler düzenlenebilir kopya gerektirir. Görünüm yaklaşık olabilir.",
     "sourceOverlayCopy": "Düzenlenebilir kopya kaydet",
     "sourceOverlaySaveBlocked": "Değişiklik özgün yapı korunarak kaydedilemiyor. Düzenlenebilir kopya kaydedin; özgün dosya değişmedi.",
     "editableCopyTitle": "Düzenlenebilir kopya",
@@ -5038,7 +5038,7 @@ export const m4Catalogs = {
   },
   "nl-NL": {
     "sourceOverlayTitle": "Oorspronkelijk formaat behouden",
-    "sourceOverlayNotice": "Ondersteunde tekst en celwaarden worden opgeslagen met behoud van de structuur. Andere wijzigingen vereisen een bewerkbare kopie. De weergave kan afwijken.",
+    "sourceOverlayNotice": "Ondersteunde tekst, celwaarden en celopmaak worden opgeslagen met behoud van de structuur. Andere wijzigingen vereisen een bewerkbare kopie. De weergave kan afwijken.",
     "sourceOverlayCopy": "Bewerkbare kopie opslaan",
     "sourceOverlaySaveBlocked": "Deze wijziging kan niet met behoud van de structuur worden opgeslagen. Sla een bewerkbare kopie op; het origineel is ongewijzigd.",
     "editableCopyTitle": "Bewerkbare kopie",
@@ -5303,7 +5303,7 @@ export const m4Catalogs = {
   },
   "pl-PL": {
     "sourceOverlayTitle": "Zachowaj oryginalny format",
-    "sourceOverlayNotice": "Obsługiwany tekst i wartości komórek są zapisywane z zachowaniem struktury. Inne zmiany wymagają edytowalnej kopii. Widok może być przybliżony.",
+    "sourceOverlayNotice": "Obsługiwany tekst, wartości i formaty komórek są zapisywane z zachowaniem struktury. Inne zmiany wymagają edytowalnej kopii. Widok może być przybliżony.",
     "sourceOverlayCopy": "Zapisz edytowalną kopię",
     "sourceOverlaySaveBlocked": "Nie można zapisać zmiany z zachowaniem struktury. Zapisz edytowalną kopię; oryginał nie został zmieniony.",
     "editableCopyTitle": "Edytowalna kopia",
@@ -5568,7 +5568,7 @@ export const m4Catalogs = {
   },
   "uk-UA": {
     "sourceOverlayTitle": "Зберігати вихідний формат",
-    "sourceOverlayNotice": "Підтримуваний текст і значення клітинок зберігаються з вихідною структурою. Інші зміни потребують редагованої копії. Відображення може бути приблизним.",
+    "sourceOverlayNotice": "Підтримувані текст, значення та формати клітинок зберігаються з вихідною структурою. Інші зміни потребують редагованої копії. Відображення може бути приблизним.",
     "sourceOverlayCopy": "Зберегти редаговану копію",
     "sourceOverlaySaveBlocked": "Не можна зберегти зміну зі збереженням структури. Збережіть редаговану копію; оригінал не змінено.",
     "editableCopyTitle": "Редагована копія",

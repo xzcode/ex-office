@@ -41,8 +41,14 @@ def run(directory):
         for r in range(1,n+1):
             for c in range(1,7):
                 v='Shared header' if c<=2 else r*10+c
-                a=s.cell(r,c,v);a.font=Font(name='Arial',size=12);a.alignment=Alignment(vertical='center')
+                a=s.cell(r,c,v);a.font=Font(name='Arial',size=12,strike=True);a.alignment=Alignment(vertical='center',text_rotation=15)
                 if c==3:a.number_format='#,##0'
+    # Ordinary formula graph in a noncanonical producer package. A1 remains
+    # the desktop smoke's string cell; C2 is a numeric cross-sheet input.
+    book.worksheets[0]['D2']='=C2*2'
+    book.worksheets[0]['E2']='=IF(D2=100,"OK","BAD")'
+    book.worksheets[1]['C2']="='Sheet 1'!D2+1"
+    book.worksheets[2]['C2']="='Sheet 2'!C2+1"
     book.save(p/'overlay.xlsx')
     def modern(parts):
         wb=get(parts,'xl/workbook.xml');ns={'mc':MC,'x15':X+'2010/11/main','x15ac':X+'2010/11/ac','xr':X+'2014/revision','xcalcf':X+'2018/calcfeatures'}
@@ -77,6 +83,7 @@ def run(directory):
     update(p/'overlay.xlsx',modern)
     word=Document();r=word.add_paragraph().add_run('Original text');r.bold=True;r.font.small_caps=True
     word.add_paragraph('Keep paragraph')
+    multi=word.add_paragraph();r=multi.add_run('First ');r.bold=True;r.font.small_caps=True;r=multi.add_run('Second');r.italic=True
     word.save(p/'overlay.docx')
     deck=Presentation();image=p/'raster.png';Image.new('RGB',(40,20),(55,90,140)).save(image)
     for i in range(2):
@@ -84,19 +91,42 @@ def run(directory):
         run=box.text_frame.paragraphs[0].add_run();run.text='Original text' if i==0 else 'Other slide';run.font.bold=True;run.font.size=Pt(24)
         slide.shapes.add_picture(str(image),Inches(6),Inches(1))
         slide.notes_slide.notes_text_frame.text='Speaker notes '+str(i+1)
+        extra=slide.shapes.add_textbox(Inches(1),Inches(2.2),Inches(5),Inches(1))
+        r=extra.text_frame.paragraphs[0].add_run();r.text='Alpha ';r.font.bold=True
+        r=extra.text_frame.paragraphs[0].add_run();r.text='Beta';r.font.italic=True
+        r=extra.text_frame.add_paragraph().add_run();r.text='Second paragraph';r.font.size=Pt(18)
+        table=slide.shapes.add_table(1,2,Inches(1),Inches(4),Inches(4),Inches(1)).table
+        table.cell(0,0).text='One\nTwo';table.cell(0,1).text='Other'
     deck.save(p/'overlay.pptx')
     subprocess.run(['node','--import','tsx','tests/office-source-overlay-interop.mjs',str(p)],check=True)
     x=load_workbook(p/'overlay-edited.xlsx')
     assert x.sheetnames==book.sheetnames and sum(s.max_row*s.max_column for s in x)==1470
     assert x.worksheets[0]['A1'].value=='Updated text' and x.worksheets[0]['B1'].value=='Shared header' and x.worksheets[1]['A1'].value=='Shared header'
     assert x.worksheets[0]['A1'].alignment.vertical=='center' and x.worksheets[0]['C2'].number_format=='#,##0'
-    unchanged(p/'overlay.xlsx',p/'overlay-edited.xlsx',['xl/worksheets/sheet1.xml','xl/sharedStrings.xml'])
+    assert x.worksheets[0]['D2'].value=='=C2*2' and x.worksheets[1]['C2'].value=="='Sheet 1'!D2+1"
+    assert x.worksheets[2]['C2'].value=="='Sheet 2'!C2+1"
+    cached=load_workbook(p/'overlay-edited.xlsx',data_only=True)
+    assert cached.worksheets[0]['C2'].value==50 and cached.worksheets[0]['D2'].value==100 and cached.worksheets[0]['E2'].value=='OK'
+    assert cached.worksheets[1]['C2'].value==101 and cached.worksheets[2]['C2'].value==102
+    a=x.worksheets[0]['A1'];b=x.worksheets[0]['B1']
+    assert a.font.bold and a.font.italic and a.font.strike and a.font.name=='Calibri' and a.font.sz==14
+    assert a.fill.fgColor.rgb=='FF165890' and a.font.color.rgb=='FF165890'
+    assert a.alignment.horizontal=='right' and a.alignment.vertical=='center' and a.alignment.text_rotation==15 and a.alignment.wrap_text
+    assert a.border.diagonalUp and a.border.diagonal.style=='mediumDashDot'
+    assert a.number_format=='0.0000' and not b.font.bold and b.font.strike and b.font.name=='Arial'
+    unchanged(p/'overlay.xlsx',p/'overlay-edited.xlsx',['xl/worksheets/sheet1.xml','xl/worksheets/sheet2.xml','xl/worksheets/sheet3.xml','xl/sharedStrings.xml','xl/styles.xml'])
     w=Document(p/'overlay-edited.docx');assert w.paragraphs[0].text=='Updated text' and w.paragraphs[0].runs[0].font.small_caps and w.paragraphs[0].runs[0].bold
+    assert w.paragraphs[2].text=='FirXond'
+    assert w.paragraphs[2].runs[0].font.small_caps and w.paragraphs[2].runs[0].bold and w.paragraphs[2].runs[1].italic
     unchanged(p/'overlay.docx',p/'overlay-edited.docx',['word/document.xml'])
     d=Presentation(p/'overlay-edited.pptx');assert d.slides[0].shapes[0].text=='Updated text' and d.slides[1].shapes[0].text=='Other slide'
     assert d.slides[0].notes_slide.notes_text_frame.text=='Speaker notes 1' and d.slides[1].notes_slide.notes_text_frame.text=='Speaker notes 2'
+    extra=d.slides[0].shapes[2].text_frame
+    assert extra.text=='AlXta\nNew paragraph' and extra.paragraphs[0].runs[0].font.bold and extra.paragraphs[0].runs[1].font.italic
+    assert extra.paragraphs[1].runs[0].font.size==Pt(18)
+    assert d.slides[0].shapes[3].table.cell(0,0).text=='One\nNew two' and d.slides[0].shapes[3].table.cell(0,1).text=='Other'
     unchanged(p/'overlay.pptx',p/'overlay-edited.pptx',['ppt/slides/slide1.xml'])
-    print('Independent source-overlay readback: 1,470 cells, shared references, styles, Word small caps, PPT notes and unrelated parts preserved.')
+    print('Independent source-overlay readback: 1,470 cells, cross-sheet formula caches, append-only styles, Word/PPT cross-run replacements, tables/notes and unrelated parts preserved.')
 if __name__=='__main__':
     if len(sys.argv)>1:run(sys.argv[1])
     else:

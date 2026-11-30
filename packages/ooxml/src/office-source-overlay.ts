@@ -5,15 +5,16 @@
  * No unrecognized XML is exposed as an executable model or regenerated.
  */
 import type {Document,Element} from '@xmldom/xmldom';
-import {OfficeError,assertCellAddress,assertUnicode} from '@office-ex/contracts';
-import {validateDocument,type OfficeDocument,type SheetsDocument,type Cell,type CellValue,type SlidesDocument,type WriterDocument,type Paragraph,type TextRun,type Shape,type DeepReadonly} from '@office-ex/core';
-import {columnName,columnNumber} from '@office-ex/sheets';
+import {OfficeError,assertCellAddress,assertUnicode,graphemeBoundaries} from '@office-ex/contracts';
+import {validateDocument,splitSlideParagraphs,type OfficeDocument,type SheetsDocument,type Cell,type CellValue,type SlidesDocument,type WriterDocument,type Paragraph,type TextRun,type Shape,type DeepReadonly} from '@office-ex/core';
+import {columnName,columnNumber,parseFormula,formulaIsSupported,WorkbookCalculator,type CalculatedValue} from '@office-ex/sheets';
 import {openOpc,writeOpc,type OpcPackage} from './opc.js';
 import {parseXml,serializeXml,childElements} from './xml.js';
 import {recoverEditableOffice} from './office-recovery.js';
 import {openCompatibleOfficeValues,saveCompatibleOfficeValues,type CompatibleOfficeView} from './office-compatible-values.js';
 import {openWriterDocxCompatibility,saveWriterDocxCompatibility,type CompatDocxView,type CompatParagraph} from './writer-docx-compat.js';
 import {bytesEqual,checkCancelled,type ContainerOptions} from './limits.js';
+import {SheetOverlayStyles,normalizeOverlayCellStyle} from './sheet-overlay-styles.js';
 
 const S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',P='http://schemas.openxmlformats.org/presentationml/2006/main',A='http://schemas.openxmlformats.org/drawingml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',MC='http://schemas.openxmlformats.org/markup-compatibility/2006',XML='http://www.w3.org/XML/1998/namespace',X='http://schemas.microsoft.com/office/spreadsheetml/';
 const MAX=32*1024*1024;
@@ -45,12 +46,12 @@ function passiveWorkbookMetadata(e:Element):boolean{
  }));
  return false;
 }
-interface GridSource{pkg:OpcPackage;shared?:{path:string;doc:Document;entries:Element[]};sheets:{path:string;doc:Document;cells:Map<string,Element>}[]}
+interface GridSource{pkg:OpcPackage;ordinaryCalculation:boolean;shared?:{path:string;doc:Document;entries:Element[]};sheets:{path:string;doc:Document;cells:Map<string,Element>}[]}
 function gridSource(bytes:Uint8Array,options:ContainerOptions):GridSource{
  const pkg=openOpc(bytes,options);need(pkg.kind==='xlsx'&&pkg.mainPart&&pkg.conformance==='transitional'&&!pkg.hasMacros&&!pkg.hasSignatures&&!pkg.externalRelationships,'Unsafe source workbook','unsafe');
  // Analyze the actual graph, not formatting vocabulary. Cell-only writes
- // never modify styles/theme or follow printer settings. Formula, validation,
- // chart, table, external, pivot and unknown dependent graphs stay copy-only.
+ // never follow printer settings. Supported ordinary formulas use the
+ // workbook calculator. Other dependent graphs remain copy-only.
  const main=pkg.mainPart,passive=new Set([R+'/officeDocument',R+'/extended-properties',R+'/worksheet',R+'/styles',R+'/sharedStrings',R+'/theme',R+'/printerSettings','http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties']);
  const referenced=new Set(['[Content_Types].xml','_rels/.rels',main]);
  for(const [owner,rels]of pkg.relationships){
@@ -67,6 +68,7 @@ function gridSource(bytes:Uint8Array,options:ContainerOptions):GridSource{
    need(childElements(c).every(n=>n.namespaceURI===S&&permitted.includes(n.localName??'')&&!childElements(n).length),'Unclassified workbook child');
   }else need(passiveWorkbookMetadata(c),'Unclassified workbook dependency');
  }
+ const calc=one(workbook,S,'calcPr'),ordinaryCalculation=(attr(calc,'calcMode')??'auto')==='auto'&&['0','false',undefined].includes(attr(calc,'iterate'))&&['1','true',undefined].includes(attr(calc,'fullPrecision'))&&(attr(calc,'refMode')??'A1')==='A1';
  const sharedPath=related(pkg,main,'sharedStrings'),shared=sharedPath?{path:sharedPath,doc:root(pkg,sharedPath,S,'sst',options),entries:[] as Element[]}:undefined;
  if(shared){shared.entries=select(shared.doc.documentElement!,S,'si');need(shared.entries.length<=100000,'Shared string budget','limit');}
  const defs=select(one(workbook,S,'sheets',true),S,'sheet'),sheets:GridSource['sheets']=[],used=new Set<string>();let count=0;
@@ -78,13 +80,21 @@ function gridSource(bytes:Uint8Array,options:ContainerOptions):GridSource{
   const safeElements=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','mergeCells','phoneticPr','printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks','conditionalFormatting'];
   need(childElements(ws).every(e=>e.namespaceURI===S&&safeElements.includes(e.localName??'')),'Worksheet contains a dependent or protected feature');
   for(const group of select(ws,S,'conditionalFormatting'))for(const rule of childElements(group))need(is(rule,S,'cfRule')&&attr(rule,'type')==='cellIs'&&select(rule,S,'formula').every(f=>/^-?\d+(?:\.\d+)?$/.test(scalar(f))),'Dependent conditional formatting');
-  const stack=[ws];while(stack.length){const e=stack.pop()!;need(e.namespaceURI===S,'Foreign worksheet extension requires editable copy');need(!['f','dataValidation','autoFilter','sortState','tablePart','pivotTable','extLst','sheetProtection','protectedRanges'].includes(e.localName??''),'Dependent worksheet content');stack.push(...childElements(e));}
+  const stack=[ws];while(stack.length){const e=stack.pop()!;need(e.namespaceURI===S,'Foreign worksheet extension requires editable copy');need(!['dataValidation','autoFilter','sortState','tablePart','pivotTable','extLst','sheetProtection','protectedRanges'].includes(e.localName??''),'Dependent worksheet content');stack.push(...childElements(e));}
   const cells=new Map<string,Element>(),rows=new Set<number>();let lastRow=0;
   for(const row of childElements(data)){
    checkCancelled(options);need(is(row,S,'row'),'Invalid row node','invalid');const rn=Number(attr(row,'r'));need(Number.isSafeInteger(rn)&&rn>=1&&rn<=1048576&&!rows.has(rn),'Invalid or duplicate row','invalid');rows.add(rn);need(rn>lastRow,'Unordered source rows');lastRow=rn;let lastColumn=0;
    for(const c of childElements(row)){
     need(is(c,S,'c')&&++count<=100000,'Invalid cell or cell budget');const pos=address(attr(c,'r'));need(pos.r===rn&&!cells.has(pos.key),'Duplicate or misplaced cell','invalid');need(pos.c>lastColumn,'Unordered source cells');lastColumn=pos.c;
-    need(!one(c,S,'f'),'Formula dependencies require the native calculation adapter');
+    const f=one(c,S,'f');
+    if(f){
+     need(ordinaryCalculation,'Manual, iterative or nonstandard calculation mode');
+     // Direct A1 formulas only: never reinterpret shared, array, spill,
+     // data-table, names, opaque attributes, or external expressions.
+     need(f.attributes.length===0&&childElements(c).every(e=>is(e,S,'f')||is(e,S,'v'))&&['n','str','b','e'].includes(attr(c,'t')??'n'),'Unsupported source formula profile');
+     need(formulaIsSupported(parseFormula('='+scalar(f))),'Unsupported source formula');
+     need(Array.from({length:c.attributes.length},(_,i)=>c.attributes.item(i)!).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&['r','s','t'].includes(a.localName??'')),'Formula metadata must remain locked');
+    }
     if(attr(c,'t')==='s'){const v=one(c,S,'v',true)!,n=Number(scalar(v));need(shared&&Number.isSafeInteger(n)&&n>=0&&n<shared.entries.length,'Invalid shared string reference','invalid');}
     cells.set(pos.key,c);
    }
@@ -92,7 +102,7 @@ function gridSource(bytes:Uint8Array,options:ContainerOptions):GridSource{
   sheets.push({path,doc,cells});
  }
  need(sheets.length===(pkg.relationships.get(main)??[]).filter(r=>r.type===R+'/worksheet').length,'Unreferenced worksheet');
- return {pkg,shared,sheets};
+ return {pkg,ordinaryCalculation,shared,sheets};
 }
 function cellRest(cell:DeepReadonly<Cell>|undefined){if(!cell)return {};const {value,...rest}=cell;return rest;}
 function scalarValue(value:DeepReadonly<CellValue>):asserts value is DeepReadonly<Exclude<CellValue,{kind:'formula'}>>{
@@ -100,10 +110,68 @@ function scalarValue(value:DeepReadonly<CellValue>):asserts value is DeepReadonl
  if(value.kind==='string'){assertUnicode(value.value);need(value.value.length<=32767&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/u.test(value.value),'Invalid string value','invalid');}
  if(value.kind==='number')need(Number.isFinite(value.value),'Nonfinite value','invalid');
 }
+/** Verify that every source formula is present in the projection, and
+ * every calculation input has a represented ordinary scalar data type.
+ * A cached formula silently recovered as a constant is never eligible. */
+function decodeScalarText(s:string):string{return s.replace(/_x([a-f\d]{4})_/gi,(_,hex:string)=>String.fromCharCode(parseInt(hex,16)));}
+function sourceScalar(source:GridSource,c:Element):CalculatedValue{
+ const t=attr(c,'t')??'n',v=one(c,S,'v'),raw=v?scalar(v):undefined;
+ const stringValue=(e:Element)=>{
+  const direct=one(e,S,'t'),runs=select(e,S,'r');need(!(direct&&runs.length),'Ambiguous calculation input string');
+  return decodeScalarText(direct?scalar(direct):runs.map(r=>scalar(one(r,S,'t',true)!)).join(''));
+ };
+ if(t==='s'){need(raw!==undefined&&source.shared,'Invalid shared calculation input');const n=Number(raw);need(Number.isSafeInteger(n)&&source.shared.entries[n],'Invalid shared calculation input');return {kind:'string',value:stringValue(source.shared.entries[n]!)};}
+ if(t==='inlineStr')return {kind:'string',value:stringValue(one(c,S,'is',true)!)};
+ if(t==='n'){if(raw===undefined||raw==='')return {kind:'blank'};const n=Number(raw);need(Number.isFinite(n),'Unrepresented numeric input');return {kind:'number',value:n};}
+ if(t==='b'){need(raw==='0'||raw==='1','Unrepresented boolean input');return {kind:'boolean',value:raw==='1'};}
+ if(t==='str')return raw===undefined?{kind:'blank'}:{kind:'string',value:decodeScalarText(raw)};
+ if(t==='e'){need(raw&&['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].includes(raw),'Unrepresented error input');return {kind:'error',value:raw as Extract<CalculatedValue,{kind:'error'}>['value']};}
+ return fail('Unrepresented calculation input type');
+}
+function verifyCalculationProjection(source:GridSource,model:DeepReadonly<SheetsDocument>,force=false):void{
+ let hasFormula=false;
+ for(const [i,sheet]of source.sheets.entries())for(const [key,c]of sheet.cells){
+  const f=one(c,S,'f');if(!f)continue;hasFormula=true;
+  const value=model.sheets[i]?.cells[key]?.value;
+  need(value?.kind==='formula'&&value.source==='='+scalar(f),'Formula not represented in the source projection');
+ }
+ if(!hasFormula&&!force)return;
+ need(source.ordinaryCalculation,'Unsupported source calculation mode');
+ for(const [i,sheet]of source.sheets.entries())for(const [key,c]of sheet.cells){
+  if(one(c,S,'f'))continue;
+  need(same(sourceScalar(source,c),model.sheets[i]?.cells[key]?.value??{kind:'blank'}),'Calculation input not faithfully represented');
+ }
+}
+function calculationResult(model:DeepReadonly<SheetsDocument>,options:ContainerOptions){
+ const calculation=new WorkbookCalculator().calculate(model,{maxSteps:5_000_000,cancellation:{get cancelled(){return !!options.signal?.aborted;},throwIfCancelled(){checkCancelled(options);}}});
+ for(const sheet of model.sheets)for(const [key,c]of Object.entries(sheet.cells))if(c.value.kind==='formula'){
+  checkCancelled(options);need(formulaIsSupported(parseFormula(c.value.source)),'Unsupported formula');
+  const [row,column]=key.split(':').map(Number) as [number,number],result=calculation.get(sheet.id,row,column);
+  need((result.state==='valid'||result.state==='error')&&result.value&&result.reason!=='cycle','Formula result is not safely calculable');
+ }
+ return calculation;
+}
+function formulaCache(cell:Element,value:CalculatedValue):boolean{
+ const doc=cell.ownerDocument!,old=one(cell,S,'v'),type=value.kind==='string'?'str':value.kind==='boolean'?'b':value.kind==='error'?'e':'n';
+ const content=value.kind==='blank'?'':value.kind==='boolean'?(value.value?'1':'0'):value.kind==='string'?encode(value.value):String(value.value);
+ scalarValue(value);
+ if((attr(cell,'t')??'n')===type&&old&&scalar(old)===content)return false;
+ if(type==='n')cell.removeAttribute('t');else cell.setAttribute('t',type);
+ const v=old??doc.createElementNS(S,'v');v.textContent=content;if(!old)cell.appendChild(v);
+ return true;
+}
+function setFormula(cell:Element,value:DeepReadonly<Extract<CellValue,{kind:'formula'}>>,source:GridSource):void{
+ need(source.ordinaryCalculation,'Unsupported source calculation mode');
+ need(formulaIsSupported(parseFormula(value.source)),'Unsupported formula');
+ // Reuse the scalar writer to validate the old slot and safely detach
+ // any shared string reference; formulas only have direct f/v children.
+ setScalar(cell,{kind:'blank'},source);
+ const f=cell.ownerDocument!.createElementNS(S,'f');f.textContent=value.source.slice(1);cell.appendChild(f);
+}
 function setScalar(cell:Element,value:DeepReadonly<CellValue>,source:GridSource):void{
  scalarValue(value);const doc=cell.ownerDocument!,oldType=attr(cell,'t')??'n';
  need(Array.from({length:cell.attributes.length},(_,i)=>cell.attributes.item(i)!).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&['r','s','t'].includes(a.localName??'')),'Cell metadata must remain locked');
- need(childElements(cell).every(e=>is(e,S,'v')||is(e,S,'is')),'Cell contains non-scalar markup');
+ need(childElements(cell).every(e=>is(e,S,'v')||is(e,S,'is')||is(e,S,'f')&&e.attributes.length===0),'Cell contains non-scalar markup');
  const oldV=one(cell,S,'v'),oldInline=one(cell,S,'is');
  let stringSource:Element|undefined=oldInline;
  if(oldType==='s')stringSource=source.shared!.entries[Number(scalar(oldV!))];
@@ -118,30 +186,37 @@ function setScalar(cell:Element,value:DeepReadonly<CellValue>,source:GridSource)
  const v=doc.createElementNS(S,'v');v.textContent=value.kind==='boolean'?(value.value?'1':'0'):String(value.value);cell.appendChild(v);
 }
 function gridComparable(model:DeepReadonly<SheetsDocument>){
- return {...model,sheets:model.sheets.map(s=>({...s,cells:Object.fromEntries(Object.entries(s.cells).filter(([,c])=>c.value.kind!=='blank'||Object.keys(cellRest(c)).length>0))}))};
+ return {...model,sheets:model.sheets.map(s=>({...s,cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value,...normalizeOverlayCellStyle(model,c)}] as const).filter(([,c])=>c.value.kind!=='blank'||Object.keys(c).length>1))}))};
 }
 function gridSave(bytes:Uint8Array,base:SheetsDocument,next:SheetsDocument,options:ContainerOptions):Uint8Array{
- const source=gridSource(bytes,options);
+ const source=gridSource(bytes,options);verifyCalculationProjection(source,base);
  need(same({...base,sheets:base.sheets.map(({cells,...s})=>s)},{...next,sheets:next.sheets.map(({cells,...s})=>s)}),'Formatting or workbook structure changed; save an editable copy instead');
- const replacements=new Map<string,Uint8Array>();
+ const replacements=new Map<string,Uint8Array>();let styles:SheetOverlayStyles|undefined;
+ const hasFormula=next.sheets.some(s=>Object.values(s.cells).some(c=>c.value.kind==='formula'));
+ // Formula-bearing sources require ordinary scalar inputs even when a
+ // formula is introduced into a previously constant-only workbook.
+ if(hasFormula)verifyCalculationProjection(source,base,true);
+ let valuesChanged=false;const modified=new Set<string>();
  for(const [index,sheet]of base.sheets.entries()){
   const after=next.sheets[index]!,native=source.sheets[index]!;let changed=false;
   for(const key of new Set([...Object.keys(sheet.cells),...Object.keys(after.cells)])){
    const a=sheet.cells[key],b=after.cells[key];if(same(a,b))continue;
-   need(same(cellRest(a),cellRest(b)),'Cell formatting changed; save an editable copy instead');
-   const value=b?.value??{kind:'blank' as const};if(same(a?.value??{kind:'blank'},value))continue;
+   const unsupported=(cell:DeepReadonly<Cell>|undefined)=>{const {style,numberFormat,...rest}=cellRest(cell);return rest;};
+   need(same(unsupported(a),unsupported(b)),'Rich text or named style changed; save an editable copy instead');
+   const value=b?.value??{kind:'blank' as const},valueChanged=!same(a?.value??{kind:'blank'},value);
+   const styleChanged=!same(normalizeOverlayCellStyle(base,a),normalizeOverlayCellStyle(base,b));
+   if(!valueChanged&&!styleChanged)continue;
    const [mr,mc]=key.split(':').map(Number) as [number,number];need(!sheet.merges.some(m=>mr>=m.row&&mr<m.row+m.rowCount&&mc>=m.column&&mc<m.column+m.columnCount&&(mr!==m.row||mc!==m.column)),'Merged subordinate cell must remain locked');
-   const cell=native.cells.get(key);
-   if(cell)setScalar(cell,value,source);
-   else{
+   let cell=native.cells.get(key);const existing=!!cell;
+   if(!cell){
     // A new scalar in an unoccupied location can use the existing
     // row/column default style; the final projected-model check decides
     // whether the inherited source formatting is faithfully represented.
-    const [r,c]=key.split(':').map(Number) as [number,number];assertCellAddress(r,c);need(value.kind!=='blank','Invalid new blank source cell');
+    const [r,c]=key.split(':').map(Number) as [number,number];assertCellAddress(r,c);need(value.kind!=='blank'||styleChanged,'Invalid new blank source cell');
     const ws=native.doc.documentElement!,data=one(ws,S,'sheetData',true)!;let row=select(data,S,'row').find(x=>Number(attr(x,'r'))===r);
     if(!row){row=native.doc.createElementNS(S,'row');row.setAttribute('r',String(r));const later=select(data,S,'row').find(x=>Number(attr(x,'r'))>r);data.insertBefore(row,later??null);}
     const el=native.doc.createElementNS(S,'c');el.setAttribute('r',columnName(c)+r);
-    const later=select(row,S,'c').find(x=>address(attr(x,'r')).c>c);row.insertBefore(el,later??null);row.removeAttribute('spans');native.cells.set(key,el);setScalar(el,value,source);
+    const later=select(row,S,'c').find(x=>address(attr(x,'r')).c>c);row.insertBefore(el,later??null);row.removeAttribute('spans');native.cells.set(key,el);cell=el;
     const dim=one(ws,S,'dimension');if(dim){
      // Adding a value may expand the used range, never shrink an
      // original dimension that also accounts for formatting and merges.
@@ -151,11 +226,42 @@ function gridSave(bytes:Uint8Array,base:SheetsDocument,next:SheetsDocument,optio
      dim.setAttribute('ref',x===y?x:x+':'+y);
     }
    }
+   if(styleChanged)need(Array.from({length:cell.attributes.length},(_,i)=>cell.attributes.item(i)!).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&['r','s','t'].includes(a.localName??'')),'Cell metadata must remain locked');
+   if(valueChanged){valuesChanged=true;if(value.kind==='formula')setFormula(cell,value,source);else setScalar(cell,value,source);}
+   if(styleChanged||!existing&&related(source.pkg,source.pkg.mainPart!,'styles')){
+    styles??=new SheetOverlayStyles(source.pkg,base,options);
+    styles.update(cell,existing?a:styles.defaultStyle,b);
+   }
    changed=true;
   }
-  if(changed)replacements.set(native.path,serializeXml(native.doc,options));
+  if(changed)modified.add(native.path);
  }
- if(!replacements.size)return Uint8Array.from(bytes);
+ if(!modified.size)return Uint8Array.from(bytes);
+ // Never keep stale formula caches after changing a dependency. Recompute
+ // every ordinary formula across every sheet; only affected XML parts
+ // change. Style-only edits keep the original cache bytes.
+ if(valuesChanged&&hasFormula){
+  // A previously saved result that disagrees with this engine can be a
+  // stale cache or a semantic difference. Do not overwrite such results
+  // without an explicit reconstructed-copy choice.
+  const original=calculationResult(base,options);
+  const pristine=gridSource(bytes,options);
+  for(const [i,sheet]of pristine.sheets.entries())for(const [key,cell]of sheet.cells){
+   if(!one(cell,S,'f'))continue;
+   const cached=one(cell,S,'v');if(!cached||scalar(cached)===''&&(attr(cell,'t')??'n')!=='str')continue;
+   const [r,c]=key.split(':').map(Number) as [number,number],expected=original.get(base.sheets[i]!.id,r,c).value!,actual=sourceScalar(pristine,cell);
+   const close=expected.kind==='number'&&actual.kind==='number'&&Math.abs(expected.value-actual.value)<=Math.max(Math.abs(expected.value),Math.abs(actual.value),1)*1e-12;
+   need(close||same(expected,actual),'Original formula cache differs from the supported calculation engine');
+  }
+  const calculation=calculationResult(next,options);
+  for(const [i,sheet]of next.sheets.entries())for(const [key,c]of Object.entries(sheet.cells))if(c.value.kind==='formula'){
+   const native=source.sheets[i]!,cell=native.cells.get(key);need(cell&&one(cell,S,'f'),'Missing projected formula slot');
+   const [r,col]=key.split(':').map(Number) as [number,number];
+   if(formulaCache(cell,calculation.get(sheet.id,r,col).value!))modified.add(native.path);
+  }
+ }
+ for(const sheet of source.sheets)if(modified.has(sheet.path))replacements.set(sheet.path,serializeXml(sheet.doc,options));
+ const styled=styles?.output();if(styled)replacements.set(styles!.path,styled);
  if(source.shared){
   // Shared-string entries and indices stay intact. Copy-on-write scalar
   // replacement uses an inline string, so repeated references elsewhere
@@ -172,38 +278,99 @@ function gridSave(bytes:Uint8Array,base:SheetsDocument,next:SheetsDocument,optio
 
 type Run=DeepReadonly<TextRun>;
 type TextEdit={id:number;text:string};
+type Slot={id:number;text:string};
 function textRuns(runs:readonly Run[]){return runs.map(r=>r.text).join('');}
 function styleRuns(runs:readonly Run[]){return runs.map(({id,text,...style})=>style);}
 function uniformRuns(runs:readonly Run[]){const styles=styleRuns(runs);return !!styles.length&&styles.every(r=>same(r,styles[0]));}
-function patchRuns(before:readonly Run[],after:readonly Run[],slots:readonly {id:number;text:string}[],edits:TextEdit[]){
- if(same(before,after))return;
+/** For a text-only projection with multiple source runs, keep every
+ * untouched run. Replacements may span source slots, while their native
+ * run properties remain intact. The final projection rejects ambiguity. */
+function textDifference(before:string,after:string):{start:number;end:number;text:string}{
+ let start=0;while(start<before.length&&start<after.length&&before[start]===after[start])start++;
+ const old=new Set(graphemeBoundaries(before)),next=new Set(graphemeBoundaries(after));
+ while(start>0&&(!old.has(start)||!next.has(start)))start--;
+ let end=before.length,newEnd=after.length;
+ while(end>start&&newEnd>start&&before[end-1]===after[newEnd-1]){end--;newEnd--;}
+ while(end<before.length&&newEnd<after.length&&(!old.has(end)||!next.has(newEnd))){end++;newEnd++;}
+ return {start,end,text:after.slice(start,newEnd)};
+}
+function patchOneSlot(before:string,after:string,slots:readonly Slot[],edits:TextEdit[],inheritRight=false):void{
+ if(before===after)return;
+ need(slots.length>0&&slots.map(s=>s.text).join('')===before,'Source text alignment is ambiguous');
+ need(!/[\r\n\u2028]/.test(after),'Paragraph boundary changed; save an editable copy instead');
+ const change=textDifference(before,after),positions:{slot:Slot;start:number;end:number}[]=[];
+ let offset=0;for(const slot of slots){positions.push({slot,start:offset,end:offset+slot.text.length});offset+=slot.text.length;}
+ const left=positions.filter(p=>p.start<=change.start&&change.start<=p.end&&p.slot.text.length);
+ const right=positions.find(p=>p.start<=change.start&&change.start<p.end);
+ const receiver=(inheritRight?right??left.at(-1):left[0])??positions[0];
+ need(receiver,'Missing source text slot');
+ for(const p of positions){
+  const intersects=p.start<change.end&&p.end>change.start&&p.slot.text.length>0;
+  if(!intersects&&p!==receiver)continue;
+  const a=Math.max(0,Math.min(p.slot.text.length,change.start-p.start)),b=Math.max(a,Math.min(p.slot.text.length,change.end-p.start));
+  const text=p.slot.text.slice(0,a)+(p===receiver?change.text:'')+p.slot.text.slice(b);
+  if(text!==p.slot.text)edits.push({id:p.slot.id,text});
+ }
+}
+function patchRuns(before:readonly Run[],after:readonly Run[],slots:readonly Slot[],edits:TextEdit[],inheritRight=false){
+ if(same(normalizedRuns(before),normalizedRuns(after)))return;
+ const a=before.filter(r=>r.text.length),b=after.filter(r=>r.text.length);
  need(slots.length>0&&slots.map(s=>s.text).join('')===textRuns(before),'Source text alignment is ambiguous');
- if(slots.length===1&&uniformRuns(before)&&uniformRuns(after)&&same(styleRuns(before)[0],styleRuns(after)[0])){
+ if(slots.length===1&&uniformRuns(a)&&(!b.length||uniformRuns(b)&&same(styleRuns(a)[0],styleRuns(b)[0]))){
   const text=textRuns(after);need(!/[\r\n\u2028]/.test(text),'New paragraph or soft break requires an editable copy');if(text!==slots[0]!.text)edits.push({id:slots[0]!.id,text});return;
  }
- need(before.length===after.length&&before.length===slots.length&&same(styleRuns(before),styleRuns(after))&&before.every((r,i)=>r.text===slots[i]!.text),'Rich text structure or formatting changed; save an editable copy instead');
- for(const [i,r]of after.entries())if(r.text!==before[i]!.text){need(!/[\r\n\u2028]/.test(r.text),'New paragraph or soft break requires an editable copy');edits.push({id:slots[i]!.id,text:r.text});}
+ if(before.length===after.length&&before.length===slots.length&&same(styleRuns(before),styleRuns(after))&&before.every((r,i)=>r.text===slots[i]!.text)){
+  for(const [i,r]of after.entries())if(r.text!==before[i]!.text){need(!/[\r\n\u2028]/.test(r.text),'New paragraph or soft break requires an editable copy');edits.push({id:slots[i]!.id,text:r.text});}return;
+ }
+ patchOneSlot(textRuns(before),textRuns(after),slots,edits,inheritRight);
+}
+interface TextShapeTarget{kind:'text';paragraphs:Slot[][]}
+interface TableShapeTarget{kind:'table';cells:Map<string,Slot[][]>}
+type ShapeTarget=TextShapeTarget|TableShapeTarget;
+function directParagraphSlots(body:Element,fields:readonly {id:number;label:string;text:string}[],label:string):Slot[][]|undefined{
+ const ps=select(body,A,'p'),out:Slot[][]=[];
+ for(const [i,p]of ps.entries()){
+  if(childElements(p).some(e=>!['pPr','r','endParaRPr'].some(k=>is(e,A,k))))return;
+  const runs=select(p,A,'r'),matched:Slot[]=[];
+  for(const [j,r]of runs.entries()){
+   const t=one(r,A,'t');if(!t)return;
+   const f=fields.find(f=>f.label===label+' · '+(i+1)+'.'+(j+1));
+   if(!f||f.text!==scalar(t))return;
+   matched.push({id:f.id,text:f.text});
+  }
+  out.push(matched);
+ }
+ return out;
 }
 function slidesPlan(bytes:Uint8Array,base:SlidesDocument,options:ContainerOptions){
  const view=openCompatibleOfficeValues(bytes,'pptx',options),pkg=openOpc(bytes,options),main=pkg.mainPart!,presentation=root(pkg,main,P,'presentation',options).documentElement!,refs=select(one(presentation,P,'sldIdLst',true),P,'sldId');
  need(refs.length===base.slides.length&&view.pages.length===base.slides.length,'Hidden or ambiguous slide sequence');
- const targets:Map<number,{id:number;text:string}[]>[]=[];
+ const targets:Map<number,ShapeTarget>[]=[];
  for(const [i,ref]of refs.entries()){
   const path=relation(pkg,main,ref.getAttributeNS(R,'id')??undefined,'slide'),slide=root(pkg,path,P,'sld',options).documentElement!,tree=one(one(slide,P,'cSld',true),P,'spTree',true)!;
-  const fields=view.pages[i]!.fields,map=new Map<number,{id:number;text:string}[]>(),raw=childElements(tree).map((e,j)=>({e,j})).filter(({e})=>!is(e,P,'nvGrpSpPr')&&!is(e,P,'grpSpPr'));
-  // Shape order is an identity boundary. Unknown or flattened shape
-  // structures may still be recovered as a copy, never guessed here.
+  const fields=view.pages[i]!.fields,map=new Map<number,ShapeTarget>(),raw=childElements(tree).map((e,j)=>({e,j})).filter(({e})=>!is(e,P,'nvGrpSpPr')&&!is(e,P,'grpSpPr'));
   need(raw.length===base.slides[i]!.shapes.length,'Ambiguous source shape mapping');
   for(const [j,{e,j:sourceIndex}]of raw.entries()){
    const projected=base.slides[i]!.shapes[j]!;
    if(projected.type==='text'){
     need(is(e,P,'sp'),'Ambiguous source text shape');
-    const matching=fields.filter(f=>f.label.startsWith('Shape '+(sourceIndex+1)+' · '));
-    const body=one(e,P,'txBody'),ps=select(body,A,'p');
-    // Single-paragraph direct runs; multi-paragraph or inherited
-    // structures remain editable in the normal copy workspace.
-    if(ps.length===1&&matching.length&&matching.map(f=>f.text).join('')===textRuns(projected.runs))map.set(j,matching.map(f=>({id:f.id,text:f.text})));
-   }else need(projected.type==='image'?is(e,P,'pic'):projected.type==='table'?is(e,P,'graphicFrame'):projected.type==='group'?is(e,P,'grpSp'):is(e,P,'sp')||is(e,P,'cxnSp'),'Ambiguous source shape identity');
+    const body=one(e,P,'txBody'),paragraphs=body&&directParagraphSlots(body,fields,'Shape '+(sourceIndex+1));
+    if(paragraphs&&paragraphs.some(p=>p.length)&&paragraphs.map(p=>p.map(s=>s.text).join('')).join('\n')===textRuns(projected.runs))map.set(j,{kind:'text',paragraphs});
+   }else if(projected.type==='table'){
+    need(is(e,P,'graphicFrame'),'Ambiguous source table');
+    const tbl=one(one(one(e,A,'graphic'),A,'graphicData'),A,'tbl');if(!tbl)continue;
+    const cells=new Map<string,Slot[][]>(),rows=select(tbl,A,'tr');
+    if(rows.length!==projected.table.cells.length)continue;
+    for(const [r,row]of rows.entries()){
+     const native=select(row,A,'tc');if(native.length!==projected.table.cells[r]!.length)continue;
+     for(const [c,cell]of native.entries()){
+      if(['1','true'].includes(attr(cell,'hMerge')??'')||['1','true'].includes(attr(cell,'vMerge')??''))continue;
+      const body=one(cell,A,'txBody'),paragraphs=body&&directParagraphSlots(body,fields,'Table '+(sourceIndex+1)+' R'+(r+1)+'C'+(c+1));
+      if(paragraphs&&paragraphs.some(p=>p.length)&&paragraphs.map(p=>p.map(s=>s.text).join('')).join('\n')===projected.table.cells[r]![c])cells.set(r+':'+c,paragraphs);
+     }
+    }
+    if(cells.size)map.set(j,{kind:'table',cells});
+   }else need(projected.type==='image'?is(e,P,'pic'):projected.type==='group'?is(e,P,'grpSp'):is(e,P,'sp')||is(e,P,'cxnSp'),'Ambiguous source shape identity');
   }
   targets.push(map);
  }
@@ -217,9 +384,27 @@ function slidesSave(bytes:Uint8Array,base:SlidesDocument,next:SlidesDocument,opt
   const n=next.slides[i]!;need(same({...s,shapes:[]},{...n,shapes:[]})&&s.shapes.length===n.shapes.length,'Slide structure changed; save an editable copy instead');
   for(const [j,shape]of s.shapes.entries()){
    const current=n.shapes[j]!;if(same(shape,current))continue;
-   need(shape.type==='text'&&current.type==='text','Shape structure changed; save an editable copy instead');
-   const {runs:a,...restA}=shape,{runs:b,...restB}=current;need(same(restA,restB),'Shape formatting or geometry changed; save an editable copy instead');
-   patchRuns(a,b,targets[i]!.get(j)??[],edits);
+   const target=targets[i]!.get(j);
+   if(shape.type==='text'&&current.type==='text'){
+    const {runs:a,...restA}=shape,{runs:b,...restB}=current;need(same(restA,restB),'Shape formatting or geometry changed; save an editable copy instead');
+    need(target?.kind==='text','Source text shape is not safely mapped');
+    const x=splitSlideParagraphs(a),y=splitSlideParagraphs(b);
+    need(x.length===y.length&&x.length===target.paragraphs.length,'Paragraph count changed; save an editable copy instead');
+    for(const [k,p]of x.entries())patchRuns(p,y[k]!,target.paragraphs[k]!,edits,true);
+   }else if(shape.type==='table'&&current.type==='table'){
+    const {table:a,...ra}=shape,{table:b,...rb}=current;
+    need(same(ra,rb)&&same({...a,cells:[]},{...b,cells:[]})&&a.cells.length===b.cells.length,'Table layout or formatting changed; save an editable copy instead');
+    need(target?.kind==='table','Source table is not safely mapped');
+    for(const [r,row]of a.cells.entries()){
+     need(row.length===b.cells[r]!.length,'Table columns changed');
+     for(const [c,v]of row.entries()){
+      const next=b.cells[r]![c]!;if(v===next)continue;
+      const slots=target.cells.get(r+':'+c),x=v.split('\n'),y=next.split('\n');
+      need(slots&&x.length===y.length&&x.length===slots.length,'Table paragraph structure changed; save an editable copy instead');
+      for(const [k,p]of x.entries())patchOneSlot(p,y[k]!,slots[k]!,edits);
+     }
+    }
+   }else fail('Shape structure changed; save an editable copy instead');
   }
  }
  return saveCompatibleOfficeValues(bytes,'pptx',base.documentId,{documentId:base.documentId,sourceSha256:view.sourceSha256,edits},options);
@@ -289,7 +474,7 @@ function comparable(model:OfficeDocument):unknown{
  * recovered copy even if this narrower, lossless source-write path fails. */
 export function supportsSourceOverlay(bytes:Uint8Array,document:OfficeDocument,options:ContainerOptions={}):boolean{
  try{
-  if(document.kind==='sheets')gridSource(bytes,options);
+  if(document.kind==='sheets'){const source=gridSource(bytes,options);verifyCalculationProjection(source,document);if(document.sheets.some(s=>Object.values(s.cells).some(c=>c.value.kind==='formula')))calculationResult(document,options);}
   else if(document.kind==='slides')slidesPlan(bytes,document,options);
   else writerPlan(bytes,document,options);
   return true;
