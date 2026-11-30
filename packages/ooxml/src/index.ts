@@ -17,3 +17,5 @@ export * from './writer-docx-compat.js';
 export * from './office-compatible-values.js';
 
 export * from './office-recovery.js';
+
+export * from './office-source-overlay.js';

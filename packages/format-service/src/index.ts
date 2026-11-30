@@ -2,7 +2,7 @@
 import { OfficeError } from '@office-ex/contracts';
 import { validateDocument, type OfficeDocument, type WriterDocument, type SheetsDocument, type SlidesDocument } from '@office-ex/core';
 import { BoundedReader, sniffContainer, sortedDiagnostics, type Detection, type FormatId, type FormatDiagnostic, type CompatibilityReport } from '@office-ex/format-common';
-import { inspectOpc,prepareOpcInspection,type OpcInspectionSummary,type ContainerOptions,openWriterDocxCompatibility,saveWriterDocxCompatibility,type CompatDocxView,openCompatibleOfficeValues,saveCompatibleOfficeValues,type CompatibleOfficeView,openWriterDocx, writeWriterDocx, saveWriterDocx, openSheetsXlsx, previewSheetsXlsx, type XlsxValuePreview, previewOfficeText, type OfficeTextPreview, writeSheetsXlsx, saveSheetsXlsx, openSlidesPptx, writeSlidesPptx, saveSlidesPptx, recoverEditableOffice, type EditableOfficeCopy } from '@office-ex/ooxml';
+import { inspectOpc,prepareOpcInspection,type OpcInspectionSummary,type ContainerOptions,openWriterDocxCompatibility,saveWriterDocxCompatibility,type CompatDocxView,openCompatibleOfficeValues,saveCompatibleOfficeValues,type CompatibleOfficeView,openWriterDocx, writeWriterDocx, saveWriterDocx, openSheetsXlsx, previewSheetsXlsx, type XlsxValuePreview, previewOfficeText, type OfficeTextPreview, writeSheetsXlsx, saveSheetsXlsx, openSlidesPptx, writeSlidesPptx, saveSlidesPptx, recoverEditableOffice, supportsSourceOverlay, saveSourceOverlay, type EditableOfficeCopy } from '@office-ex/ooxml';
 import type { CalculatedValue } from '@office-ex/sheets';
 import { openLegacyXls, writeLegacyXls, saveLegacyXls } from './legacy-xls.js';
 export { openLegacyXls, writeLegacyXls, saveLegacyXls } from './legacy-xls.js';
@@ -14,7 +14,7 @@ export { inspectLegacyDocText, openLegacyDoc, writeLegacyDoc, saveLegacyDoc } fr
 
 export type {CompatDocxView,CompatParagraph,CompatibleOfficeView,CompatibleValueKind} from '@office-ex/ooxml';
 export interface ContainerEntry { name: string; size: number; sha256: string }
-export interface Inspection { editableCopy?:EditableOfficeCopy; compatibilityWriter?:CompatDocxView; compatibilityOffice?:CompatibleOfficeView; semanticFailure?:{code:string;detail:string};xlsxValuePreview?:XlsxValuePreview;officeTextPreview?:OfficeTextPreview; detection: Detection; report: CompatibilityReport; entries: ContainerEntry[]; sha256: string; draft?: OfficeDocument; editableWriter?: WriterDocument; editableWriterFormat?: 'doc'|'docx'; legacyDocText?: LegacyDocText; editableSheets?: SheetsDocument; editableSheetsFormat?: 'xls'|'xlsx'; sheetsTemplateConversionBlocked?:boolean; sheetsCachedValues?: [string,CalculatedValue][]; editableSlides?: SlidesDocument; editableSlidesFormat?: 'ppt'|'pptx'; slidesTemplateConversionBlocked?: boolean }
+export interface Inspection { editableCopy?:EditableOfficeCopy; sourceOverlay?:true; compatibilityWriter?:CompatDocxView; compatibilityOffice?:CompatibleOfficeView; semanticFailure?:{code:string;detail:string};xlsxValuePreview?:XlsxValuePreview;officeTextPreview?:OfficeTextPreview; detection: Detection; report: CompatibilityReport; entries: ContainerEntry[]; sha256: string; draft?: OfficeDocument; editableWriter?: WriterDocument; editableWriterFormat?: 'doc'|'docx'; legacyDocText?: LegacyDocText; editableSheets?: SheetsDocument; editableSheetsFormat?: 'xls'|'xlsx'; sheetsTemplateConversionBlocked?:boolean; sheetsCachedValues?: [string,CalculatedValue][]; editableSlides?: SlidesDocument; editableSlidesFormat?: 'ppt'|'pptx'; slidesTemplateConversionBlocked?: boolean }
 /** Keep actionable diagnostics in the local inspection DTO, not server logs. */
 function semanticFailure(inspection:Inspection,error:OfficeError):Inspection{
  return {...inspection,semanticFailure:{code:error.code,detail:error.message.slice(0,512)}};
@@ -263,7 +263,7 @@ export function prepareWriterDocxSave(snapshotBytes:Uint8Array,documentId:string
 function addEditableCopy(result:Inspection,bytes:Uint8Array,documentId:string,filename:string,options:ContainerOptions):void{
  // The original read-only flag is retained: an independently encoded and
  // reopened copy has a different write boundary, never an original save.
- try{result.editableCopy=recoverEditableOffice(bytes,documentId,filename,options);}
+ try{result.editableCopy=recoverEditableOffice(bytes,documentId,filename,options);if(supportsSourceOverlay(bytes,result.editableCopy.document,options))result.sourceOverlay=true;}
  catch(e){if(!(e instanceof OfficeError)||!['unsupported','invalid','unsafe','limit'].includes(e.code))throw e;}
 }
 function addCompatibleValues(result:Inspection,bytes:Uint8Array,format:'xlsx'|'pptx',options:ContainerOptions):void{
@@ -272,9 +272,16 @@ function addCompatibleValues(result:Inspection,bytes:Uint8Array,format:'xlsx'|'p
 }
 /** Shared verifier entry point for the three bounded source edit adapters. */
 export function prepareCompatibleOfficeSave(format:'docx'|'xlsx'|'pptx',snapshotBytes:Uint8Array,documentId:string,sourceBytes?:Uint8Array):Uint8Array{
- if(format==='docx')return prepareWriterDocxCompatibilitySave(snapshotBytes,documentId,sourceBytes);
  if(!sourceBytes?.byteLength||snapshotBytes.byteLength>MAX_DRAFT)throw new OfficeError('limit','Compatibility source or edit budget unavailable');
  let changes:unknown;try{changes=JSON.parse(decoder.decode(snapshotBytes));}catch{throw new OfficeError('invalid','Invalid compatibility edit envelope');}
+ if(changes&&typeof changes==='object'&&!Array.isArray(changes)&&(changes as Record<string,unknown>).mode==='source-overlay'){
+  const envelope=changes as Record<string,unknown>;
+  if(Object.keys(envelope).length!==3||envelope.documentId!==documentId)throw new OfficeError('invalid','Invalid source-overlay edit envelope');
+  const model=validateDocument(envelope.document);
+  if(model.documentId!==documentId||model.kind!==(format==='xlsx'?'sheets':format==='docx'?'writer':'slides'))throw new OfficeError('invalid','Source-overlay format mismatch');
+  return saveSourceOverlay(sourceBytes,documentId,model);
+ }
+ if(format==='docx')return prepareWriterDocxCompatibilitySave(snapshotBytes,documentId,sourceBytes);
  const output=saveCompatibleOfficeValues(sourceBytes,format,documentId,changes);
  if(output.byteLength>MAX_DRAFT)throw new OfficeError('limit','Compatibility output budget exceeded');
  return output;
