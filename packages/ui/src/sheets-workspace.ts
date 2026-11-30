@@ -657,6 +657,16 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       const line=edge.line==='double'?'double':edge.line==='dotted'?'dotted':/dash/i.test(edge.line)?'dashed':'solid';
       css[property]=width+'px '+line+' '+styleColor(edge.color);
     }
+    if(style.diagonalBorder){
+      const edge=style.diagonalBorder,c=styleColor(edge.color),width=edge.line==='hair'?.5:edge.line==='double'?3:edge.line==='thick'?4:edge.line.startsWith('medium')?2.67:1;
+      // Trusted model paint only; SVG is generated locally and never sourced from the document.
+      const dash=edge.line==='dotted'?'1 3':/dash/i.test(edge.line)?'5 3':'';
+      const lines=(edge.up?'<path d="M0 100L100 0"/>':'')+(edge.down?'<path d="M0 0L100 100"/>':'');
+      if(edge.color.kind==='rgba'){
+        const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><g fill="none" stroke="'+c+'" stroke-width="'+width+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'>'+lines.replaceAll('/>',' vector-effect="non-scaling-stroke"/>')+'</g></svg>';
+        css.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';css.backgroundSize='100% 100%';css.backgroundRepeat='no-repeat';
+      }else{const band=(direction:string)=>'linear-gradient('+direction+',transparent 49.5%,'+c+' 49.5%,'+c+' 50.5%,transparent 50.5%)';css.backgroundImage=[...(edge.up?[band('to bottom right')]:[]),...(edge.down?[band('to top right')]:[])].join(',');}
+    }
     css.alignContent=style.verticalAlignment==="top"?"start":style.verticalAlignment==="center"?"center":"end";
     const result=css.cssText;cache.set(named,result);return result;
   }

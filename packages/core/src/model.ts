@@ -73,7 +73,9 @@ export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string } | 
 export type CellBorderSide='left'|'right'|'top'|'bottom';
 export type CellBorderLine='hair'|'thin'|'medium'|'thick'|'dotted'|'dashed'|'mediumDashed'|'double'|'dashDot'|'mediumDashDot'|'dashDotDot'|'mediumDashDotDot'|'slantDashDot';
 export interface CellBorderEdge {line:CellBorderLine;color:Color}
-export interface CellStyle extends TextStyle { fill?: Color; border?: {color:Color;width:number}; borderEdges?:Partial<Record<CellBorderSide,CellBorderEdge>>; verticalAlignment?: 'top'|'center'|'bottom'; wrapText?: boolean }
+/** Native diagonal cell border. The two directions share a DrawingML-independent XLSX line and color. */
+export interface CellDiagonalBorder extends CellBorderEdge {up?:true;down?:true}
+export interface CellStyle extends TextStyle { fill?: Color; border?: {color:Color;width:number}; borderEdges?:Partial<Record<CellBorderSide,CellBorderEdge>>; diagonalBorder?:CellDiagonalBorder; verticalAlignment?: 'top'|'center'|'bottom'; wrapText?: boolean }
 export interface SheetView { rightToLeft?:boolean; frozenRows?:number; frozenColumns?:number; showGridLines?:boolean }
 export type SheetRichFont=Pick<TextStyle,'fontFamily'|'fontSize'|'bold'|'italic'|'underline'|'color'>;
 export interface SheetRichRun {text:string;style?:SheetRichFont}
@@ -118,10 +120,14 @@ export const DEFAULT_SLIDE_TABLE_STYLE='{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';
 export interface SlideTableRange {row:number;column:number;rowCount:number;columnCount:number}
 export type SlideTableBorder=Pick<SlideStroke,'color'|'width'|'dash'>;
 export type SlideTableFont=Pick<TextStyle,'fontFamily'|'fontSize'|'bold'|'italic'|'underline'|'color'>;
+export interface SlideTableRichRun {text:string;style:SlideTableFont}
+export interface SlideTableRichParagraph {runs:readonly SlideTableRichRun[];alignment?:'start'|'center'|'end';endStyle?:SlideTableFont}
 export interface SlideTableCellFormat {
  fill?:Color|null;
  borders?:Partial<Record<'left'|'right'|'top'|'bottom',SlideTableBorder|null>>;
  textStyle?:SlideTableFont;
+ /** Effective direct run styles and paragraph-end formatting when a cell is nonuniform. */
+ richText?:readonly SlideTableRichParagraph[];
  alignment?:'start'|'center'|'end';
  verticalAlignment?:'top'|'center'|'bottom';
  margins?:{top:number;right:number;bottom:number;left:number};
@@ -304,9 +310,17 @@ export function validateSlideTableData(value:unknown,geometry?:Geometry|DeepRead
   for(const [key,raw]of Object.entries(table.formats)){
    const m=/^(0|[1-9]\d*):(0|[1-9]\d*)$/.exec(key);
    assert(m&&Number(m[1])<rows.length&&Number(m[2])<cols.length&&!hidden.has(key),'invalid','Invalid or covered table format coordinate');
-   const f=object(raw,['fill','borders','textStyle','alignment','verticalAlignment','margins']);assert(Object.keys(f).length>0,'invalid','Empty cell format');
+   const f=object(raw,['fill','borders','textStyle','richText','alignment','verticalAlignment','margins']);assert(Object.keys(f).length>0,'invalid','Empty cell format');
    if(f.fill!==undefined&&f.fill!==null)validateColor(f.fill);
-   if(f.textStyle!==undefined){const font=object(f.textStyle,['fontFamily','fontSize','bold','italic','underline','color']);assert(Object.keys(font).length>0,'invalid','Empty cell font');validateTextStyle(font);if(font.fontSize!==undefined)assert(Number(font.fontSize)%127===0&&Number(font.fontSize)>=12700,'invalid','Invalid DrawingML cell font size');}
+   const checkFont=(raw:unknown,empty=false)=>{const font=object(raw,['fontFamily','fontSize','bold','italic','underline','color']);assert(empty||Object.keys(font).length>0,'invalid','Empty cell font');validateTextStyle(font);if(font.fontSize!==undefined)assert(Number(font.fontSize)%127===0&&Number(font.fontSize)>=12700&&Number(font.fontSize)<=400000*127,'invalid','Invalid DrawingML cell font size');};
+   if(f.textStyle!==undefined)checkFont(f.textStyle);
+   if(f.richText!==undefined){
+    assert(f.textStyle===undefined&&f.alignment===undefined,'invalid','Conflicting uniform and rich table cell formatting');
+    const ps=list(f.richText,1);assert(ps.length<=4097,'limit','Rich cell paragraph budget');let count=0;
+    const combined=ps.map(raw=>{const p=object(raw,['runs','alignment','endStyle']);if(p.alignment!==undefined)assert(['start','center','end'].includes(String(p.alignment)),'invalid','Invalid rich cell paragraph alignment');if(p.endStyle!==undefined)checkFont(p.endStyle,true);
+     const rs=list(p.runs);assert(rs.length<=256&&(count+=rs.length)<=512,'limit','Rich table cell run budget');return rs.map(raw=>{const r=object(raw,['text','style']);text(r.text,4096);assertUnicode(r.text);assert(!/[\x00-\x1f\x7f]/.test(r.text),'invalid','Unsupported rich table run control character');checkFont(r.style,true);return r.text;}).join('');}).join('\n');
+    assert(combined===(cells[Number(m[1])] as string[])[Number(m[2])],'invalid','Rich table runs do not match cell text');
+   }
    if(f.alignment!==undefined)assert(['start','center','end'].includes(String(f.alignment)),'invalid','Invalid cell alignment');
    if(f.verticalAlignment!==undefined)assert(['top','center','bottom'].includes(String(f.verticalAlignment)),'invalid','Invalid cell vertical alignment');
    if(f.margins!==undefined){const margins=object(f.margins,['top','right','bottom','left']);for(const k of ['top','right','bottom','left'])integer(margins[k],0,51206400);}
@@ -659,11 +673,11 @@ export function validateDocument(value: unknown): OfficeDocument {
 
 export function validateCell(value: unknown, styles: Record<string, unknown> = {}): asserts value is Cell {
   const cell = object(value, ['value', 'styleId', 'numberFormat', 'style','richText','namedStyle']); optionalId(cell.styleId, styles);
-  if(cell.style!==undefined){assert(isRecord(cell.style),'invalid','Invalid cell style');const {fill,border,borderEdges,verticalAlignment,wrapText,...font}=cell.style;validateTextStyle(font);writerRunDecoration(font,false);if(fill!==undefined)validateColor(fill);if(border!==undefined){const edge=object(border,['color','width']);validateColor(edge.color);integer(edge.width,1,12700*12);}if(borderEdges!==undefined){
+  if(cell.style!==undefined){assert(isRecord(cell.style),'invalid','Invalid cell style');const {fill,border,borderEdges,diagonalBorder,verticalAlignment,wrapText,...font}=cell.style;validateTextStyle(font);writerRunDecoration(font,false);if(fill!==undefined)validateColor(fill);if(border!==undefined){const edge=object(border,['color','width']);validateColor(edge.color);integer(edge.width,1,12700*12);}if(borderEdges!==undefined){
       assert(border===undefined,'invalid','Conflicting uniform and per-edge cell borders');
       const edges=object(borderEdges,['left','right','top','bottom']);assert(Object.keys(edges).length>0,'invalid','Empty cell edge set');
       for(const item of Object.values(edges)){const edge=object(item,['line','color']);assert(['hair','thin','medium','thick','dotted','dashed','mediumDashed','double','dashDot','mediumDashDot','dashDotDot','mediumDashDotDot','slantDashDot'].includes(String(edge.line)),'invalid','Unsupported cell border line');validateColor(edge.color);}
-    }if(verticalAlignment!==undefined)assert(['top','center','bottom'].includes(String(verticalAlignment)),'invalid','Invalid vertical cell alignment');if(wrapText!==undefined)bool(wrapText);}
+    }if(diagonalBorder!==undefined){const edge=object(diagonalBorder,['line','color','up','down']);assert(['hair','thin','medium','thick','dotted','dashed','mediumDashed','double','dashDot','mediumDashDot','dashDotDot','mediumDashDotDot','slantDashDot'].includes(String(edge.line)),'invalid','Unsupported diagonal border line');validateColor(edge.color);assert((edge.up===true||edge.down===true)&&(edge.up===undefined||edge.up===true)&&(edge.down===undefined||edge.down===true),'invalid','Invalid diagonal border direction');}if(verticalAlignment!==undefined)assert(['top','center','bottom'].includes(String(verticalAlignment)),'invalid','Invalid vertical cell alignment');if(wrapText!==undefined)bool(wrapText);}
   if(cell.namedStyle!==undefined)text(cell.namedStyle,255,false);
   if(cell.richText!==undefined){
     const scalar=cell.value as CellValue;assert(scalar?.kind==='string','invalid','Rich runs require string cell value');

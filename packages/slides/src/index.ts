@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Presentation commands use stable IDs and one atomic patch per user action. */
 import { assert, assertId, assertUnicode, graphemeBoundaries } from '@office-ex/contracts';
-import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type ImageResource, type PatchOperation } from '@office-ex/core';
+import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type ImageResource, type PatchOperation } from '@office-ex/core';
 
 export type PresentationSnapshot = DeepReadonly<SlidesDocument>;
 export type SlideSnapshot = DeepReadonly<Slide>;
@@ -266,9 +266,28 @@ export function insertSlideTable(snapshot:DocumentSnapshot,slideId:string,rows:n
  const table:Shape={id:shapeId,type:'table',geometry:{x:Math.round(doc.size.width*.2),y:Math.round(doc.size.height*.3),width,height,rotation:0},table:{columnWidths:split(width,columns),rowHeights:split(height,rows),cells:Array.from({length:rows},()=>Array<string>(columns).fill('')),styleId:DEFAULT_SLIDE_TABLE_STYLE,firstRow:true,bandRow:true}};
  return insertShapes(snapshot,slideId,slide.shapes.length,[table]);
 }
+/** Update one draft cell without flattening unaffected rich runs. Paragraph-count
+ * changes in a rich cell require explicit reset of its formatting first. */
+export function setSlideTableCellText(table:SlideTableData,row:number,column:number,value:string):void{
+ assert(typeof value==='string'&&value.length<=4096&&!/[\x00-\x09\x0b-\x1f\x7f]/.test(value),'invalid','Invalid slide table text');assertUnicode(value);
+ assert(table.cells[row]?.[column]!==undefined,'invalid','Invalid table cell');const key=row+':'+column,f=table.formats?.[key];
+ if(f?.richText&&table.cells[row]![column]!==value){
+  const lines=value.split('\n');assert(lines.length===f.richText.length,'unsupported','Reset rich cell formatting before changing its paragraph count');
+  const rich=f.richText.map((p,i)=>{const old=p.runs.map(r=>r.text).join(''),next=lines[i]!;if(old===next)return p;
+   const change=slideTextEditDiff(old,next),out:SlideTableRichRun[]=[];
+   const push=(text:string,style:SlideTableRichRun['style'])=>{if(!text)return;const last=out.at(-1);if(last&&JSON.stringify(last.style)===JSON.stringify(style))last.text+=text;else out.push({text,style});};
+   let cursor=0,inserted=false,inherit=p.runs[0]?.style??p.endStyle??{};
+   for(const r of p.runs){const end=cursor+r.text.length;if(cursor<change.start){push(r.text.slice(0,Math.min(r.text.length,change.start-cursor)),r.style);inherit=r.style;}if(!inserted&&end>=change.start){push(change.text,inherit);inserted=true;}if(end>change.end)push(r.text.slice(Math.max(0,change.end-cursor)),r.style);cursor=end;}
+   if(!inserted)push(change.text,inherit);assert(out.length<=256,'limit','Rich table cell run budget');
+   return {...p,runs:out,...(!out.length?{endStyle:p.endStyle??inherit}:{})};
+  });
+  assert(rich.reduce((n,p)=>n+p.runs.length,0)<=512,'limit','Rich table cell run budget');f.richText=rich;
+ }
+ table.cells[row]![column]=value;
+}
 export function editSlideTable(snapshot:DocumentSnapshot,slideId:string,shapeId:string,cells:readonly (readonly string[])[]):DocumentCommand{
  const l=locateShape(snapshot,slideId,shapeId);assert(l.shape.type==='table','invalid','Expected slide table');
- const table=cloneData(l.shape.table) as SlideTableData;table.cells=cells.map(r=>[...r]);
+ const table=cloneData(l.shape.table) as SlideTableData;for(const [key,f] of Object.entries(table.formats??{}))if(f.richText){const [r,c]=key.split(':').map(Number);assert(cells[r!]?.[c!]!==undefined,'unsupported','Rich cell cannot be silently discarded');setSlideTableCellText(table,r!,c!,cells[r!]![c!]!);}table.cells=cells.map(r=>[...r]);
  return replaceSlideTable(snapshot,slideId,shapeId,table);
 }
 export function replaceSlideTable(snapshot:DocumentSnapshot,slideId:string,shapeId:string,table:DeepReadonly<SlideTableData>):DocumentCommand{
@@ -296,7 +315,7 @@ export function editSlideTableGrid(input:DeepReadonly<SlideTableData>,action:Sli
   const parts:string[]=[],anchor=format(r.row,r.column);
   for(let i=r.row;i<r.row+r.rowCount;i++)for(let j=r.column;j<r.column+r.columnCount;j++){
    assert(!coverage.has(key(i,j)),'unsupported','Split existing merges before merging this range');
-   const other=format(i,j);assert(!other||sameCellFormat(other,anchor),'unsupported','Reset conflicting cell formatting before merging');
+   const other=format(i,j);assert(!other?.richText,'unsupported','Reset rich cell formatting before merging');assert(!other||sameCellFormat(other,anchor),'unsupported','Reset conflicting cell formatting before merging');
    if(t.cells[i]![j]!)parts.push(t.cells[i]![j]!);
    t.cells[i]![j]='';if(i!==r.row||j!==r.column)setFormat(i,j,undefined);
   }
@@ -309,7 +328,11 @@ export function editSlideTableGrid(input:DeepReadonly<SlideTableData>,action:Sli
   for(let i=r.row;i<r.row+r.rowCount;i++)for(let j=r.column;j<r.column+r.columnCount;j++){
    const m=coverage.get(key(i,j)),rr=m?.row??i,cc=m?.column??j,k=key(rr,cc);if(touched.has(k))continue;touched.add(k);
    if(action.kind==='resetFormat')setFormat(rr,cc,undefined);
-   else{const prior=format(rr,cc)??{},f=action.format;setFormat(rr,cc,{...prior,...f,...(f.textStyle?{textStyle:{...prior.textStyle,...f.textStyle}}:{}),...(f.borders?{borders:{...prior.borders,...f.borders}}:{})});}
+   else{const prior=format(rr,cc)??{},f=action.format;assert(!f.richText,'invalid','Rich table text can only be edited through cell text commands');
+    const next={...prior,...f,...(f.textStyle?{textStyle:{...prior.textStyle,...f.textStyle}}:{}),...(f.borders?{borders:{...prior.borders,...f.borders}}:{})};
+    if(prior.richText){next.richText=prior.richText.map(p=>({...p,...(f.alignment?{alignment:f.alignment}:{}),runs:p.runs.map(r=>({...r,style:{...r.style,...f.textStyle}})),...(p.endStyle||!p.runs.length?{endStyle:{...p.endStyle,...f.textStyle}}:{})}));delete next.textStyle;delete next.alignment;}
+    setFormat(rr,cc,next);
+   }
   }
  }else{
   const axis=action.axis,dim=axis==='row'?'row':'column',count=axis==='row'?'rowCount':'columnCount',sizes=axis==='row'?t.rowHeights:t.columnWidths,index=action.index,insert=action.kind==='insert';

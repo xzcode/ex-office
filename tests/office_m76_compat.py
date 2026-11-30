@@ -24,6 +24,8 @@ def fixtures(p):
     table=sl.shapes.add_table(2,2,Inches(1),Inches(2),Inches(8),Inches(2)).table
     paragraph=table.cell(0,0).text_frame.paragraphs[0];r=paragraph.add_run();r.text='Bold part';r.font.bold=True;r=paragraph.add_run();r.text=' Plain part'
     table.cell(1,1).text='Independent table cell'
+    # Keep a genuinely unsupported (but source-preserved) layout in the fallback corpus.
+    table.cell(0,1)._tc.get_or_add_tcPr().set('vert','vert')
     sl=deck.slides.add_slide(deck.slide_layouts[6]);sl.shapes.add_textbox(Inches(1),Inches(1),Inches(8),Inches(1)).text='Preserve this slide'
     deck.save(p/'compat.pptx')
     subprocess.run(['node','--import','tsx','tests/office-m76-compat.mjs',str(p)],check=True)
@@ -37,6 +39,7 @@ def verify(p):
     t=deck.slides[0].shapes[1].table
     assert t.cell(0,0).text=='Bold part Plain part' and t.cell(0,0).text_frame.paragraphs[0].runs[0].font.bold
     assert t.cell(1,1).text=='Updated table cell'
+    assert t.cell(0,1)._tc.tcPr.get('vert')=='vert'
     assert deck.slides[1].shapes[0].text=='Preserve this slide'
     d=Document(p/'compat-edited.docx');assert d.paragraphs[0].text=='Updated Word'
     assert next(r for r in d.paragraphs[0].runs if r.text=='Updated Word').font.strike is True
