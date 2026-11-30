@@ -12,7 +12,7 @@ import {CompatibilitySession,compatibilityWorkspace} from './compatibility-works
 import {xlsxValueView,type XlsxPreviewState} from './xlsx-value-preview.js';
 
 type WorkerType='inspect'|'serialize'|'recover'|'image'|'convert-doc'|'convert-docx'|'convert-xls'|'convert-xlsx'|'convert-ppt'|'convert-pptx';
-interface Tab {id:string;name:string;token?:string;session?:DocumentSession;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
+interface Tab {id:string;name:string;token?:string;session?:DocumentSession;recoveryCopy?:true;originalName?:string;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
 const $=<T extends HTMLElement>(selector:string):T=>document.querySelector<T>(selector)!;
 const bridge:DesktopBridge=window.office;
 const tabs=new Map<string,Tab>();
@@ -142,8 +142,9 @@ function chrome():void{
   $<HTMLButtonElement>('#undo').disabled=!(session?.canUndo??compatible?.canUndo)||Boolean(tab?.busy)||session?.saveState==='saving';$<HTMLButtonElement>('#redo').disabled=!(session?.canRedo??compatible?.canRedo)||Boolean(tab?.busy)||session?.saveState==='saving';
   $<HTMLButtonElement>('#save').disabled=!tab||tab.busy||session?.saveState==='saving'||!!compatible?.saving||(!session&&!tab.inspection);
   $<HTMLButtonElement>('#save-as').disabled=!tab||tab.busy||session?.saveState==='saving'||!!compatible?.saving||(!session&&!tab.inspection);
+  const original=document.querySelector<HTMLButtonElement>('#editable-copy-original');if(original)original.disabled=!!session?.dirty||session?.saveState==='saving'||!!tab?.busy;
   quickButtonLabels();
-  $('#status').textContent=tab?.busy?t('working'):t('ready');$('#document-status').textContent=session?`${t('revision')} ${session.revision} · ${session.dirty?t('unsaved'):t('saved')}`:compatible?t('compatibilityEditTitle')+' · '+t(compatible.dirty?'unsaved':'saved'):tab?.inspection?t('readOnly'):'';
+  $('#status').textContent=tab?.busy?t('working'):t('ready');$('#document-status').textContent=tab?.recoveryCopy?t('editableCopyTitle')+' · '+t('unsaved'):session?`${t('revision')} ${session.revision} · ${session.dirty?t('unsaved'):t('saved')}`:compatible?t('compatibilityEditTitle')+' · '+t(compatible.dirty?'unsaved':'saved'):tab?.inspection?t('readOnly'):'';
 }
 function home():void{
  // The home page never carries a stale normal-save banner from a closed editor.
@@ -190,15 +191,35 @@ function home():void{
  // File drop remains available across the entire app, without a giant drop card.
 }
 function execute(tab:Tab,command:DocumentCommand,rerender=true):boolean{try{tab.session!.execute(command);message('');if(rerender)render();else chrome();run(syncTabs);return true;}catch(error){errorMessage(error);return false;}}
+function activateEditableCopy(tab:Tab):void{
+ const copy=tab.inspection?.editableCopy;if(!copy||tab.session?.dirty)return;
+ if(copy.document.documentId!==tab.id)throw new OfficeError('invalid','Invalid editable-copy identity');
+ tab.originalName??=tab.name;tab.name=tab.originalName.replace(/\.(docx|xlsx|pptx)$/i,'')+' - '+t('editableCopyTitle')+'.'+copy.format;
+ tab.session=new DocumentSession(copy.document,{saved:true});tab.format=copy.format;tab.recoveryCopy=true;
+ tab.compatibility=undefined;tab.writerState=undefined;tab.sheetsState=undefined;tab.slidesState=undefined;
+}
+function viewOriginal(tab:Tab):void{
+ if(!tab.recoveryCopy||tab.session?.dirty||tab.session?.saveState==='saving'||tab.busy)return;
+ tab.session=undefined;tab.format=undefined;tab.recoveryCopy=undefined;tab.name=tab.originalName??tab.name;
+ tab.writerState=undefined;tab.sheetsState=undefined;tab.slidesState=undefined;
+ render();
+}
 function documentView(tab:Tab):void{
   const session=tab.session!,snapshot=session.snapshot(),model=snapshot.document,content=$('#content');content.replaceChildren();
   const header=document.createElement('div');header.className='document-header';const title=document.createElement('input');title.id='draft-title';title.dir='auto';title.value=displayTitle(tab);title.maxLength=1024;title.readOnly=tab.format==='docx'||tab.format==='doc'||tab.format==='xls'||tab.format==='xlsx'||tab.format==='pptx'||tab.format==='ppt';title.setAttribute('aria-label',t('draftTitle'));
   title.onchange=()=>{if(tab.format==='docx'||tab.format==='doc'||tab.format==='xls'||tab.format==='xlsx'||tab.format==='pptx'||tab.format==='ppt')return;execute(tab,{documentId:session.documentId,expectedRevision:session.revision,type:'document.rename',payload:{title:title.value}},false);};
   header.append(title,text('span',formatLabel(tab),'status-chip'));
-  if(model.kind==='writer'&&(tab.format==='doc'||tab.format==='docx')){const convert=button(t(tab.format==='doc'?'convertDocx':'convertDoc'),()=>run(()=>convertWriter(tab)));convert.id='convert-writer';header.append(convert);}
-  if(model.kind==='sheets'&&(tab.format==='xls'||tab.format==='xlsx')){const convert=button(t(tab.format==='xls'?'convertXlsx':'convertXls'),()=>run(()=>convertSheets(tab)));convert.id='convert-sheets';if(tab.inspection?.sheetsTemplateConversionBlocked){convert.disabled=true;convert.title=t('conversionBoundary');}header.append(convert);}
-  if(model.kind==='slides'&&(tab.format==='ppt'||tab.format==='pptx')){const convert=button(t(tab.format==='ppt'?'convertPptx':'convertPpt'),()=>run(()=>convertSlides(tab)));convert.id='convert-slides';if(tab.inspection?.slidesTemplateConversionBlocked){convert.disabled=true;convert.title=t('errorUnsupported');}header.append(convert);}
+  if(!tab.recoveryCopy&&model.kind==='writer'&&(tab.format==='doc'||tab.format==='docx')){const convert=button(t(tab.format==='doc'?'convertDocx':'convertDoc'),()=>run(()=>convertWriter(tab)));convert.id='convert-writer';header.append(convert);}
+  if(!tab.recoveryCopy&&model.kind==='sheets'&&(tab.format==='xls'||tab.format==='xlsx')){const convert=button(t(tab.format==='xls'?'convertXlsx':'convertXls'),()=>run(()=>convertSheets(tab)));convert.id='convert-sheets';if(tab.inspection?.sheetsTemplateConversionBlocked){convert.disabled=true;convert.title=t('conversionBoundary');}header.append(convert);}
+  if(!tab.recoveryCopy&&model.kind==='slides'&&(tab.format==='ppt'||tab.format==='pptx')){const convert=button(t(tab.format==='ppt'?'convertPptx':'convertPpt'),()=>run(()=>convertSlides(tab)));convert.id='convert-slides';if(tab.inspection?.slidesTemplateConversionBlocked){convert.disabled=true;convert.title=t('errorUnsupported');}header.append(convert);}
   if(model.kind==='writer'||model.kind==='slides'){const output=button(t('pdfExport'),()=>run(()=>exportCurrentPdf(tab)));output.id='export-pdf';const print=button(t('pdfPrint'),()=>run(()=>printCurrent(tab)));print.id='print-document';header.append(output,print);}for(const b of header.querySelectorAll<HTMLButtonElement>('button'))decorateOfficeButton(b,b.id==='print-document'?'print':b.id==='export-pdf'?'page':'copy');content.append(header);
+  if(tab.recoveryCopy&&tab.inspection?.editableCopy){
+    const warning=text('section','','editable-copy-banner');warning.id='editable-copy-banner';warning.setAttribute('role','status');
+    const info=text('div','');info.append(text('strong',t('editableCopyTitle')),text('p',t('editableCopyNotice')));
+    const loss=tab.inspection.editableCopy.losses;
+    info.append(text('small',t('editableCopyLosses',{formatting:number(loss.formatting),objects:number(loss.objects),formulas:number(loss.formulas),visibility:number(loss.visibility),structure:number(loss.structure)})));
+    warning.append(info);const original=button(t('editableCopyOriginal'),()=>viewOriginal(tab));original.id='editable-copy-original';original.disabled=session.dirty;warning.append(original);content.append(warning);
+  }
   content.classList.add('office-document-content');content.dataset.editor=model.kind;
   const card=document.createElement('div');card.className='workspace-card';
   if(model.kind==='writer'){
@@ -223,6 +244,7 @@ function documentView(tab:Tab):void{
 function inspectionView(tab:Tab):void{
   const content=$('#content'),view=tab.inspection!;content.replaceChildren(text('div',t(view.xlsxValuePreview?'xlsxPreviewTitle':view.officeTextPreview?'officeTextPreviewTitle':'readOnly'),'eyebrow'),text('h1',tab.name));
   const row=document.createElement('div');row.className='info-row';row.append(text('span',`${t('format')}: ${view.detection.format.toUpperCase()}`),text('span',`${t('version')}: ${view.detection.version}`));content.append(row);
+  if(view.editableCopy){const card=text('section','','workspace-card');card.append(text('h2',t('editableCopyTitle')),text('p',t('editableCopyNotice'),'boundary-note'),button(t('editableCopyOpen'),()=>{activateEditableCopy(tab);render();},'primary'));card.lastElementChild!.id='editable-copy-open';content.append(card);}
   const fallback=view.compatibilityWriter??view.compatibilityOffice;
   if(fallback){const card=text('section','','workspace-card');card.append(text('h2',t('compatibilityEditTitle')),text('p',t('compatibilityEditNotice'),'boundary-note'),button(t('compatibilityEditStart'),()=>{tab.compatibility=new CompatibilitySession(fallback);render();},'primary'));card.lastElementChild!.id='compatibility-edit-start';content.append(card);}
   const diags=document.createElement('div');diags.className='diagnostics';for(const diagnostic of view.report.diagnostics){const label=t(diagnosticKey(diagnostic.messageKey));diags.append(text('div',`${label}  [${diagnostic.featureId}]`,`diagnostic ${diagnostic.severity==='error'?'error':''}`));}content.append(diags);
@@ -314,6 +336,7 @@ async function openFile(file:OpenFileResult):Promise<void>{
     if(inspection.editableWriter){const model=inspection.editableWriter;if(model.kind!=='writer'||model.documentId!==tab.id)throw new OfficeError('invalid','Invalid DOCX model identity');tab.session=new DocumentSession(model,{saved:true});tab.format=inspection.editableWriterFormat??'docx';}
     else if(inspection.editableSheets){const model=inspection.editableSheets;if(model.kind!=='sheets'||model.documentId!==tab.id)throw new OfficeError('invalid','Invalid spreadsheet model identity');tab.session=new DocumentSession(model,{saved:true});tab.format=inspection.editableSheetsFormat??'xlsx';}
     else if(inspection.editableSlides){const model=inspection.editableSlides;if(model.kind!=='slides'||model.documentId!==tab.id)throw new OfficeError('invalid','Invalid presentation model identity');tab.session=new DocumentSession(model,{saved:true});tab.format=inspection.editableSlidesFormat??'pptx';}
+    else if(inspection.editableCopy){activateEditableCopy(tab);}
     else if(inspection.detection.format==='pdf'){tab.pdfState=createPdfViewState(file.bytes);}
     else if(inspection.draft){const model=inspection.draft;tab.session=new DocumentSession(model,{saved:true});tab.format='oex';}
     if(tab.session){
@@ -337,11 +360,12 @@ async function save(tab:Tab|undefined,saveAs=false):Promise<boolean>{
   if(!tab.session){const result=unwrap(await bridge.saveCopy({documentId:tab.id,sourceToken:tab.token!}));if(!result)return false;notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;}
   const session=tab.session;let ticket:SaveTicket|undefined;
   try{ticket=session.beginSave();chrome();const bytes=await task<Uint8Array>(`${tab.id}-save`,'serialize',{document:ticket.document});
-    const request={documentId:tab.id,sourceToken:tab.token,bytes,revision:ticket.revision,contentId:ticket.contentId,saveAs,title:displayTitle(tab)};
+    const request={documentId:tab.id,sourceToken:tab.token,bytes,revision:ticket.revision,contentId:ticket.contentId,saveAs:saveAs||!!tab.recoveryCopy,title:displayTitle(tab),...(tab.recoveryCopy?{recoveryCopy:true as const}:{})};
     const result=unwrap(await (tab.format==='docx'?bridge.saveDocx(request):tab.format==='doc'?bridge.saveDoc(request):tab.format==='xlsx'?bridge.saveXlsx(request):tab.format==='xls'?bridge.saveXls(request):tab.format==='pptx'?bridge.savePptx(request):tab.format==='ppt'?bridge.savePpt(request):bridge.saveDraft(request)));
-    if(!result){session.cancelSave(ticket);return false;}tab.token=result.token;tab.name=result.name;session.completeSave(ticket);tab.lastCheckpoint=ticket.contentId;
+    if(!result){session.cancelSave(ticket);return false;}const wasCopy=!!tab.recoveryCopy;tab.token=result.token;tab.name=result.name;session.completeSave(ticket);tab.lastCheckpoint=ticket.contentId;
+    if(wasCopy){tab.recoveryCopy=undefined;tab.originalName=undefined;tab.inspection=undefined;}
     if((tab.format==='docx'||tab.format==='doc'||tab.format==='xls'||tab.format==='xlsx'||tab.format==='pptx'||tab.format==='ppt')&&current()===tab){const title=$<HTMLInputElement>('#draft-title');if(title)title.value=tab.name;}
-    await syncTabs();await refreshSettings();chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
+    await syncTabs();await refreshSettings();if(wasCopy)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
   }catch(error){if(ticket&&session.saveState==='saving')session.cancelSave(ticket);throw error;}finally{chrome();}
 }
 async function closeTab(id:string):Promise<boolean>{if(composing){notify('finishComposition');return false;}const tab=tabs.get(id);if(!tab)return true;if(tab.session?.saveState==='saving'||tab.compatibility?.saving){notify('working');return false;}if(id===active&&!flushInputs())return false;await syncTabs();const decision=unwrap(await bridge.confirmClose(id));if(decision==='cancel')return false;if(decision==='save'&&!await save(tab))return false;

@@ -8,7 +8,7 @@ import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
 import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle } from '@office-ex/core';
 import { columnName, columnNumber, parseFormula, formulaIsSupported, WorkbookCalculator, calculationKey, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, type OpcPackage, type OpcRelationship } from './opc.js';
-import { parseXml, childElements } from './xml.js';
+import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
 import { writeZip } from './zip.js';
 import type { ContainerOptions } from './limits.js';
 import {readChartGraph,createChartGraph,chartRelationFile,type SheetChartGraph} from './sheets-charts.js';
@@ -38,7 +38,7 @@ function esc(s:string):string{requireProfile(!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe
 function encodeText(s:string):string{return esc(s.replace(/_x[0-9a-f]{4}_/gi,m=>'_x005F_'+m.slice(1)));}
 function decodeText(s:string):string{return s.replace(/_x([0-9a-f]{4})_/gi,(_,hex:string)=>String.fromCharCode(parseInt(hex,16)));}
 function attrs(el:Element,allowed:readonly string[]):void{
-  for(let i=0;i<el.attributes.length;i++){const a=el.attributes.item(i)!;if(a.namespaceURI===XMLNS)continue;
+  for(let i=0;i<el.attributes.length;i++){const a=el.attributes.item(i)!;if(a.namespaceURI===XMLNS||isIgnorableRootDeclaration(el,a))continue;
     const key=a.namespaceURI===REL?'r:'+a.localName:a.namespaceURI===XML?'xml:'+a.localName:!a.namespaceURI?a.name:'?'+a.name;
     requireProfile(allowed.includes(key),'Unknown attribute '+key+' on '+el.localName);
   }
@@ -697,4 +697,47 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  requireProfile(same(checked.document,generated.document),'Saved workbook semantic verification failed');
  requireProfile(same(Object.fromEntries(checked.cachedValues),Object.fromEntries(generated.cachedValues)),'Saved formula cache verification failed');
  return output;
+}
+
+/** Editable-copy import resolves individual style components independently.
+ * Unsupported decoration is a reported approximation, never a whole-file
+ * blocker and never silently persisted back to the original workbook. */
+export function readRecoverySheetFormatting(opc:OpcPackage,options:ContainerOptions,loss:()=>void):{font:TextStyle;styles:Pick<Cell,'style'|'numberFormat'>[];richFont:(e:Element)=>SheetRichFont}{
+ const getPart=(name:string)=>{const rels=(opc.relationships.get(opc.mainPart!)??[]).filter(r=>r.type===REL+'/'+name);requireProfile(rels.length<=1,'Duplicate '+name+' relationship');return rels[0]?.targetPart;};
+ let context:ColorContext={};const theme=getPart('theme');if(theme)try{context=readWorkbookTheme(opc.parts.get(theme)!,options);}catch(e){if(!(e instanceof OfficeError))throw e;loss();}
+ const path=getPart('styles'),top=path?root(opc.parts.get(path)!,'styleSheet',options):undefined;
+ const children=(e:Element|undefined,name:string)=>e?childElements(e).filter(c=>c.namespaceURI===NS&&c.localName===name):[];
+ const first=(e:Element|undefined,name:string)=>children(e,name)[0];
+ const safe=<T>(fn:()=>T,fallback:T):T=>{try{return fn();}catch(e){if(!(e instanceof OfficeError))throw e;loss();return fallback;}};
+ const font=(e:Element|undefined,rich=false):SheetRichFont=>{
+  const out:SheetRichFont={};if(!e)return out;
+  const name=get(first(e,rich?'rFont':'name')??e,'val'),size=get(first(e,'sz')??e,'val');
+  if(name&&name.length<=512&&!/[\x00-\x1f\x7f]/.test(name))out.fontFamily=name;
+  if(size!==undefined)out.fontSize=safe(()=>Math.round(decimal(size,.01,1638)*12700),139700);
+  for(const [tag,key]of [['b','bold'],['i','italic'],['u','underline']] as const){const p=first(e,tag);if(p){const v=get(p,'val');out[key]=tag==='u'?v!=='none'&&v!=='0'&&v!=='false':safe(()=>flag(v,true),true);}else if(!rich)out[key]=false;}
+  const c=first(e,'color');if(c){const color=safe(()=>readRgb(c,context),undefined);if(color)out.color=color;}
+  if(childElements(e).some(c=>!['name','rFont','sz','b','i','u','color','family','scheme','charset'].includes(c.localName??'')))loss();
+  return out;
+ };
+ const fonts=children(first(top,'fonts'),'font').map(e=>font(e)),base={fontFamily:'Arial',fontSize:139700,...fonts[0]};
+ const fills=children(first(top,'fills'),'fill').map(e=>safe(()=>{const p=first(e,'patternFill');if(!p){loss();return;}const kind=get(p,'patternType')??'none';if(kind==='none'||kind==='gray125')return;if(kind!=='solid'){loss();return;}const fg=first(p,'fgColor');return fg?readRgb(fg,context):undefined;},undefined));
+ const borders=children(first(top,'borders'),'border').map(e=>safe(()=>parseBorder(e,context),undefined));
+ const formats=new Map(Object.entries(builtins).map(([n,code])=>[Number(n),code]));
+ for(const f of children(first(top,'numFmts'),'numFmt')){const n=Number(get(f,'numFmtId')),code=get(f,'formatCode');if(Number.isSafeInteger(n)&&n>=164&&n<=65535&&code&&code.length<=1024)formats.set(n,code);else loss();}
+ const xfs=children(first(top,'cellXfs'),'xf'),parents=children(first(top,'cellStyleXfs'),'xf');
+ const styles=xfs.map(e=>{
+  const parent=parents[Number(get(e,'xfId')??'0')],index=(k:string)=>Number(get(e,k)??(parent?get(parent,k):undefined)??'0');
+  const f=fonts[index('fontId')],fill=fills[index('fillId')],border=borders[index('borderId')],style:CellStyle={};
+  if(f)for(const key of FONT_KEYS){const value=f[key];if(value!==undefined&&!same(value,base[key]))Object.assign(style,{[key]:value});}
+  if(fill)style.fill=fill;if(border)Object.assign(style,border);
+  const a=first(e,'alignment')??first(parent,'alignment');
+  if(a){const h=get(a,'horizontal'),v=get(a,'vertical');if(h&&['left','right','center','justify'].includes(h))style.alignment=({left:'start',right:'end',center:'center',justify:'justify'} as const)[h as 'left'];else if(h&&h!=='general')loss();
+   if(v&&['top','center','bottom'].includes(v))style.verticalAlignment=v as CellStyle['verticalAlignment'];else if(v)loss();
+   if(get(a,'wrapText')!==undefined)style.wrapText=safe(()=>flag(get(a,'wrapText')),false);
+   if(['textRotation','indent','relativeIndent','shrinkToFit','justifyLastLine','readingOrder'].some(k=>get(a,k)!==undefined&&get(a,k)!=='0'&&get(a,k)!=='false'))loss();
+  }
+  const n=index('numFmtId'),numberFormat=formats.get(n);if(!numberFormat)loss();
+  return {...(Object.keys(style).length?{style}:{}),...(numberFormat&&numberFormat!=='General'?{numberFormat}:{})};
+ });
+ return {font:base,styles:styles.length?styles:[{}],richFont:e=>font(e,true)};
 }

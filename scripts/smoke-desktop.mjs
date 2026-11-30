@@ -1,5 +1,5 @@
 import {prepareTabbedProfile} from './tabbed-test-profile.mjs';
-import {revealControl} from './ribbon-test-controls.mjs';
+import {revealControl,revealOriginalOfficeView} from './ribbon-test-controls.mjs';
 /** Runs the real Electron binary; no sandbox disabling and no product test backdoor. */
 import { _electron as electron } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -188,7 +188,7 @@ try{
   // Existing target save requires and creates a previous-version private backup.
   await dialogSave(draftCopyPath);await page.locator('#save').click();await waitFor(async()=>JSON.parse(await readFile(draftCopyPath,'utf8')).document.sections[0].blocks[0].runs[0].text==='Edit made while saving','overwrite');
   assert((await readdir(join(profile,'backups'))).some(name=>name.endsWith('.oex-recovery')));check('Overwrite preserves previous version in private backups');
-  await dialogOpen(originalPath);await page.waitForSelector('#office-text-preview');assert.match(await page.locator('#office-text-preview').textContent(),/Independent Office EX container smoke/);await page.locator('.compatibility-detail').last().locator('summary').click();await page.waitForSelector('.parts-table');assert.match(await page.locator('#content').textContent(),/DOCX/);
+  await dialogOpen(originalPath);await revealOriginalOfficeView(page);await page.waitForSelector('#office-text-preview');assert.match(await page.locator('#office-text-preview').textContent(),/Independent Office EX container smoke/);await page.locator('.compatibility-detail').last().locator('summary').click();await page.waitForSelector('.parts-table');assert.match(await page.locator('#content').textContent(),/DOCX/);
   await dialogSave(copyPath);await page.locator('#save').click();await waitFor(async()=>{try{return (await readFile(copyPath)).length>0;}catch{return false;}},'original copy');assert.equal(bytesHash(await readFile(copyPath)),bytesHash(original));assert.equal(bytesHash(await readFile(originalPath)),bytesHash(original));check('DOCX container inspection + byte-exact Save As with source unchanged');
   await screenshot('inspection');
   // A valid file token alone cannot bypass the unsupported DOCX profile.

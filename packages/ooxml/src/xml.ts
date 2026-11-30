@@ -218,3 +218,13 @@ export function childElements(element: Element): Element[] {
   for (let child = element.firstChild; child; child = child.nextSibling) if (child.nodeType === 1) result.push(child as Element);
   return result;
 }
+
+/** A declaration of ignorable foreign namespaces is metadata, not a
+ * request to discard their content. Actual unknown markup is still gated
+ * by each native adapter. Accept only bounded, bound non-core prefixes. */
+export function isIgnorableRootDeclaration(e:Element,a:{namespaceURI:string|null;localName:string|null;value:string}):boolean{
+ if(e.parentNode?.nodeType!==9||a.namespaceURI!=='http://schemas.openxmlformats.org/markup-compatibility/2006'||a.localName!=='Ignorable')return false;
+ const prefixes=a.value.trim().split(/\s+/);
+ if(!a.value.trim()||prefixes.length>64||prefixes.some(p=>!/^[_A-Za-z][A-Za-z0-9_.-]*$/.test(p)))return false;
+ return prefixes.every(p=>{const ns=e.lookupNamespaceURI(p);return !!ns&&!ns.startsWith('http://schemas.openxmlformats.org/')&&!ns.startsWith('http://purl.oclc.org/ooxml/')&&!ns.startsWith('http://www.w3.org/');});
+}

@@ -2,6 +2,11 @@
 // Candidate M4 translations. Human terminology and native layout review remain M5 gates.
 export const m4Catalogs = {
   "en-US": {
+    "editableCopyTitle": "Editable copy",
+    "editableCopyOpen": "Open editable copy",
+    "editableCopyOriginal": "View original",
+    "editableCopyNotice": "You can edit in the normal workspace. Save creates a new file; the original is unchanged. Some formatting or unsupported structures may be simplified. Review the copy before saving.",
+    "editableCopyLosses": "Import approximations: formatting {formatting}, omitted objects {objects}, converted formulas {formulas}, visibility changes {visibility}, simplified structures {structure}.",
     "sheetDiagonalBorder": "Diagonal border",
     "sheetDiagonalDirection": "Diagonal direction",
     "sheetDiagonalUp": "Bottom left to top right",
@@ -258,6 +263,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "New Writer and Slides documents use this text language. Existing files retain their own language."
   },
   "zh-CN": {
+    "editableCopyTitle": "可编辑副本",
+    "editableCopyOpen": "打开可编辑副本",
+    "editableCopyOriginal": "查看原文件",
+    "editableCopyNotice": "可在正常工作区编辑。保存时创建新文件，原件不变。部分版式或不支持的结构可能简化，请检查副本后保存。",
+    "editableCopyLosses": "导入差异：格式 {formatting}、省略对象 {objects}、转为值或文本的公式 {formulas}、可见性变更 {visibility}、简化结构 {structure}。",
     "sheetDiagonalBorder": "斜线边框",
     "sheetDiagonalDirection": "斜线方向",
     "sheetDiagonalUp": "左下至右上",
@@ -514,6 +524,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "新建 Writer 和 Slides 文档使用此文字语言，现有文件保留自身语言。"
   },
   "zh-TW": {
+    "editableCopyTitle": "可編輯副本",
+    "editableCopyOpen": "開啟可編輯副本",
+    "editableCopyOriginal": "檢視原始檔案",
+    "editableCopyNotice": "可在一般工作區編輯。儲存時建立新檔案，原件不變。部分版面或不支援的結構可能簡化，請檢查副本後儲存。",
+    "editableCopyLosses": "匯入差異：格式 {formatting}、省略物件 {objects}、轉換公式 {formulas}、可見性變更 {visibility}、簡化結構 {structure}。",
     "sheetDiagonalBorder": "斜線框線",
     "sheetDiagonalDirection": "斜線方向",
     "sheetDiagonalUp": "左下至右上",
@@ -770,6 +785,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "新建的 Writer 和 Slides 文件使用此文字語言，現有檔案保留原有語言。"
   },
   "ja-JP": {
+    "editableCopyTitle": "編集可能なコピー",
+    "editableCopyOpen": "編集可能なコピーを開く",
+    "editableCopyOriginal": "元のファイルを表示",
+    "editableCopyNotice": "通常の作業領域で編集できます。保存は新規ファイルに行い、原本は変更しません。一部の書式や構造が簡略化される場合があります。保存前に確認してください。",
+    "editableCopyLosses": "取り込み差分：書式 {formatting}、省略オブジェクト {objects}、変換した数式 {formulas}、表示状態 {visibility}、簡略化した構造 {structure}。",
     "sheetDiagonalBorder": "斜め罫線",
     "sheetDiagonalDirection": "斜線の方向",
     "sheetDiagonalUp": "左下から右上",
@@ -1026,6 +1046,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "新しい Writer と Slides 文書にこの言語を使用します。既存ファイルの言語は保持されます。"
   },
   "ko-KR": {
+    "editableCopyTitle": "편집 가능한 사본",
+    "editableCopyOpen": "편집 가능한 사본 열기",
+    "editableCopyOriginal": "원본 보기",
+    "editableCopyNotice": "일반 작업 영역에서 편집할 수 있습니다. 새 파일에 저장하며 원본은 변경하지 않습니다. 일부 서식이나 구조가 단순화될 수 있으니 저장 전에 확인하세요.",
+    "editableCopyLosses": "가져오기 차이: 서식 {formatting}, 생략된 개체 {objects}, 변환 수식 {formulas}, 표시 상태 {visibility}, 단순화 구조 {structure}.",
     "sheetDiagonalBorder": "대각선 테두리",
     "sheetDiagonalDirection": "대각선 방향",
     "sheetDiagonalUp": "왼쪽 아래에서 오른쪽 위",
@@ -1282,6 +1307,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "새 Writer 및 Slides 문서는 이 텍스트 언어를 사용합니다. 기존 파일의 언어는 유지됩니다."
   },
   "fr-FR": {
+    "editableCopyTitle": "Copie modifiable",
+    "editableCopyOpen": "Ouvrir une copie modifiable",
+    "editableCopyOriginal": "Voir l’original",
+    "editableCopyNotice": "Modifiez dans l’espace de travail normal. L’enregistrement crée un nouveau fichier, sans modifier l’original. Certains formats ou structures peuvent être simplifiés. Vérifiez la copie avant de l’enregistrer.",
+    "editableCopyLosses": "Différences : formatage {formatting}, objets omis {objects}, formules converties {formulas}, visibilité {visibility}, structures simplifiées {structure}.",
     "sheetDiagonalBorder": "Bordure diagonale",
     "sheetDiagonalDirection": "Direction diagonale",
     "sheetDiagonalUp": "Bas gauche vers haut droit",
@@ -1538,6 +1568,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Les nouveaux documents Writer et Slides utilisent cette langue. Les fichiers existants conservent leur langue."
   },
   "de-DE": {
+    "editableCopyTitle": "Bearbeitbare Kopie",
+    "editableCopyOpen": "Bearbeitbare Kopie öffnen",
+    "editableCopyOriginal": "Original anzeigen",
+    "editableCopyNotice": "Bearbeiten Sie im normalen Arbeitsbereich. Beim Speichern entsteht eine neue Datei; das Original bleibt unverändert. Formate oder Strukturen können vereinfacht sein. Prüfen Sie die Kopie vor dem Speichern.",
+    "editableCopyLosses": "Importabweichungen: Formatierung {formatting}, ausgelassene Objekte {objects}, konvertierte Formeln {formulas}, Sichtbarkeit {visibility}, vereinfachte Strukturen {structure}.",
     "sheetDiagonalBorder": "Diagonaler Rahmen",
     "sheetDiagonalDirection": "Diagonalrichtung",
     "sheetDiagonalUp": "Unten links nach oben rechts",
@@ -1794,6 +1829,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Neue Writer- und Slides-Dokumente verwenden diese Textsprache. Vorhandene Dateien behalten ihre Sprache."
   },
   "es-ES": {
+    "editableCopyTitle": "Copia editable",
+    "editableCopyOpen": "Abrir copia editable",
+    "editableCopyOriginal": "Ver original",
+    "editableCopyNotice": "Edite en el espacio de trabajo normal. Al guardar se crea otro archivo; el original no cambia. Algunos formatos o estructuras pueden simplificarse. Revise la copia antes de guardar.",
+    "editableCopyLosses": "Diferencias: formato {formatting}, objetos omitidos {objects}, fórmulas convertidas {formulas}, visibilidad {visibility}, estructuras simplificadas {structure}.",
     "sheetDiagonalBorder": "Borde diagonal",
     "sheetDiagonalDirection": "Dirección diagonal",
     "sheetDiagonalUp": "De abajo izquierda a arriba derecha",
@@ -2050,6 +2090,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Los nuevos documentos Writer y Slides usan este idioma. Los archivos existentes conservan el suyo."
   },
   "pt-BR": {
+    "editableCopyTitle": "Cópia editável",
+    "editableCopyOpen": "Abrir cópia editável",
+    "editableCopyOriginal": "Ver original",
+    "editableCopyNotice": "Edite no espaço de trabalho normal. Ao salvar, um novo arquivo é criado; o original não muda. Alguns formatos ou estruturas podem ser simplificados. Revise a cópia antes de salvar.",
+    "editableCopyLosses": "Diferenças: formatação {formatting}, objetos omitidos {objects}, fórmulas convertidas {formulas}, visibilidade {visibility}, estruturas simplificadas {structure}.",
     "sheetDiagonalBorder": "Borda diagonal",
     "sheetDiagonalDirection": "Direção diagonal",
     "sheetDiagonalUp": "Inferior esquerda para superior direita",
@@ -2306,6 +2351,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Novos documentos Writer e Slides usam este idioma. Arquivos existentes mantêm o próprio idioma."
   },
   "it-IT": {
+    "editableCopyTitle": "Copia modificabile",
+    "editableCopyOpen": "Apri copia modificabile",
+    "editableCopyOriginal": "Visualizza originale",
+    "editableCopyNotice": "Modifica nell’area di lavoro normale. Il salvataggio crea un nuovo file senza modificare l’originale. Formati o strutture possono essere semplificati. Controlla la copia prima di salvare.",
+    "editableCopyLosses": "Differenze: formattazione {formatting}, oggetti omessi {objects}, formule convertite {formulas}, visibilità {visibility}, strutture semplificate {structure}.",
     "sheetDiagonalBorder": "Bordo diagonale",
     "sheetDiagonalDirection": "Direzione diagonale",
     "sheetDiagonalUp": "Dal basso a sinistra verso alto a destra",
@@ -2562,6 +2612,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "I nuovi documenti Writer e Slides usano questa lingua. I file esistenti mantengono la propria."
   },
   "ru-RU": {
+    "editableCopyTitle": "Редактируемая копия",
+    "editableCopyOpen": "Открыть редактируемую копию",
+    "editableCopyOriginal": "Просмотреть оригинал",
+    "editableCopyNotice": "Редактируйте в обычной рабочей области. Сохранение создаёт новый файл, не изменяя оригинал. Некоторые форматы и структуры могут быть упрощены. Проверьте копию перед сохранением.",
+    "editableCopyLosses": "Различия: форматирование {formatting}, пропущенные объекты {objects}, преобразованные формулы {formulas}, видимость {visibility}, упрощённые структуры {structure}.",
     "sheetDiagonalBorder": "Диагональная граница",
     "sheetDiagonalDirection": "Направление диагонали",
     "sheetDiagonalUp": "Снизу слева вверх вправо",
@@ -2818,6 +2873,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Новые документы Writer и Slides используют этот язык. Существующие файлы сохраняют свой язык."
   },
   "ar": {
+    "editableCopyTitle": "نسخة قابلة للتحرير",
+    "editableCopyOpen": "فتح نسخة قابلة للتحرير",
+    "editableCopyOriginal": "عرض الأصل",
+    "editableCopyNotice": "يمكن التحرير في مساحة العمل العادية. ينشئ الحفظ ملفًا جديدًا دون تغيير الأصل. قد تُبسّط بعض التنسيقات أو البنى. راجع النسخة قبل الحفظ.",
+    "editableCopyLosses": "اختلافات الاستيراد: التنسيق {formatting}، الكائنات المحذوفة {objects}، الصيغ المحوّلة {formulas}، الظهور {visibility}، البنى المبسّطة {structure}.",
     "sheetDiagonalBorder": "حد قطري",
     "sheetDiagonalDirection": "اتجاه القطر",
     "sheetDiagonalUp": "من أسفل اليسار إلى أعلى اليمين",
@@ -3074,6 +3134,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "تستخدم مستندات Writer وSlides الجديدة هذه اللغة. تحتفظ الملفات الموجودة بلغتها."
   },
   "he-IL": {
+    "editableCopyTitle": "עותק ניתן לעריכה",
+    "editableCopyOpen": "פתיחת עותק לעריכה",
+    "editableCopyOriginal": "הצגת המקור",
+    "editableCopyNotice": "אפשר לערוך בסביבת העבודה הרגילה. השמירה יוצרת קובץ חדש בלי לשנות את המקור. ייתכן שחלק מהעיצוב או המבנים יפושטו. בדקו את העותק לפני השמירה.",
+    "editableCopyLosses": "הבדלי ייבוא: עיצוב {formatting}, אובייקטים שהושמטו {objects}, נוסחאות שהומרו {formulas}, נראות {visibility}, מבנים מפושטים {structure}.",
     "sheetDiagonalBorder": "גבול אלכסוני",
     "sheetDiagonalDirection": "כיוון האלכסון",
     "sheetDiagonalUp": "משמאל למטה לימין למעלה",
@@ -3330,6 +3395,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "מסמכי Writer ו־Slides חדשים משתמשים בשפה זו. קבצים קיימים שומרים על שפתם."
   },
   "hi-IN": {
+    "editableCopyTitle": "संपादन योग्य प्रति",
+    "editableCopyOpen": "संपादन योग्य प्रति खोलें",
+    "editableCopyOriginal": "मूल देखें",
+    "editableCopyNotice": "सामान्य कार्यक्षेत्र में संपादित करें। सहेजने से नई फ़ाइल बनती है; मूल फ़ाइल नहीं बदलती। कुछ प्रारूप या संरचनाएँ सरल हो सकती हैं। सहेजने से पहले प्रति जाँचें।",
+    "editableCopyLosses": "आयात अंतर: स्वरूप {formatting}, छोड़ी गई वस्तुएँ {objects}, परिवर्तित सूत्र {formulas}, दृश्यता {visibility}, सरल संरचनाएँ {structure}।",
     "sheetDiagonalBorder": "विकर्ण बॉर्डर",
     "sheetDiagonalDirection": "विकर्ण की दिशा",
     "sheetDiagonalUp": "नीचे बाएँ से ऊपर दाएँ",
@@ -3586,6 +3656,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "नए Writer और Slides दस्तावेज़ इस भाषा का उपयोग करते हैं। मौजूदा फ़ाइलों की अपनी भाषा बनी रहती है।"
   },
   "th-TH": {
+    "editableCopyTitle": "สำเนาที่แก้ไขได้",
+    "editableCopyOpen": "เปิดสำเนาที่แก้ไขได้",
+    "editableCopyOriginal": "ดูต้นฉบับ",
+    "editableCopyNotice": "แก้ไขในพื้นที่ทำงานปกติได้ การบันทึกจะสร้างไฟล์ใหม่โดยไม่เปลี่ยนต้นฉบับ รูปแบบหรือโครงสร้างบางส่วนอาจถูกปรับให้ง่ายขึ้น โปรดตรวจสอบสำเนาก่อนบันทึก",
+    "editableCopyLosses": "ความแตกต่าง: รูปแบบ {formatting}, วัตถุที่ละไว้ {objects}, สูตรที่แปลง {formulas}, การมองเห็น {visibility}, โครงสร้างที่ปรับ {structure}",
     "sheetDiagonalBorder": "เส้นขอบแนวทแยง",
     "sheetDiagonalDirection": "ทิศทางแนวทแยง",
     "sheetDiagonalUp": "ซ้ายล่างไปขวาบน",
@@ -3842,6 +3917,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "เอกสาร Writer และ Slides ใหม่ใช้ภาษานี้ ไฟล์ที่มีอยู่ยังคงใช้ภาษาของตนเอง"
   },
   "vi-VN": {
+    "editableCopyTitle": "Bản sao chỉnh sửa được",
+    "editableCopyOpen": "Mở bản sao chỉnh sửa được",
+    "editableCopyOriginal": "Xem bản gốc",
+    "editableCopyNotice": "Chỉnh sửa trong không gian làm việc thông thường. Khi lưu sẽ tạo tệp mới, không thay đổi bản gốc. Một số định dạng hoặc cấu trúc có thể được đơn giản hóa. Hãy kiểm tra bản sao trước khi lưu.",
+    "editableCopyLosses": "Khác biệt: định dạng {formatting}, đối tượng bỏ qua {objects}, công thức chuyển đổi {formulas}, hiển thị {visibility}, cấu trúc đơn giản hóa {structure}.",
     "sheetDiagonalBorder": "Đường viền chéo",
     "sheetDiagonalDirection": "Hướng đường chéo",
     "sheetDiagonalUp": "Dưới trái lên trên phải",
@@ -4098,6 +4178,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Tài liệu Writer và Slides mới dùng ngôn ngữ này. Tệp hiện có giữ nguyên ngôn ngữ riêng."
   },
   "id-ID": {
+    "editableCopyTitle": "Salinan dapat diedit",
+    "editableCopyOpen": "Buka salinan dapat diedit",
+    "editableCopyOriginal": "Lihat asli",
+    "editableCopyNotice": "Edit di ruang kerja biasa. Penyimpanan membuat berkas baru tanpa mengubah asli. Sebagian format atau struktur mungkin disederhanakan. Periksa salinan sebelum menyimpan.",
+    "editableCopyLosses": "Perbedaan impor: format {formatting}, objek dihilangkan {objects}, rumus dikonversi {formulas}, visibilitas {visibility}, struktur disederhanakan {structure}.",
     "sheetDiagonalBorder": "Batas diagonal",
     "sheetDiagonalDirection": "Arah diagonal",
     "sheetDiagonalUp": "Kiri bawah ke kanan atas",
@@ -4354,6 +4439,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Dokumen Writer dan Slides baru memakai bahasa ini. File yang sudah ada mempertahankan bahasanya."
   },
   "ms-MY": {
+    "editableCopyTitle": "Salinan boleh sunting",
+    "editableCopyOpen": "Buka salinan boleh sunting",
+    "editableCopyOriginal": "Lihat asal",
+    "editableCopyNotice": "Sunting dalam ruang kerja biasa. Penyimpanan menghasilkan fail baharu tanpa mengubah asal. Sesetengah format atau struktur mungkin dipermudah. Semak salinan sebelum menyimpan.",
+    "editableCopyLosses": "Perbezaan import: format {formatting}, objek ditinggalkan {objects}, formula ditukar {formulas}, keterlihatan {visibility}, struktur dipermudah {structure}.",
     "sheetDiagonalBorder": "Sempadan pepenjuru",
     "sheetDiagonalDirection": "Arah pepenjuru",
     "sheetDiagonalUp": "Kiri bawah ke kanan atas",
@@ -4610,6 +4700,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Dokumen Writer dan Slides baharu menggunakan bahasa ini. Fail sedia ada mengekalkan bahasanya."
   },
   "tr-TR": {
+    "editableCopyTitle": "Düzenlenebilir kopya",
+    "editableCopyOpen": "Düzenlenebilir kopyayı aç",
+    "editableCopyOriginal": "Orijinali görüntüle",
+    "editableCopyNotice": "Normal çalışma alanında düzenleyin. Kaydetme yeni dosya oluşturur; orijinal değişmez. Bazı biçimler veya yapılar sadeleştirilebilir. Kaydetmeden önce kopyayı inceleyin.",
+    "editableCopyLosses": "İçe aktarma farkları: biçim {formatting}, atlanan nesneler {objects}, dönüştürülen formüller {formulas}, görünürlük {visibility}, sade yapılar {structure}.",
     "sheetDiagonalBorder": "Çapraz kenarlık",
     "sheetDiagonalDirection": "Çapraz yön",
     "sheetDiagonalUp": "Sol alttan sağ üste",
@@ -4866,6 +4961,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Yeni Writer ve Slides belgeleri bu metin dilini kullanır. Mevcut dosyalar kendi dilini korur."
   },
   "nl-NL": {
+    "editableCopyTitle": "Bewerkbare kopie",
+    "editableCopyOpen": "Bewerkbare kopie openen",
+    "editableCopyOriginal": "Origineel bekijken",
+    "editableCopyNotice": "Bewerk in de normale werkruimte. Opslaan maakt een nieuw bestand; het origineel blijft ongewijzigd. Sommige opmaak of structuren kunnen vereenvoudigd zijn. Controleer de kopie voor het opslaan.",
+    "editableCopyLosses": "Importverschillen: opmaak {formatting}, weggelaten objecten {objects}, omgezette formules {formulas}, zichtbaarheid {visibility}, vereenvoudigde structuren {structure}.",
     "sheetDiagonalBorder": "Diagonale rand",
     "sheetDiagonalDirection": "Diagonale richting",
     "sheetDiagonalUp": "Linksonder naar rechtsboven",
@@ -5122,6 +5222,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Nieuwe Writer- en Slides-documenten gebruiken deze taal. Bestaande bestanden behouden hun eigen taal."
   },
   "pl-PL": {
+    "editableCopyTitle": "Edytowalna kopia",
+    "editableCopyOpen": "Otwórz edytowalną kopię",
+    "editableCopyOriginal": "Wyświetl oryginał",
+    "editableCopyNotice": "Edytuj w zwykłym obszarze roboczym. Zapis tworzy nowy plik, bez zmian oryginału. Niektóre formaty lub struktury mogą zostać uproszczone. Sprawdź kopię przed zapisem.",
+    "editableCopyLosses": "Różnice: formatowanie {formatting}, pominięte obiekty {objects}, przekształcone formuły {formulas}, widoczność {visibility}, uproszczone struktury {structure}.",
     "sheetDiagonalBorder": "Obramowanie ukośne",
     "sheetDiagonalDirection": "Kierunek przekątnej",
     "sheetDiagonalUp": "Od lewego dołu do prawej góry",
@@ -5378,6 +5483,11 @@ export const m4Catalogs = {
     "documentLanguageNote": "Nowe dokumenty Writer i Slides używają tego języka. Istniejące pliki zachowują swój język."
   },
   "uk-UA": {
+    "editableCopyTitle": "Редагована копія",
+    "editableCopyOpen": "Відкрити редаговану копію",
+    "editableCopyOriginal": "Переглянути оригінал",
+    "editableCopyNotice": "Редагуйте у звичайній робочій області. Збереження створює новий файл, не змінюючи оригінал. Деякі формати або структури можуть спрощуватися. Перевірте копію перед збереженням.",
+    "editableCopyLosses": "Відмінності: форматування {formatting}, пропущені об’єкти {objects}, перетворені формули {formulas}, видимість {visibility}, спрощені структури {structure}.",
     "sheetDiagonalBorder": "Діагональна межа",
     "sheetDiagonalDirection": "Напрямок діагоналі",
     "sheetDiagonalUp": "Знизу ліворуч догори праворуч",

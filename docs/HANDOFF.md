@@ -358,3 +358,8 @@ Primary installers (bytes / SHA-256):
 [SHA256SUMS](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/SHA256SUMS) · [Release evidence](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.5/preview-release-evidence.json).
 
 M7 is complete for the bounded development-preview delivery scope. This does not certify full Office compatibility, the original private document's end-to-end editing, formal publisher trust, comprehensive performance, human locale review, physical IME/printing or reference Office fidelity. Formal release gates remain open and unchanged. Any subsequent development should start from the released master baseline and use separate tracked objectives; do not reopen M7 as an endless sequence or claim unsupported features are verified.
+
+
+## 2026-11-30 — M8 editable-first import candidate
+
+New general editable-copy architecture for DOCX/XLSX/PPTX: exact native editing first, eligible semantic-profile failures recover into the normal editing workspace, original source protected by copy-only first-save authorization. See [M8 editable-first import](M8-EDITABLE-IMPORT.md) for scope, verification and remaining limitations. Local 342/342 tests, 19 independent scripts and three-format Linux native smoke passed; exact cross-platform candidate CI and publication remain open. Do not treat loss-aware copy import as full-fidelity original editing. Published dev.5 remains unchanged.

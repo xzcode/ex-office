@@ -210,6 +210,7 @@ async function saveEditable(format:'oex'|'docx'|'doc'|'xlsx'|'xls'|'pptx'|'ppt',
   const request=format!=='oex'?parseDocxSave(candidate):parseDraftSave(candidate);
   const tab=context(owner).tabs.get(request.documentId);
   if(!tab)throw new OfficeError('invalid','Unknown document session');
+  if(request.recoveryCopy&&(compatibility||!['docx','xlsx','pptx'].includes(format)||!request.sourceToken||!request.saveAs))throw new OfficeError('unsafe','Editable copy requires a new native modern-format target');
   if(runningSaves.has(request.documentId))throw new OfficeError('conflict','Save is already running');
   if(format!=='oex'&&request.revision>tab.revision)throw new OfficeError('conflict','DOCX snapshot is newer than the registered session');
   runningSaves.add(request.documentId);
@@ -235,7 +236,7 @@ async function saveEditable(format:'oex'|'docx'|'doc'|'xlsx'|'xls'|'pptx'|'ppt',
       const original=token?originals.get(token):undefined;
       if(token&&(!original||!grant?.identity||byteHash(original)!==grant.identity.sha256))throw new OfficeError('conflict','DOCX source snapshot is unavailable or inconsistent');
       const sourceIdentity=format==='pptx'||format==='xlsx'||format==='docx';
-      const semanticSource=sourceIdentity?nativeImportBaselines.get(request.documentId):original;
+      const semanticSource=request.recoveryCopy?undefined:sourceIdentity?nativeImportBaselines.get(request.documentId):original;
       if(sourceIdentity&&semanticSource&&!original)throw new OfficeError('unsafe','Imported Office document requires its current source capability');
       if(compatibility&&(!token||!semanticSource))throw new OfficeError('unsafe','Compatibility editing requires an authorized native source');
       output=await verifyDocx({format,compatibility,documentId:request.documentId,bytes:request.bytes,...(semanticSource?{sourceBytes:semanticSource}: {})});
@@ -268,7 +269,7 @@ async function saveEditable(format:'oex'|'docx'|'doc'|'xlsx'|'xls'|'pptx'|'ppt',
         if(byteHash(reread)!==expected)throw new OfficeError('invalid','Save verification failed');
       }
     });
-    committed=true;if(authority.hasToken(token))originals.set(token,output.slice());
+    committed=true;if(authority.hasToken(token)){const retained=output.slice();originals.set(token,retained);if(request.recoveryCopy)nativeImportBaselines.set(request.documentId,retained);}
     if(request.sourceToken&&request.sourceToken!==token){authority.revokeToken(request.sourceToken,owner.id,request.documentId);originals.delete(request.sourceToken);}
     cacheReservations.delete(reservation);
     const warnings:string[]=[];
