@@ -1,0 +1,207 @@
+# Explicit one-shot development preview publication. Reuse verified artifacts; no rebuild.
+name: Publish Office EX v0.1.0-dev.6
+on:
+  push:
+    branches: [release/office-ex-v0.1.0-dev.6]
+    paths: ['.github/workflows/publish-preview-0.1.0-dev.6.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: office-ex-preview-v0.1.0-dev.6
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'xzcode/office-ex' && github.ref == 'refs/heads/release/office-ex-v0.1.0-dev.6'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: 768ffc82ffc467e80d5442c82a2ee5086f8713ac
+      SOURCE_RUN: '46421924506'
+      VERSION: 0.1.0-dev.6
+      TAG: v0.1.0-dev.6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 768ffc82ffc467e80d5442c82a2ee5086f8713ac
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24.22.3'}
+      - name: Verify exact successful dev.6 run and immutable artifact identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          mkdir -p out/release-check
+          # This is the exact post-merge master run, not the PR's temporary merge SHA.
+          # Wait for its result; any failed/cancelled/changed run prevents publication.
+          for i in $(seq 1 120); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > out/release-check/run.json
+            python3 -c 'import json,os; r=json.load(open("out/release-check/run.json")); assert r["head_sha"]==os.environ["SOURCE"] and r["head_branch"]=="master" and r["run_attempt"]==1 and r["path"]==".github/workflows/m5.yml" and r["event"]=="push"'
+            status=$(python3 -c 'import json; print(json.load(open("out/release-check/run.json"))["status"])')
+            if [ "$status" = completed ]; then break; fi
+            sleep 10
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" > out/release-check/jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > out/release-check/artifacts.json
+          python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          p=Path('out/release-check')
+          read=lambda n:json.loads((p/n).read_text())
+          run=read('run.json')
+          assert run['head_sha']==os.environ['SOURCE'] and run['status']=='completed' and run['conclusion']=='success'
+          assert run['path']=='.github/workflows/m5.yml' and run['event']=='push' and run['head_branch']=='master' and run['run_attempt']==1
+          jobs=read('jobs.json')['jobs']
+          required=['verify','package-preview (ubuntu-24.04, linux, x64)','package-preview (windows-2025, win32, x64)','package-preview (macos-15, darwin, arm64)']
+          for name in required:
+              matches=[j for j in jobs if j['name']==name]
+              assert len(matches)==1 and matches[0]['conclusion']=='success',name
+          expected={'office-ex-preview-linux-x64','office-ex-preview-win32-x64','office-ex-preview-darwin-arm64'}
+          artifacts=read('artifacts.json')['artifacts']
+          assert len(artifacts)==3 and {a['name'] for a in artifacts}==expected
+          assert len({a['id'] for a in artifacts})==3
+          assert all(not a['expired'] and a['workflow_run']['id']==int(os.environ['SOURCE_RUN']) and a['workflow_run']['head_sha']==os.environ['SOURCE'] and a.get('digest','').startswith('sha256:') for a in artifacts)
+          print('Pinned native artifact identities:',{a['name']:a['id'] for a in artifacts})
+          print('Verified exact source, four successful jobs and three native artifacts.')
+          PY
+      - name: Assemble verified installers and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name office-ex-preview-linux-x64 --name office-ex-preview-win32-x64 --name office-ex-preview-darwin-arm64 --dir out/release-input
+          node --input-type=module -e 'import {preparePreviewRelease} from "./scripts/prepare-preview-release.mjs"; console.log(JSON.stringify(await preparePreviewRelease("out/release-input","out/release-draft",process.env.VERSION,process.env.TAG,process.env.SOURCE,process.env.SOURCE_RUN),null,2))'
+          cd out/release-draft
+          sha256sum -c SHA256SUMS
+          cat >> RELEASE-NOTES.md <<'NOTES'
+
+          ## Changes since dev.5
+
+          - Editable-first modern Office import: DOCX, XLSX and PPTX files with eligible unsupported producer formatting now open in the normal editor instead of being restricted to a text-only preview.
+          - Source-preserving editing: for eligible sources, Save and Save As update verified text and cell-value slots while retaining original styles, images, notes, masters and unchanged package parts. A separate editable-copy option allows broader editing without overwriting the original.
+          - Excel: append-only cell style updates, font/fill/alignment/border/number-format edits, supported direct A1 formulas, cross-sheet dependency recalculation and verified cached results.
+          - Word and PowerPoint: mixed-run text replacements across formatting boundaries, existing PPT paragraphs and table cell text, preserving unedited native formatting and ancillary data.
+          - Adopt the byte-pinned EX Brand V1.0 product icon; fix Windows checkout normalization of the original icon exports.
+          - 349 core tests, 20 independent interoperability scripts, license audit and three-platform native package/installer verification.
+
+          ## 中文更新说明
+
+          - DOCX、XLSX、PPTX 采用可编辑优先的通用导入策略：符合条件的普通文件不再仅因部分格式不支持而只能预览文字。
+          - 支持原格式保留编辑：通过校验的文字和单元格修改直接回写原件，保留原有样式、图片、母版、讲者备注和其他未修改部件。更广泛的修改可另存为可编辑副本，原件不会被转换副本覆盖。
+          - Excel：追加式单元格样式修改，字体、颜色、对齐、边框及数字格式；受支持的普通 A1 公式与跨工作表依赖重新计算。
+          - Word、PowerPoint：支持跨格式文字替换、已有 PPT 段落和表格文字修改，保留未选中文字的原始格式及未修改部件。
+          - 使用统一 EX Brand V1.0 产品图标，修复 Windows 检出时品牌文件的字节一致性问题。
+          - 349 项核心测试、20 组独立互操作脚本、许可证审计及三平台打包安装验收通过。
+
+          本版本仍是开发预览版，并非完整 Microsoft Office 兼容引擎。复杂数组公式、未知依赖、部分版式及结构变更、旧版 DOC/XLS/PPT 的广泛兼容、参考 Office 精度、完整性能预算、人工语言审校、物理 IME/打印及正式签名仍有待验证。可编辑副本可能简化部分格式或对象；保留原件并检查转换结果。Windows 未签名，macOS 为 ad-hoc 签名且未公证。请保持系统安全保护开启，备份重要文档。旧版发布保持不变。
+          NOTES
+      - name: Create exact tag, upload and verify draft, then publish prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess,time
+          from pathlib import Path
+          repo=os.environ['GITHUB_REPOSITORY']
+          source=os.environ['SOURCE']
+          tag=os.environ['TAG']
+          version=os.environ['VERSION']
+          title='Office EX '+version+' Development Preview'
+          root=Path('out/release-draft')
+          expected={p.name:p for p in root.iterdir() if p.is_file() and p.name!='RELEASE-NOTES.md'}
+          assert len(expected)==20
+          def call(*args):
+              return subprocess.run(['gh',*args],capture_output=True,text=True)
+          def api(*args):
+              r=call('api',*args)
+              if r.returncode:raise RuntimeError(r.stderr.strip())
+              return json.loads(r.stdout)
+          def sha(p):
+              h=hashlib.sha256()
+              with p.open('rb') as f:
+                  for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+              return h.hexdigest()
+          hashes={name:sha(p) for name,p in expected.items()}
+          ref=f'repos/{repo}/git/ref/tags/{tag}'
+          r=call('api',ref)
+          if r.returncode:
+              if '404' not in r.stderr:raise RuntimeError(r.stderr.strip())
+              created=call('api','--method','POST',f'repos/{repo}/git/refs','-f',f'ref=refs/tags/{tag}','-f',f'sha={source}')
+              if created.returncode:raise RuntimeError(created.stderr.strip())
+          obj=api(ref)['object']
+          assert obj['type']=='commit' and obj['sha']==source,'Tag target mismatch'
+          def find():
+              r=call('api','--paginate',f'repos/{repo}/releases?per_page=100','--jq',f'.[] | select(.tag_name == "{tag}")')
+              if r.returncode:raise RuntimeError(r.stderr.strip())
+              rows=[json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+              assert len(rows)<=1,'Duplicate releases for tag'
+              return rows[0] if rows else None
+          def retry_find():
+              for i in range(5):
+                  data=find()
+                  if data:return data
+                  time.sleep(2**i)
+              raise RuntimeError('Release not found after creation')
+          data=find()
+          if data is None:
+              r=call('release','create',tag,'--repo',repo,'--verify-tag','--target',source,'--draft','--prerelease','--latest=false','--title',title,'--notes-file',str(root/'RELEASE-NOTES.md'))
+              if r.returncode:print('Draft creation status:',r.stderr.strip(),flush=True)
+              data=retry_find()
+          assert data['tag_name']==tag and data['name']==title and data['prerelease']
+          endpoint=f"repos/{repo}/releases/{data['id']}"
+          def get():
+              d=api(endpoint)
+              assert d['tag_name']==tag and d['name']==title and d['prerelease']
+              return d
+          def check_asset(a):
+              name=a['name']
+              assert name in expected and a['state']=='uploaded' and a['size']==expected[name].stat().st_size,name
+              if a.get('digest'):
+                  assert a['digest']=='sha256:'+hashes[name],name+' digest mismatch'
+              else:
+                  dest=Path('out/release-check/readback')
+                  try:
+                      with dest.open('wb') as out:
+                          subprocess.run(['gh','api','-H','Accept: application/octet-stream',f"repos/{repo}/releases/assets/{a['id']}"],stdout=out,check=True)
+                      assert sha(dest)==hashes[name],name+' downloaded digest mismatch'
+                  finally:dest.unlink(missing_ok=True)
+          def assets(d):
+              result={a['name']:a for a in d['assets']}
+              assert len(result)==len(d['assets']) and set(result)<=set(expected),'Unexpected or duplicate assets'
+              return result
+          # Never overwrite an existing asset or change an already published release.
+          if data['draft']:
+              for name,p in sorted(expected.items()):
+                  for i in range(4):
+                      current=get()
+                      assert current['draft'],'Draft was published concurrently'
+                      current_assets=assets(current)
+                      if name in current_assets:
+                          check_asset(current_assets[name])
+                          print('Verified',name,flush=True)
+                          break
+                      result=call('release','upload',tag,str(p),'--repo',repo)
+                      if result.returncode:print('Upload attempt',i+1,name,result.stderr.strip(),flush=True)
+                      time.sleep(min(2**i,8))
+                  else:
+                      current_assets=assets(get())
+                      assert name in current_assets,'Missing upload '+name
+                      check_asset(current_assets[name])
+          current=get()
+          all_assets=assets(current)
+          assert set(all_assets)==set(expected),'Incomplete release'
+          for name in sorted(all_assets):check_asset(all_assets[name])
+          assert api(ref)['object']['sha']==source
+          for i in range(6):
+              data=get()
+              if not data['draft']:break
+              r=call('api','--method','PATCH',endpoint,'-F','draft=false','-F','prerelease=true','-f','make_latest=false')
+              print('Publish attempt',i+1,r.returncode,r.stderr.strip(),flush=True)
+              time.sleep(min(2**i,20))
+          data=get()
+          assert not data['draft'] and data['published_at'] and data['prerelease']
+          assert set(assets(data))==set(expected)
+          print('Confirmed public prerelease',data['html_url'],'assets',len(data['assets']),flush=True)
+          PY
