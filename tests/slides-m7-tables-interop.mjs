@@ -27,4 +27,12 @@ const out=prepareSlidesSave('pptx',serializeDraft(s.snapshot().document),'m7-tab
 await writeFile(join(dir,'merged-edited.pptx'),out);
 const reopened=openSlidesPptx(out,'m7-table','Merged table').document.slides[0].shapes[0].table;
 assert.deepEqual(reopened.cells,t.cells);assert.deepEqual(reopened.merges,t.merges);assert.deepEqual(reopened.formats,t.formats);
-console.log('Source-backed merged PPTX read/transaction/save/reopen passed');
+const rs=new DocumentSession(source.document);let rich=structuredClone(shape.table);
+setSlideTableCellText(rich,2,3,'Bold\n Tail\n第二行');
+setSlideTableCellText(rich,2,3,'Bold\n Tail第二行');
+rich=editSlideTableGrid(rich,{kind:'merge',range:{row:2,column:3,rowCount:2,columnCount:1}});
+rs.execute(replaceSlideTable(rs.snapshot(),slide.id,shape.id,rich));
+const paragraphEdited=prepareSlidesSave('pptx',serializeDraft(rs.snapshot().document),'m7-table',bytes);
+await writeFile(join(dir,'merged-paragraph-edited.pptx'),paragraphEdited);
+assert.equal(openSlidesPptx(paragraphEdited,'m7-table').document.slides[0].shapes[0].table.cells[2][3],'Bold\n Tail第二行\n3,3');
+console.log('Source-backed merged PPTX read/transaction/save/reopen and rich paragraph edits passed');

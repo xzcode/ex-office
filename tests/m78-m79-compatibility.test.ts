@@ -5,7 +5,7 @@ import {createDocument,DocumentSession,DEFAULT_SLIDE_TABLE_STYLE,validateDocumen
 import {writeSheetsXlsx,openSheetsXlsx,saveSheetsXlsx,writeSlidesPptx,openSlidesPptx,saveSlidesPptx,openOpc,writeZip} from '@office-ex/ooxml';
 import {formatCells,setCells} from '@office-ex/sheets';
 import {editSlideTableGrid,setSlideTableCellText,editSlideTable,replaceSlideTable} from '@office-ex/slides';
-import {inspectForEditor,prepareSheetsSave,prepareSlidesSave,serializeDraft,writeLegacyXls,writeLegacyPpt} from '@office-ex/format-service';
+import {inspectForEditor,prepareSheetsSave,prepareSlidesSave,serializeDraft,writeLegacyXls,openLegacyXls,writeLegacyPpt} from '@office-ex/format-service';
 import {buildSlideScene} from '@office-ex/render';
 const rgb=(red:number,green:number,blue:number)=>({kind:'rgba' as const,red,green,blue,alpha:255});
 const color=rgb(34,68,102);
@@ -34,7 +34,7 @@ test('M7.8 native XLSX diagonal directions, mixed outlines, source styles, forma
  assert.equal(after.document.sheets[0]!.cells['1:1']!.style?.bold,true);
  assert.deepEqual(after.document.sheets[0]!.cells['1:1']!.style?.diagonalBorder,sheet.cells['1:1']!.style?.diagonalBorder);
  session.undo();assert.deepEqual(session.snapshot().document,back.document);
- assert.throws(()=>writeLegacyXls(d),/unsupported cell style/i);
+ const legacy=openLegacyXls(writeLegacyXls(d),d.documentId,d.title);assert.deepEqual(legacy.document.sheets[0]!.cells['1:1']!.style?.diagonalBorder,sheet.cells['1:1']!.style?.diagonalBorder);
  const bad=structuredClone(d);bad.sheets[0]!.cells['1:1']!.style!.diagonalBorder={line:'thin',color};assert.throws(()=>validateDocument(bad),/diagonal border direction/i);
  const pkg=openOpc(bytes),parts=new Map(pkg.parts);const xml=new TextDecoder().decode(parts.get('xl/styles.xml')!);
  const broken=xml.replace('diagonalUp="1" diagonalDown="1"','outline="0" diagonalUp="1" diagonalDown="1"');assert.notEqual(broken,xml);
@@ -59,8 +59,8 @@ test('M7.9 rich native PPTX tables preserve direct run fonts, paragraph ends, ed
  assert.deepEqual(table.formats?.['0:0']?.richText?.[0]?.runs.map(r=>r.text),['Bold',' New Tail']);
  assert.equal(table.formats?.['0:0']?.richText?.[0]?.runs[0]?.style.bold,true);
  assert.equal(table.formats?.['0:0']?.richText?.[0]?.runs[1]?.style.italic,true);
- const unchanged=structuredClone(table);assert.throws(()=>setSlideTableCellText(table,0,0,'single line'),/paragraph count/i);assert.deepEqual(table,unchanged);
- assert.throws(()=>editSlideTableGrid(table,{kind:'merge',range:{row:0,column:0,rowCount:1,columnCount:2}}),/rich cell formatting/i);
+ const joined=structuredClone(table);setSlideTableCellText(joined,0,0,'Bold New Tail第二行');assert.equal(joined.formats?.['0:0']?.richText?.length,1);assert.equal(joined.formats?.['0:0']?.richText?.[0]?.runs.at(-1)?.style.underline,true);
+ const merged=editSlideTableGrid(table,{kind:'merge',range:{row:0,column:0,rowCount:1,columnCount:2}});assert.equal(merged.cells[0]![0],'Bold New Tail\n第二行\nOther');assert.equal(merged.formats?.['0:0']?.richText?.length,3);
  let shifted=editSlideTableGrid(table,{kind:'format',range:{row:0,column:0,rowCount:1,columnCount:1},format:{textStyle:{underline:true}}});
  assert.ok(shifted.formats?.['0:0']?.richText?.every(p=>p.runs.every(r=>r.style.underline)));
  shifted=editSlideTableGrid(shifted,{kind:'insert',axis:'row',index:0});

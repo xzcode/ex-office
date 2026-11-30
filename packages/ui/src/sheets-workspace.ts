@@ -236,14 +236,14 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(!['none','up','down','both'].includes(selectedDirection))throw new OfficeError('invalid','Invalid diagonal direction');
     const border=selectedDirection==='none'?null:{line:diagonalLine.value as CellBorderLine,color:rgb(diagonalColor.value),...(selectedDirection==='up'||selectedDirection==='both'?{up:true as const}:{}),...(selectedDirection==='down'||selectedDirection==='both'?{down:true as const}:{})};
     const command=setCellDiagonalBorder(host.snapshot(),sheet.id,selectionRange(),border);changed(command);diagonalDialog.close();
-  },!!host.readOnly||host.format==='xls'),button('cancel','sheet-diagonal-cancel',()=>diagonalDialog.close(),false));
+  },!!host.readOnly),button('cancel','sheet-diagonal-cancel',()=>diagonalDialog.close(),false));
   root2.append(diagonalDialog);
   const diagonalButton=button('sheetDiagonalBorder','sheet-diagonal-open',()=>{
     const selectedRange=selectionRange(),anchor=sheet.merges.find(m=>contains2(m,state2.row,state2.column));
     const cell=sheet.cells[(anchor?.row??state2.row)+':'+(anchor?.column??state2.column)],edge=cell?.style?.diagonalBorder;
     direction.value=edge?.up?(edge.down?'both':'up'):edge?.down?'down':'none';diagonalLine.value=edge?.line??'thin';diagonalColor.value=colorHex(edge?.color,'#222735');syncDiagonal();
     diagonalDialog.setAttribute('aria-label',t('sheetDiagonalBorder')+' · '+cellLabel(selectedRange.row,selectedRange.column));diagonalDialog.showModal();
-  },!!host.readOnly||host.format==='xls');
+  },!!host.readOnly);
   toolbar.append(diagonalButton);
   const namedStyle=make('select');namedStyle.id='sheet-named-style';
   const chooseStyle=make('option','—');chooseStyle.value='';namedStyle.append(chooseStyle);

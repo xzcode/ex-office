@@ -266,22 +266,58 @@ export function insertSlideTable(snapshot:DocumentSnapshot,slideId:string,rows:n
  const table:Shape={id:shapeId,type:'table',geometry:{x:Math.round(doc.size.width*.2),y:Math.round(doc.size.height*.3),width,height,rotation:0},table:{columnWidths:split(width,columns),rowHeights:split(height,rows),cells:Array.from({length:rows},()=>Array<string>(columns).fill('')),styleId:DEFAULT_SLIDE_TABLE_STYLE,firstRow:true,bandRow:true}};
  return insertShapes(snapshot,slideId,slide.shapes.length,[table]);
 }
-/** Update one draft cell without flattening unaffected rich runs. Paragraph-count
- * changes in a rich cell require explicit reset of its formatting first. */
+/** Rebuild only the affected paragraph interval when newlines change.
+ * Paragraphs outside that interval are retained verbatim. A split inherits
+ * the current paragraph alignment and typing font; a join keeps the left
+ * alignment (or the right one if the left paragraph is fully deleted) and
+ * the surviving right paragraph-end format. */
+function replaceRichTableParagraphs(paragraphs:readonly SlideTableRichParagraph[],before:string,after:string):SlideTableRichParagraph[]{
+ const change=slideTextEditDiff(before,after);
+ const locate=(position:number)=>{
+  let at=0;
+  for(const [index,p]of paragraphs.entries()){const length=p.runs.reduce((n,r)=>n+r.text.length,0);if(position<=at+length)return {index,offset:position-at};at+=length+1;}
+  throw new Error('Invalid rich table paragraph position');
+ };
+ const a=locate(change.start),b=locate(change.end),left=paragraphs[a.index]!,right=paragraphs[b.index]!;
+ const slice=(p:SlideTableRichParagraph,start:number,end:number)=>{
+  const out:SlideTableRichRun[]=[];let at=0;
+  for(const run of p.runs){const next=at+run.text.length,x=Math.max(0,start-at),y=Math.min(run.text.length,end-at);if(x<y)out.push({...run,text:run.text.slice(x,y)});at=next;}
+  return out;
+ };
+ const prefix=slice(left,0,a.offset),suffix=slice(right,b.offset,Number.MAX_SAFE_INTEGER);
+ const typing=prefix.at(-1)?.style??left.runs.find(r=>r.text.length)?.style??left.endStyle??{};
+ const pieces=change.text.split('\n'),out:SlideTableRichParagraph[]=[];
+ for(let i=0;i<pieces.length;i++){
+  const first=i===0,last=i===pieces.length-1,insert=pieces[i]!,runs=[...(first?prefix:[]),...(insert?[{text:insert,style:typing}]:[]),...(last?suffix:[])];
+  // Compact adjacent compatible runs only within the changed paragraphs.
+  const compact:SlideTableRichRun[]=[];for(const run of runs){const prior=compact.at(-1);if(prior&&JSON.stringify(prior.style)===JSON.stringify(run.style))prior.text+=run.text;else compact.push({...run});}
+  const alignment=last&&a.index!==b.index&&(!first||!prefix.length&&!insert)?right.alignment:left.alignment;
+  const endStyle=last?(right.endStyle??(!compact.length?typing:undefined)):typing;
+  out.push({runs:compact,...(alignment?{alignment}:{}),...(endStyle!==undefined?{endStyle}:{})});
+ }
+ return [...paragraphs.slice(0,a.index),...out,...paragraphs.slice(b.index+1)];
+}
+/** Update a draft cell without flattening unaffected rich text. */
 export function setSlideTableCellText(table:SlideTableData,row:number,column:number,value:string):void{
  assert(typeof value==='string'&&value.length<=4096&&!/[\x00-\x09\x0b-\x1f\x7f]/.test(value),'invalid','Invalid slide table text');assertUnicode(value);
  assert(table.cells[row]?.[column]!==undefined,'invalid','Invalid table cell');const key=row+':'+column,f=table.formats?.[key];
+ const m=slideTableCoverage(table).get(key);assert(!m||m.row===row&&m.column===column,'invalid','Edit the merged cell anchor');
  if(f?.richText&&table.cells[row]![column]!==value){
-  const lines=value.split('\n');assert(lines.length===f.richText.length,'unsupported','Reset rich cell formatting before changing its paragraph count');
-  const rich=f.richText.map((p,i)=>{const old=p.runs.map(r=>r.text).join(''),next=lines[i]!;if(old===next)return p;
+  const lines=value.split('\n');
+  const rich=lines.length!==f.richText.length?replaceRichTableParagraphs(f.richText,table.cells[row]![column]!,value):f.richText.map((p,i)=>{
+   const old=p.runs.map(r=>r.text).join(''),next=lines[i]!;if(old===next)return p;
    const change=slideTextEditDiff(old,next),out:SlideTableRichRun[]=[];
-   const push=(text:string,style:SlideTableRichRun['style'])=>{if(!text)return;const last=out.at(-1);if(last&&JSON.stringify(last.style)===JSON.stringify(style))last.text+=text;else out.push({text,style});};
+   const push=(text:string,style:SlideTableRichRun['style'])=>{
+    if(!text)return;const last=out.at(-1);if(last&&JSON.stringify(last.style)===JSON.stringify(style))last.text+=text;else out.push({text,style});
+   };
    let cursor=0,inserted=false,inherit=p.runs[0]?.style??p.endStyle??{};
    for(const r of p.runs){const end=cursor+r.text.length;if(cursor<change.start){push(r.text.slice(0,Math.min(r.text.length,change.start-cursor)),r.style);inherit=r.style;}if(!inserted&&end>=change.start){push(change.text,inherit);inserted=true;}if(end>change.end)push(r.text.slice(Math.max(0,change.end-cursor)),r.style);cursor=end;}
-   if(!inserted)push(change.text,inherit);assert(out.length<=256,'limit','Rich table cell run budget');
+   if(!inserted)push(change.text,inherit);
    return {...p,runs:out,...(!out.length?{endStyle:p.endStyle??inherit}:{})};
   });
-  assert(rich.reduce((n,p)=>n+p.runs.length,0)<=512,'limit','Rich table cell run budget');f.richText=rich;
+  assert(rich.length<=4097&&rich.every(p=>p.runs.length<=256)&&rich.reduce((n,p)=>n+p.runs.length,0)<=512,'limit','Rich table cell run budget');
+  assert(rich.map(p=>p.runs.map(r=>r.text).join('')).join('\n')===value,'invalid','Rich cell edit lost text');
+  f.richText=rich;
  }
  table.cells[row]![column]=value;
 }
@@ -363,14 +399,26 @@ export function editSlideTableGrid(input:DeepReadonly<SlideTableData>,action:Sli
  const setFormat=(r:number,c:number,value:SlideTableCellFormat|undefined)=>{if(value&&Object.keys(value).length)(t.formats??={})[key(r,c)]=value;else if(t.formats)delete t.formats[key(r,c)];};
  if(action.kind==='merge'){
   const r=action.range;rangeCheck(r);assert(r.rowCount*r.columnCount>1,'invalid','Select multiple cells');
-  const parts:string[]=[],anchor=format(r.row,r.column);
+  const parts:string[]=[],anchor=format(r.row,r.column),richParts:SlideTableRichParagraph[]=[];
+  const hasRich=Array.from({length:r.rowCount},(_,i)=>Array.from({length:r.columnCount},(_,j)=>!!format(r.row+i,r.column+j)?.richText)).some(row=>row.some(Boolean));
+  const cellPaint=(f:SlideTableCellFormat|undefined)=>{const {textStyle,richText,alignment,...rest}=f??{};return rest;};
+  if(hasRich&&t.firstRow&&r.row===0&&r.rowCount>1)assert(false,'unsupported','Rich merge across the styled header boundary is not supported');
   for(let i=r.row;i<r.row+r.rowCount;i++)for(let j=r.column;j<r.column+r.columnCount;j++){
    assert(!coverage.has(key(i,j)),'unsupported','Split existing merges before merging this range');
-   const other=format(i,j);assert(!other?.richText,'unsupported','Reset rich cell formatting before merging');assert(!other||sameCellFormat(other,anchor),'unsupported','Reset conflicting cell formatting before merging');
+   const other=format(i,j);
+   if(hasRich){
+    const paint=cellPaint(other);assert(!Object.keys(paint).length||sameCellFormat(paint,cellPaint(anchor)),'unsupported','Reset conflicting cell geometry or paint before merging');
+    if(t.cells[i]![j]!||other?.richText){richParts.push(...cloneData(slideTableCellParagraphs(t,i,j)) as SlideTableRichParagraph[]);}
+   }else assert(!other||sameCellFormat(other,anchor),'unsupported','Reset conflicting cell formatting before merging');
    if(t.cells[i]![j]!)parts.push(t.cells[i]![j]!);
    t.cells[i]![j]='';if(i!==r.row||j!==r.column)setFormat(i,j,undefined);
   }
-  t.cells[r.row]![r.column]=parts.join('\n');(t.merges??=[]).push({...r});
+  if(hasRich){
+   const paragraphs=richParts.length?richParts:[{runs:[]}];
+   t.cells[r.row]![r.column]=paragraphs.map(p=>p.runs.map(run=>run.text).join('')).join('\n');
+   setFormat(r.row,r.column,{...cellPaint(anchor),richText:paragraphs});
+  }else t.cells[r.row]![r.column]=parts.join('\n');
+  (t.merges??=[]).push({...r});
  }else if(action.kind==='split'){
   check(action.row,action.column);const m=coverage.get(key(action.row,action.column));assert(m,'invalid','Cell is not merged');
   t.merges=t.merges!.filter(r=>r.row!==m.row||r.column!==m.column);
