@@ -6,6 +6,7 @@ import {openOpc,writeZip,writeSheetsXlsx,writeWriterDocx,writeSlidesPptx,recover
 import {inspectForEditor,prepareCompatibleOfficeSave} from '@office-ex/format-service';
 import {replaceParagraphRange} from '@office-ex/writer';
 import {formatCells} from '@office-ex/sheets';
+import {replaceShapeText} from '@office-ex/slides';
 
 import {PNG} from './writer-image-fixture.js';
 const S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',X='http://schemas.microsoft.com/office/spreadsheetml/';
@@ -43,7 +44,7 @@ test('M8 source overlay: workbook producer metadata, repeated shared values, sca
  const styled=saveSourceOverlay(bytes,model.documentId,changed);assert.equal((recoverEditableOffice(styled,model.documentId,model.title).document as SheetsDocument).sheets[0]!.cells['1:1']!.style?.bold,true);
  assertParts(bytes,styled,['xl/worksheets/sheet1.xml','xl/sharedStrings.xml','xl/styles.xml']);
  const second=structuredClone(model);second.sheets[0]!.cells['1:2']!.value={kind:'boolean',value:false};const again=saveSourceOverlay(bytes,model.documentId,second);assert.deepEqual(recoverEditableOffice(again,model.documentId,model.title).document,second);
- const dependent=patch(bytes,'xl/worksheets/sheet1.xml',s=>s.replace('<v>12</v>','<f>6*2</f><v>12</v>'));
+ const dependent=patch(bytes,'xl/worksheets/sheet1.xml',s=>s.replace('<v>12</v>','<f t="array" ref="B2">6*2</f><v>12</v>'));
  assert.equal(supportsSourceOverlay(dependent,model),false);
  assert.throws(()=>saveSourceOverlay(dependent,model.documentId,model),/dependent|formula/i);
  const unknown=patch(bytes,'xl/workbook.xml',s=>s.replace('</xcalcf:calcFeatures>','<xcalcf:unexpected/></xcalcf:calcFeatures>'));
@@ -109,4 +110,39 @@ test('M8 text overlay: independent existing PPT paragraphs and table cells prese
  const after=recoverEditableOffice(output,d.documentId,d.title).document as SlidesDocument,changed=after.slides[0]!.shapes[0]!,t=after.slides[0]!.shapes[1]!;
  if(changed.type!=='text'||t.type!=='table')throw Error();assert.equal(changed.runs.map(r=>r.text).join(''),'Alpha Changed\nNew second');assert.deepEqual(t.table.cells,[['One\nNew two','Other']]);assert.equal(changed.runs.find(r=>r.text==='Changed')!.style?.italic,true);
  const unsafe=structuredClone(model),s=unsafe.slides[0]!.shapes[0]!;if(s.type!=='text')throw Error();s.runs[0]!.text+='\nExtra';assert.throws(()=>saveSourceOverlay(bytes,d.documentId,unsafe),/paragraph count/i);
+});
+
+test('M8 ordinary formula overlays recalculate across sheets, preserve source styles, and reject ambiguous cached/dependency semantics',async()=>{
+ const bytes=patch(gridFixture(),'xl/worksheets/sheet1.xml',s=>s.replace('<v>12</v>','<f>6*2</f><v>12</v>'));
+ const v=await inspectForEditor(bytes,'formula.xlsx','overlay-formulas');assert.equal(v.sourceOverlay,true);const base=v.editableCopy!.document as SheetsDocument;
+ assert.deepEqual(saveSourceOverlay(bytes,base.documentId,base),bytes);
+ const m=structuredClone(base);m.sheets[0]!.cells['2:2']!.value={kind:'number',value:21};
+ m.sheets[0]!.cells['3:1']={value:{kind:'formula',source:'=B2*2'}};
+ m.sheets[0]!.cells['4:1']={value:{kind:'formula',source:'=IF(A3=42,"OK","BAD")'}};
+ const out=saveSourceOverlay(bytes,m.documentId,m);assertParts(bytes,out,['xl/worksheets/sheet1.xml']);
+ const xml=dec.decode(openOpc(out).parts.get('xl/worksheets/sheet1.xml')!);assert.match(xml,/<f>B2\*2<\/f><v>42<\/v>/);assert.match(xml,/<v>OK<\/v>/);
+ const after=recoverEditableOffice(out,m.documentId,m.title).document as SheetsDocument;
+ assert.deepEqual(after,m);
+ const second=structuredClone(after);second.sheets[0]!.cells['2:2']!.value={kind:'number',value:7};
+ const again=saveSourceOverlay(out,m.documentId,second),againXml=dec.decode(openOpc(again).parts.get('xl/worksheets/sheet1.xml')!);
+ assert.match(againXml,/<f>B2\*2<\/f><v>14<\/v>/);assert.match(againXml,/<v>BAD<\/v>/);
+ const stale=patch(bytes,'xl/worksheets/sheet1.xml',s=>s.replace('<f>6*2</f><v>12</v>','<f>6*2</f><v>99</v>'));
+ assert.throws(()=>saveSourceOverlay(stale,m.documentId,m),/cache differs/i);
+ const cycle=structuredClone(m);cycle.sheets[0]!.cells['3:1']!.value={kind:'formula',source:'=A3+1'};assert.throws(()=>saveSourceOverlay(bytes,m.documentId,cycle),/not safely calculable/i);
+ const unsupported=patch(bytes,'xl/worksheets/sheet1.xml',s=>s.replace('<f>6*2</f>','<f>UNSUPPORTED(1)</f>'));
+ assert.equal((await inspectForEditor(unsupported,'unknown.xlsx','overlay-formulas')).sourceOverlay,undefined);
+});
+test('M8 cross-run replacements preserve unaffected source formatting and native run elements in Word and PPT',()=>{
+ const w=createDocument('writer','overlay-cross-word','Synthetic');
+ w.sections[0]!.blocks=[{id:'p',type:'paragraph',runs:[{id:'r1',type:'text',text:'Hello ',style:{bold:true}},{id:'r2',type:'text',text:'beautiful',style:{italic:true}},{id:'r3',type:'text',text:' world',style:{underline:true}}]},{id:'p2',type:'paragraph',runs:[{id:'r4',type:'text',text:'Keep'}]}];
+ const wb=patch(writeWriterDocx(w),'word/document.xml',s=>s.replace('<w:rPr>','<w:rPr><w:smallCaps/>'));
+ const wm=recoverEditableOffice(wb,w.documentId,w.title).document as WriterDocument,ws=new DocumentSession(wm,{saved:true}),p=wm.sections[0]!.blocks[0]!;
+ ws.execute(replaceParagraphRange(ws.snapshot(),p.id,3,12,'X','cross-edit'));
+ const wo=saveSourceOverlay(wb,w.documentId,ws.snapshot().document);assertParts(wb,wo,['word/document.xml']);
+ const wx=dec.decode(openOpc(wo).parts.get('word/document.xml')!);assert.match(wx,/HelX/);assert.match(wx,/ful/);assert.match(wx,/smallCaps/);
+ const d=createDocument('slides','overlay-cross-slide','Synthetic'),g={x:100000,y:100000,width:4000000,height:1000000,rotation:0};
+ d.slides[0]!.shapes=[{id:'t',type:'text',geometry:g,runs:[{id:'r1',type:'text',text:'Hello ',style:{bold:true}},{id:'r2',type:'text',text:'beautiful',style:{italic:true}},{id:'r3',type:'text',text:' world',style:{underline:true}}]}];
+ const pb=patch(writeSlidesPptx(d),'ppt/slides/slide1.xml',s=>s.replace('</p:sld>','<p:extLst><p:ext uri="{123}"/></p:extLst></p:sld>')),pm=recoverEditableOffice(pb,d.documentId,d.title).document as SlidesDocument,ps=new DocumentSession(pm,{saved:true});
+ let serial=0;ps.execute(replaceShapeText(ps.snapshot(),pm.slides[0]!.id,pm.slides[0]!.shapes[0]!.id,3,12,'X',()=> 'cross-'+(++serial)));
+ const po=saveSourceOverlay(pb,d.documentId,ps.snapshot().document);assertParts(pb,po,['ppt/slides/slide1.xml']);const xml=dec.decode(openOpc(po).parts.get('ppt/slides/slide1.xml')!);assert.match(xml,/HelX/);assert.match(xml,/ful/);assert.match(xml,/extLst/);
 });
