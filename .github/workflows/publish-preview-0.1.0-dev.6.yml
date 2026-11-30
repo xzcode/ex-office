@@ -17,14 +17,14 @@ jobs:
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
-      SOURCE: 768ffc82ffc467e80d5442c82a2ee5086f8713ac
-      SOURCE_RUN: '46421924506'
+      SOURCE: d0e3df9b00f3387f610ac73fe89b2b60f44c3194
+      SOURCE_RUN: '46422891006'
       VERSION: 0.1.0-dev.6
       TAG: v0.1.0-dev.6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 768ffc82ffc467e80d5442c82a2ee5086f8713ac
+          ref: d0e3df9b00f3387f610ac73fe89b2b60f44c3194
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with: {node-version: '24.22.3'}
@@ -83,8 +83,8 @@ jobs:
           - Source-preserving editing: for eligible sources, Save and Save As update verified text and cell-value slots while retaining original styles, images, notes, masters and unchanged package parts. A separate editable-copy option allows broader editing without overwriting the original.
           - Excel: append-only cell style updates, font/fill/alignment/border/number-format edits, supported direct A1 formulas, cross-sheet dependency recalculation and verified cached results.
           - Word and PowerPoint: mixed-run text replacements across formatting boundaries, existing PPT paragraphs and table cell text, preserving unedited native formatting and ancillary data.
-          - Adopt the byte-pinned EX Brand V1.0 product icon; fix Windows checkout normalization of the original icon exports.
-          - 349 core tests, 20 independent interoperability scripts, license audit and three-platform native package/installer verification.
+          - Adopt the byte-pinned EX Brand V1.0 product icon; fix Windows checkout normalization of original icon exports. Retry transient macOS disk-image verification errors without weakening image-integrity checks.
+          - 352 core tests, 20 independent interoperability scripts, license audit and three-platform native package/installer verification.
 
           ## 中文更新说明
 
@@ -92,8 +92,8 @@ jobs:
           - 支持原格式保留编辑：通过校验的文字和单元格修改直接回写原件，保留原有样式、图片、母版、讲者备注和其他未修改部件。更广泛的修改可另存为可编辑副本，原件不会被转换副本覆盖。
           - Excel：追加式单元格样式修改，字体、颜色、对齐、边框及数字格式；受支持的普通 A1 公式与跨工作表依赖重新计算。
           - Word、PowerPoint：支持跨格式文字替换、已有 PPT 段落和表格文字修改，保留未选中文字的原始格式及未修改部件。
-          - 使用统一 EX Brand V1.0 产品图标，修复 Windows 检出时品牌文件的字节一致性问题。
-          - 349 项核心测试、20 组独立互操作脚本、许可证审计及三平台打包安装验收通过。
+          - 使用统一 EX Brand V1.0 产品图标，修复 Windows 检出时品牌文件的字节一致性问题；macOS 镜像验证遇到临时资源错误时有限重试，不降低完整性校验要求。
+          - 352 项核心测试、20 组独立互操作脚本、许可证审计及三平台打包安装验收通过。
 
           本版本仍是开发预览版，并非完整 Microsoft Office 兼容引擎。复杂数组公式、未知依赖、部分版式及结构变更、旧版 DOC/XLS/PPT 的广泛兼容、参考 Office 精度、完整性能预算、人工语言审校、物理 IME/打印及正式签名仍有待验证。可编辑副本可能简化部分格式或对象；保留原件并检查转换结果。Windows 未签名，macOS 为 ad-hoc 签名且未公证。请保持系统安全保护开启，备份重要文档。旧版发布保持不变。
           NOTES
