@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedOn": "2026-11-25",
-  "lockSha256": "67f3d60191276fb2cd422d5bea212879df4ea4f572561d0f9ce70b57d2f44f7e",
+  "lockSha256": "3fdb7cc8ef8fe2dc250ac371e1c8264b1d7070505b576feb89bb48b9c3857b63",
   "policy": "docs/DEPENDENCIES.md",
   "packages": [
     {
