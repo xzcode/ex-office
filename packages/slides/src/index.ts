@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Presentation commands use stable IDs and one atomic patch per user action. */
 import { assert, assertId, assertUnicode, graphemeBoundaries } from '@office-ex/contracts';
-import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type ImageResource, type PatchOperation } from '@office-ex/core';
+import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, assertPlainData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableFont, type SlideTableRichParagraph, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type ImageResource, type PatchOperation } from '@office-ex/core';
 
 export type PresentationSnapshot = DeepReadonly<SlidesDocument>;
 export type SlideSnapshot = DeepReadonly<Slide>;
@@ -284,6 +284,57 @@ export function setSlideTableCellText(table:SlideTableData,row:number,column:num
   assert(rich.reduce((n,p)=>n+p.runs.length,0)<=512,'limit','Rich table cell run budget');f.richText=rich;
  }
  table.cells[row]![column]=value;
+}
+/** Project the uniform representation into paragraphs without losing its
+ * effective font, alignment or paragraph-end attributes. */
+export function slideTableCellParagraphs(table:DeepReadonly<SlideTableData>,row:number,column:number):readonly DeepReadonly<SlideTableRichParagraph>[]{
+ const text=table.cells[row]?.[column];assert(text!==undefined,'invalid','Invalid table cell');
+ const f=table.formats?.[row+':'+column];
+ return f?.richText??text.split('\n').map(text=>({runs:text?[{text,style:f?.textStyle??{}}]:[],...(f?.alignment?{alignment:f.alignment}:{}),...(f?.textStyle?{endStyle:f.textStyle}:{})}));
+}
+/** Read the formats of characters in a selection. Newlines are separators,
+ * not format-bearing characters. */
+export function slideTableSelectionFonts(table:DeepReadonly<SlideTableData>,row:number,column:number,start:number,end:number):readonly DeepReadonly<SlideTableFont>[]{
+ const styles:DeepReadonly<SlideTableFont>[]=[];let cursor=0;
+ for(const p of slideTableCellParagraphs(table,row,column)){
+  for(const run of p.runs){const next=cursor+run.text.length;if(start<next&&end>cursor&&run.text.length)styles.push(run.style);cursor=next;}
+  cursor++;
+ }
+ return styles;
+}
+/** Format an arbitrary grapheme-aligned text selection, retaining all
+ * unaffected direct formatting, paragraph alignment and end properties. */
+export function formatSlideTableTextRange(input:DeepReadonly<SlideTableData>,row:number,column:number,start:number,end:number,style:SlideTableFont):SlideTableData{
+ validateSlideTableData(input);assertPlainData(style);
+ assert(Object.keys(style).length>0&&Object.keys(style).every(k=>['fontFamily','fontSize','bold','italic','underline','color'].includes(k)),'invalid','Invalid table text style');
+ validateTextStyle(style);
+ const t=cloneData(input) as SlideTableData,text=t.cells[row]?.[column],key=row+':'+column;
+ assert(Number.isSafeInteger(row)&&Number.isSafeInteger(column)&&text!==undefined,'invalid','Invalid table cell');
+ const m=slideTableCoverage(t).get(key);assert(!m||m.row===row&&m.column===column,'invalid','Format the merged cell anchor');
+ const boundaries=new Set(graphemeBoundaries(text));assert(start<end&&boundaries.has(start)&&boundaries.has(end),'invalid','Table text range splits a grapheme or is empty');
+ let cursor=0,changed=false;
+ const rich:SlideTableRichParagraph[]=slideTableCellParagraphs(t,row,column).map(p=>{
+  const paragraph=cloneData(p) as SlideTableRichParagraph,runs:SlideTableRichRun[]=[];
+  for(const run of paragraph.runs){
+   const next=cursor+run.text.length,left=Math.max(0,start-cursor),right=Math.min(run.text.length,end-cursor);
+   if(!run.text.length||left>=right)runs.push(run);
+   else{
+    if(left>0)runs.push({...run,text:run.text.slice(0,left)});
+    const updated={...run.style,...style};if(JSON.stringify(updated)!==JSON.stringify(run.style))changed=true;
+    runs.push({text:run.text.slice(left,right),style:updated});
+    if(right<run.text.length)runs.push({...run,text:run.text.slice(right)});
+   }
+   cursor=next;
+  }
+  cursor++;
+  assert(runs.length<=256,'limit','Rich table cell run budget');
+  return {...paragraph,runs};
+ });
+ // A selection containing only separators, or a no-op, changes nothing.
+ if(!changed)return t;
+ const previous=t.formats?.[key]??{},next={...previous,richText:rich};delete next.textStyle;delete next.alignment;
+ (t.formats??={})[key]=next;
+ validateSlideTableData(t);return t;
 }
 export function editSlideTable(snapshot:DocumentSnapshot,slideId:string,shapeId:string,cells:readonly (readonly string[])[]):DocumentCommand{
  const l=locateShape(snapshot,slideId,shapeId);assert(l.shape.type==='table','invalid','Expected slide table');

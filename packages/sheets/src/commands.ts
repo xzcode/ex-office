@@ -1,6 +1,6 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress } from '@office-ex/contracts';
-import { patchCommand, cloneData, type Cell, type CellStyle, type SheetConditionalRule, type SheetChart, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult } from './calculation.js';
@@ -315,6 +315,30 @@ export function formatCells(snapshot:DocumentSnapshot, sheetId:string, range:Cel
     cells[key] = { ...before, ...(style?{style}:{}), ...(richText?{richText}:{}), ...format.numberFormat !== void 0 ? { numberFormat: format.numberFormat } : {} };
   }
   return cellsCommand(snapshot, index, cells);
+}
+/** Change only the diagonal stroke. A merged cell is one visible anchor;
+ * hidden subordinate cells retain their pre-existing source formatting. */
+export function setCellDiagonalBorder(snapshot:DocumentSnapshot,sheetId:string,range:CellRange,border:CellDiagonalBorder|null):DocumentCommand{
+  assertCellRange(range,100000);
+  if(border!==null){assertPlainData(border);validateCell({value:{kind:'blank'},style:{diagonalBorder:border}});}
+  const index=sheetIndex(snapshot,sheetId),sheet=book(snapshot).sheets[index]!,cells={...sheet.cells};
+  const covered=new Set<string>();
+  for(const merge of sheet.merges){
+    if(!overlap(merge,range))continue;
+    assert(contains(range,merge),'unsupported','Select the complete merged cell before changing its diagonal border');
+    for(let r=merge.row;r<merge.row+merge.rowCount;r++)for(let c=merge.column;c<merge.column+merge.columnCount;c++)if(r!==merge.row||c!==merge.column)covered.add(cellKey(r,c));
+  }
+  for(let r=range.row;r<range.row+range.rowCount;r++)for(let c=range.column;c<range.column+range.columnCount;c++){
+    const key=cellKey(r,c);if(covered.has(key))continue;
+    const prior=cells[key];
+    if(border===null&&!prior?.style?.diagonalBorder)continue;
+    if(border!==null&&prior?.style?.diagonalBorder&&JSON.stringify(prior.style.diagonalBorder)===JSON.stringify(border))continue;
+    const {style,...rest}=prior??{value:{kind:'blank' as const}},nextStyle={...style};
+    if(border===null)delete nextStyle.diagonalBorder;else nextStyle.diagonalBorder=cloneData(border);
+    const next:Cell={...rest,...(Object.keys(nextStyle).length?{style:nextStyle}:{})};
+    if(next.value.kind==='blank'&&Object.keys(next).length===1)delete cells[key];else cells[key]=next;
+  }
+  return cellsCommand(snapshot,index,cells);
 }
 export function setDimensions(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start:number, count:number, dimension:Dimension):DocumentCommand {
   const index = sheetIndex(snapshot, sheetId), maximum = axis === "rows" ? 1048576 : 16384;

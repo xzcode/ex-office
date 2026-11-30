@@ -37,6 +37,7 @@ const paths:Record<string,string>={
  number:'M5 3v5 M3 4l2-1 M3 8h4 M3 12c4-2 5 1 0 5h4 M10 5h10 M10 14h10',
  wrap:'M4 5h16 M4 10h11a4 4 0 0 1 0 8h-3 M15 15l-3 3 3 3 M4 18h4',
  border:'M3 3h18v18H3z M3 12h18 M12 3v18',
+ diagonal:'M3 3h18v18H3z M3 21L21 3',
  merge:'M3 4h18v16H3z M3 12h18 M12 4v4 M12 16v4 M5 8l4 4-4 4 M19 8l-4 4 4 4',
  unmerge:'M3 4h18v16H3z M3 12h18 M12 4v16 M9 8l-4 4 4 4 M15 8l4 4-4 4',
  erase:'M4 14l9-10 7 7-9 10H9z M8 10l8 8 M12 21h9',
@@ -86,7 +87,7 @@ export function officeIcon(name:string):SVGSVGElement{
 const exact:Record<string,string>={
  'home':'page','open':'folder','new-menu':'add','undo':'undo','redo':'redo','save':'save','save-as':'save','export-pdf':'page','print-document':'print',
  'writer-ribbon-table':'table','writer-ribbon-pictures':'image','writer-ribbon-layout':'page','writer-ribbon-typography':'text','writer-page-edit':'page','writer-exit-page-edit':'text','writer-continuous':'text','writer-split':'split','writer-page-break':'break','writer-section-break':'break','writer-insert-table':'table','writer-table-add-row':'rowAdd','writer-table-delete-row':'rowDelete','writer-table-add-column':'colAdd','writer-table-delete-column':'colDelete','writer-table-border':'border','writer-table-delete':'remove','writer-insert-image':'image','writer-insert-inline-image':'image','writer-running-stories':'page','writer-apply-page':'check','writer-list-restart':'number',
- 'sheet-merge':'merge','sheet-unmerge':'unmerge','sheet-wrap':'wrap','sheet-border':'border','sheet-clear':'erase','sheet-fill-down':'down','sheet-fill-right':'rightArrow','sheet-add':'add','sheet-delete':'remove','sheet-move-left':'leftArrow','sheet-move-right':'rightArrow','sheet-insert-rows':'rowAdd','sheet-delete-rows':'rowDelete','sheet-insert-columns':'colAdd','sheet-delete-columns':'colDelete','sheet-freeze':'freeze','sheet-unfreeze':'freeze','sheet-grid-lines':'table','sheet-recalculate':'calc','sheet-cancel-calculation':'close','sheet-rtl':'leftArrow',
+ 'sheet-merge':'merge','sheet-unmerge':'unmerge','sheet-wrap':'wrap','sheet-border':'border','sheet-diagonal-open':'diagonal','sheet-clear':'erase','sheet-fill-down':'down','sheet-fill-right':'rightArrow','sheet-add':'add','sheet-delete':'remove','sheet-move-left':'leftArrow','sheet-move-right':'rightArrow','sheet-insert-rows':'rowAdd','sheet-delete-rows':'rowDelete','sheet-insert-columns':'colAdd','sheet-delete-columns':'colDelete','sheet-freeze':'freeze','sheet-unfreeze':'freeze','sheet-grid-lines':'table','sheet-recalculate':'calc','sheet-cancel-calculation':'close','sheet-rtl':'leftArrow',
  'slide-add':'add','slide-duplicate':'copy','slide-delete':'remove','slide-earlier':'up','slide-later':'down','slide-present':'play','slide-zoom-out':'zoomOut','slide-zoom-in':'zoomIn','slide-zoom-fit':'fit','slide-group':'group','slide-ungroup':'ungroup','slide-edit-group':'group','slide-exit-group':'leftArrow','slide-object-duplicate':'copy','slide-object-delete':'remove','slide-connect-objects':'connector','slide-detach-connector':'unmerge','slide-flipH':'rightArrow','slide-flipV':'down','slide-insert-text':'textbox','slide-insert-image':'image','slide-fit-text':'fit','slide-reset-fit':'text'
 };
 function iconName(id:string):string{

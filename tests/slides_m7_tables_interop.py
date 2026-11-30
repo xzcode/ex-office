@@ -48,8 +48,8 @@ def run(directory):
     assert t.cell(3,4).fill.fore_color.rgb==RGBColor(100,200,40)
     mixed=t.cell(3,3);assert mixed.text=='Bold New Tail\n第二行';a,b=mixed.text_frame.paragraphs
     assert a.alignment==PP_ALIGN.CENTER and b.alignment==PP_ALIGN.RIGHT
-    assert a.runs[0].text=='Bold' and a.runs[0].font.bold and a.runs[0].font.size==Pt(20) and a.runs[0].font.color.rgb==RGBColor(34,68,102)
-    assert a.runs[1].text==' New Tail' and a.runs[1].font.italic and a.runs[1].font.size==Pt(15) and a.runs[1].font.color.rgb==RGBColor(140,20,40)
+    assert a.runs[0].text=='Bold' and a.runs[0].font.bold and a.runs[0].font.italic and a.runs[0].font.underline and a.runs[0].font.size==Pt(20) and a.runs[0].font.color.rgb==RGBColor(34,68,102)
+    assert a.runs[1].text==' New Tail' and a.runs[1].font.italic and not a.runs[1].font.underline and a.runs[1].font.size==Pt(15) and a.runs[1].font.color.rgb==RGBColor(140,20,40)
     assert a._p.find('{http://schemas.openxmlformats.org/drawingml/2006/main}endParaRPr').get('sz')=='1800'
     assert b.runs[0].font.underline
     with ZipFile(p/'merged.pptx') as a,ZipFile(p/'merged-edited.pptx') as b:

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { EMU_PER_CSS_PIXEL, EMU_PER_POINT, ROTATION_UNITS_PER_DEGREE, OfficeError } from '@office-ex/contracts';
-import { cloneData,slideTableCoverage,resolveSlideThemeColor,resolveSlideThemeFont,walkSlideShapes, isConnectorTarget, resolveSlideConnector, previewModelPatch, type PatchOperation, type DocumentSnapshot, type DocumentCommand, type ImageResource, type Shape, type Geometry, type TextStyle, type SlideParagraphFormat, type Color, type DeepReadonly, type SlidePreset, type SlideCrop, type SlideStroke, type SlideDash,type SlideTableData,type SlideTableRange,type SlideTableCellFormat } from '@office-ex/core';
-import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateShape, presentation, insertShapes, insertSlideTable, replaceSlideTable, editSlideTableGrid, setSlideTableCellText, type SlideTableEdit, distributeSlideShapes, removeShapes, duplicateShapes, setShapeGeometries, setShapePaint, reorderShapes, alignShapes, insertSlideImage, aspectFitImage, shapeText, replaceShapeText, slideTextEditDiff, formatShapeText, formatSlideParagraphs, setShapeTextFrame, setSlideBackground, setSlideSize, setSlideTheme, DEFAULT_SLIDE_THEME, pasteShapes, groupShapes, ungroupShape, canUngroupShape, setSlideImageCrop, flipSlideShapes, connectSlideShapes, setSlideConnections, type ShapeSnapshot, type ShapeAlignment, type LayerMove } from '@office-ex/slides';
+import { cloneData,slideTableCoverage,resolveSlideThemeColor,resolveSlideThemeFont,walkSlideShapes, isConnectorTarget, resolveSlideConnector, previewModelPatch, type PatchOperation, type DocumentSnapshot, type DocumentCommand, type ImageResource, type Shape, type Geometry, type TextStyle, type SlideParagraphFormat, type Color, type DeepReadonly, type SlidePreset, type SlideCrop, type SlideStroke, type SlideDash,type SlideTableData,type SlideTableRange,type SlideTableCellFormat,type SlideTableFont } from '@office-ex/core';
+import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateShape, presentation, insertShapes, insertSlideTable, replaceSlideTable, editSlideTableGrid, setSlideTableCellText, slideTableCellParagraphs, slideTableSelectionFonts, formatSlideTableTextRange, type SlideTableEdit, distributeSlideShapes, removeShapes, duplicateShapes, setShapeGeometries, setShapePaint, reorderShapes, alignShapes, insertSlideImage, aspectFitImage, shapeText, replaceShapeText, slideTextEditDiff, formatShapeText, formatSlideParagraphs, setShapeTextFrame, setSlideBackground, setSlideSize, setSlideTheme, DEFAULT_SLIDE_THEME, pasteShapes, groupShapes, ungroupShape, canUngroupShape, setSlideImageCrop, flipSlideShapes, connectSlideShapes, setSlideConnections, type ShapeSnapshot, type ShapeAlignment, type LayerMove } from '@office-ex/slides';
 import { buildSlideScene, walkSlideScene, hitTest, shapeTransform, inverse, transform, multiply, IDENTITY, groupChildTransform, slideShapeParentTransform, type Matrix, type SlideScene, type Point } from '@office-ex/render';
 import type { MessageKey } from '@office-ex/i18n';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
 import {createPanelSplitter,panelWidth,panelCollapsed,persistPanelCollapsed} from './panel-splitter.js';
-import { createSlideSceneElement, slideCssColor, overflowingSlideText, measureSlideTextFit, measureSlideShapeGrowth, updateSlideShapeGeometry } from './slides-scene-dom.js';
+import { createSlideSceneElement, slideCssColor, applySlideTextStyle, overflowingSlideText, measureSlideTextFit, measureSlideShapeGrowth, updateSlideShapeGeometry } from './slides-scene-dom.js';
 
 export interface SlidesViewState extends RibbonState {inspectorMode?:'object'|'text'|'slide';inspectorCollapsed?:boolean;slideId?:string;groupId?:string;selectedIds:string[];zoom:number;lockAspect?:boolean;flush?:()=>boolean;dispose?:()=>void}
 export interface SlidesHost {
@@ -131,7 +131,9 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   const tableTools=element('div','','slide-table-tools'),rangeBar=element('div','','slide-table-bar'),structureBar=element('div','','slide-table-bar'),formatBar=element('div','','slide-table-bar');
   tableTools.append(rangeBar,structureBar,formatBar);tableDialog.append(tableTools);
   const matrix=element('div');matrix.id='slide-table-cells';tableDialog.append(matrix);
-  let tableId:string|undefined,tableDraft:SlideTableData|undefined,tableRevision=0;
+  const textScope=element('p','','slide-table-text-scope');textScope.id='slide-table-text-scope';textScope.setAttribute('role','status');tableTools.append(textScope);
+  const previewPanel=element('div','','slide-table-preview-panel'),previewHeading=element('div',t('slideTableTextPreview'),'muted'),tablePreview=element('div','','slide-table-text-preview');tablePreview.id='slide-table-text-preview';previewPanel.append(previewHeading,tablePreview);tableDialog.append(previewPanel);
+  let tableId:string|undefined,tableDraft:SlideTableData|undefined,tableRevision=0,tableTextSelection:{row:number;column:number;start:number;end:number}|undefined;
   const numberField=(key:MessageKey,name:string,parent:HTMLElement,value='1')=>{
     const input=element('input');input.id=name;input.type='number';input.min='1';input.step='1';input.value=value;field(key,input,parent);return input;
   };
@@ -139,6 +141,27 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   const spanRows=numberField('slideTableRowCount','slide-table-span-rows',rangeBar),spanColumns=numberField('slideTableColumnCount','slide-table-span-columns',rangeBar);
   const chosenRange=():SlideTableRange=>({row:tableRow.valueAsNumber-1,column:tableColumn.valueAsNumber-1,rowCount:spanRows.valueAsNumber,columnCount:spanColumns.valueAsNumber});
   function chooseTableCell(r:number,c:number,rs=1,cs=1){tableRow.value=String(r+1);tableColumn.value=String(c+1);spanRows.value=String(rs);spanColumns.value=String(cs);syncTableRange();}
+  function activeTableTextSelection(){
+    const s=tableTextSelection;if(!s||!tableDraft||s.start>=s.end)return;
+    const r=chosenRange(),m=slideTableCoverage(tableDraft).get(s.row+':'+s.column);
+    if(r.row===s.row&&r.column===s.column&&r.rowCount===(m?.rowCount??1)&&r.columnCount===(m?.columnCount??1)&&s.end<=(tableDraft.cells[s.row]?.[s.column]?.length??0))return s;
+  }
+  function tableBaseFont(row:number):TextStyle{
+    const theme=doc().theme,head=!!(tableDraft?.firstRow&&row===0);
+    return {fontFamily:resolveSlideThemeFont(doc().defaultTextStyle.fontFamily,theme)??'Arial',fontSize:doc().defaultTextStyle.fontSize??228600,bold:head,color:resolveSlideThemeColor({kind:'theme',name:head?'lt1':'dk1'},theme)};
+  }
+  function syncTablePreview(row:number,column:number){
+    if(!tableDraft)return;
+    const f=tableDraft.formats?.[row+':'+column],head=!!(tableDraft.firstRow&&row===0),band=!!(tableDraft.bandRow&&row%2===1),theme=doc().theme,accent=resolveSlideThemeColor({kind:'theme',name:'accent1'},theme),base=tableBaseFont(row);
+    tablePreview.replaceChildren();tablePreview.style.background=f?.fill===null?'transparent':f?.fill?slideCssColor(resolveSlideThemeColor(f.fill,theme)):head?slideCssColor(accent):band?'rgba('+accent.red+','+accent.green+','+accent.blue+',.22)':'rgba('+accent.red+','+accent.green+','+accent.blue+',.10)';
+    for(const p of slideTableCellParagraphs(tableDraft,row,column)){
+      const line=element('div');line.style.textAlign=p.alignment??'start';const styled=(value:DeepReadonly<SlideTableFont>,text='')=>({...base,...value,...(value.color?{color:resolveSlideThemeColor(value.color,theme)}:{}),...(value.fontFamily?{fontFamily:resolveSlideThemeFont(value.fontFamily,theme,text)}:{})});
+      applySlideTextStyle(line,p.runs.some(r=>r.text)?base:styled(p.endStyle??{}));
+      for(const r of p.runs){const span=element('span',r.text);applySlideTextStyle(span,styled(r.style,r.text),r.text);line.append(span);}
+      if(!p.runs.some(r=>r.text))line.append(element('br'));
+      tablePreview.append(line);
+    }
+  }
   function syncTableRange(){
     if(!tableDraft)return;const rows=tableDraft.rowHeights.length,cols=tableDraft.columnWidths.length;
     tableRow.max=String(rows);tableColumn.max=String(cols);
@@ -152,19 +175,25 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       const selected=r<range.row+range.rowCount&&range.row<r+(m?.rowCount??1)&&c<range.column+range.columnCount&&range.column<c+(m?.columnCount??1);
       cell.classList.toggle('table-range-selected',selected);
     }
-    const f=tableDraft.formats?.[(origin?.row??range.row)+':'+(origin?.column??range.column)];
+    const rr=origin?.row??range.row,cc=origin?.column??range.column,f=tableDraft.formats?.[rr+':'+cc],selection=activeTableTextSelection();
+    const styles=selection?slideTableSelectionFonts(tableDraft,rr,cc,selection.start,selection.end):f?.richText?.flatMap(p=>p.runs.map(r=>r.style))??[];
+    const base=tableBaseFont(rr),font={...base,...(styles[0]??f?.textStyle)};
+    textScope.textContent=t(selection?'slideTableTextSelection':'slideTableCellSelection');
+    textScope.dataset.scope=selection?'text':'cells';
+    syncTablePreview(rr,cc);
     const visibleColor=(c:DeepReadonly<Color>|null|undefined,fallback:string)=>colorHex(c?resolveSlideThemeColor(c,doc().theme):undefined,fallback);
-    tableFill.value=visibleColor(f?.fill,'#ffffff');tableInk.value=visibleColor(f?.textStyle?.color,'#182030');
+    tableFill.value=visibleColor(f?.fill,'#ffffff');tableInk.value=visibleColor(font.color,'#182030');
     tableBorder.value=visibleColor(f?.borders?.left?.color,'#182030');tableBorderWidth.value=String((f?.borders?.left?.width??12700)/EMU_PER_POINT);
-    tableFamily.value=f?.textStyle?.fontFamily??'';tableSize.value=String((f?.textStyle?.fontSize??228600)/EMU_PER_POINT);
-    tableBold.setAttribute('aria-pressed',String(!!f?.textStyle?.bold));tableItalic.setAttribute('aria-pressed',String(!!f?.textStyle?.italic));tableUnderline.setAttribute('aria-pressed',String(!!f?.textStyle?.underline));
+    tableFamily.value=font.fontFamily??'';tableSize.value=String((font.fontSize??228600)/EMU_PER_POINT);
+    const pressed=(k:'bold'|'italic'|'underline')=>styles.length?styles.every(s=>!!(s[k]??base[k])):!!font[k];
+    tableBold.setAttribute('aria-pressed',String(pressed('bold')));tableItalic.setAttribute('aria-pressed',String(pressed('italic')));tableUnderline.setAttribute('aria-pressed',String(pressed('underline')));
     tableAlignment.value=f?.alignment??'start';tableVertical.value=f?.verticalAlignment??'top';
     mergeTable.disabled=range.rowCount*range.columnCount<=1;splitTable.disabled=!origin;
     deleteRow.disabled=rows<=1;deleteCol.disabled=cols<=1;addRow.disabled=rows>=200||(rows+1)*cols>2000;addCol.disabled=cols>=64||rows*(cols+1)>2000;
   }
-  for(const control of [tableRow,tableColumn,spanRows,spanColumns])control.onchange=syncTableRange;
+  for(const control of [tableRow,tableColumn,spanRows,spanColumns])control.onchange=()=>{tableTextSelection=undefined;syncTableRange();};
   function changeTableDraft(action:SlideTableEdit){
-    if(!tableDraft)return;const range=chosenRange();tableDraft=editSlideTableGrid(tableDraft,action);
+    if(!tableDraft)return;const range=chosenRange();tableTextSelection=undefined;tableDraft=editSlideTableGrid(tableDraft,action);
     renderTableDraft();
     const keepRange=action.kind==='merge'||action.kind==='format'||action.kind==='resetFormat';
     chooseTableCell(Math.min(range.row,tableDraft.rowHeights.length-1),Math.min(range.column,tableDraft.columnWidths.length-1),keepRange?range.rowCount:1,keepRange?range.columnCount:1);
@@ -176,10 +205,17 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   const addCol=button('writerAddColumn',()=>changeTableDraft({kind:'insert',axis:'column',index:chosenRange().column+1}),structureBar,'slide-table-add-column');
   const deleteCol=button('writerDeleteColumn',()=>changeTableDraft({kind:'delete',axis:'column',index:chosenRange().column}),structureBar,'slide-table-delete-column');
   const applyFormat=(format:SlideTableCellFormat)=>changeTableDraft({kind:'format',range:chosenRange(),format});
+  const applyTableFont=(style:SlideTableFont)=>{
+    const selection=activeTableTextSelection();if(!selection||!tableDraft){applyFormat({textStyle:style});return;}
+    tableDraft=formatSlideTableTextRange(tableDraft,selection.row,selection.column,selection.start,selection.end,style);
+    renderTableDraft();
+    const input=matrix.querySelector<HTMLTextAreaElement>('textarea[data-row="'+selection.row+'"][data-column="'+selection.column+'"]');
+    if(input){input.focus({preventScroll:true});input.setSelectionRange(selection.start,selection.end);tableTextSelection=selection;syncTableRange();}
+  };
   const colorField=(name:string,value:string)=>{const c=element('input');c.type='color';c.id=name;c.value=value;return c;};
   const tableFill=colorField('slide-table-fill','#ffffff'),tableInk=colorField('slide-table-text-color','#182030'),tableBorder=colorField('slide-table-border-color','#182030');
   field('sheetFillColor',tableFill,formatBar);tableFill.onchange=()=>safe(()=>applyFormat({fill:rgb(tableFill.value)}));
-  field('writerTextColor',tableInk,formatBar);tableInk.onchange=()=>safe(()=>applyFormat({textStyle:{color:rgb(tableInk.value)}}));
+  field('writerTextColor',tableInk,formatBar);tableInk.onchange=()=>safe(()=>applyTableFont({color:rgb(tableInk.value)}));
   field('writerTableBorder',tableBorder,formatBar);const tableBorderWidth=numberField('slideStrokeWidth','slide-table-border-width',formatBar);tableBorderWidth.min='0';tableBorderWidth.max='100';tableBorderWidth.step='.25';
   button('writerTableBorder',()=>{
     const width=Math.round(tableBorderWidth.valueAsNumber*EMU_PER_POINT);if(!Number.isFinite(width)||width<0||width>12700*100)throw new OfficeError('invalid','Invalid table border width');
@@ -187,11 +223,11 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     applyFormat({borders:{left:border,right:border,top:border,bottom:border}});
   },formatBar,'slide-table-apply-border');
   const tableFamily=element('input');tableFamily.id='slide-table-font';tableFamily.placeholder=t('ribbonFont');field('writerFontFamily',tableFamily,formatBar);
-  tableFamily.onchange=()=>safe(()=>{if(tableFamily.value.trim())applyFormat({textStyle:{fontFamily:tableFamily.value.trim()}});});
-  const tableSize=numberField('writerFontSize','slide-table-font-size',formatBar,'18');tableSize.max='1638';tableSize.step='.01';tableSize.onchange=()=>safe(()=>applyFormat({textStyle:{fontSize:Math.round(tableSize.valueAsNumber*100)*127}}));
-  const tableBold=button('writerBold',()=>applyFormat({textStyle:{bold:tableBold.getAttribute('aria-pressed')!=='true'}}),formatBar,'slide-table-bold');
-  const tableItalic=button('writerItalic',()=>applyFormat({textStyle:{italic:tableItalic.getAttribute('aria-pressed')!=='true'}}),formatBar,'slide-table-italic');
-  const tableUnderline=button('writerUnderline',()=>applyFormat({textStyle:{underline:tableUnderline.getAttribute('aria-pressed')!=='true'}}),formatBar,'slide-table-underline');
+  tableFamily.onchange=()=>safe(()=>{if(tableFamily.value.trim())applyTableFont({fontFamily:tableFamily.value.trim()});});
+  const tableSize=numberField('writerFontSize','slide-table-font-size',formatBar,'18');tableSize.max='1638';tableSize.step='.01';tableSize.onchange=()=>safe(()=>applyTableFont({fontSize:Math.round(tableSize.valueAsNumber*100)*127}));
+  const tableBold=button('writerBold',()=>applyTableFont({bold:tableBold.getAttribute('aria-pressed')!=='true'}),formatBar,'slide-table-bold');
+  const tableItalic=button('writerItalic',()=>applyTableFont({italic:tableItalic.getAttribute('aria-pressed')!=='true'}),formatBar,'slide-table-italic');
+  const tableUnderline=button('writerUnderline',()=>applyTableFont({underline:tableUnderline.getAttribute('aria-pressed')!=='true'}),formatBar,'slide-table-underline');
   const tableAlignment=element('select');tableAlignment.id='slide-table-align';for(const [v,k]of [['start','writerAlignLeft'],['center','writerAlignCenter'],['end','writerAlignRight']] as const){const o=element('option',t(k));o.value=v;tableAlignment.append(o);}field('ribbonAlignment',tableAlignment,formatBar);tableAlignment.onchange=()=>safe(()=>applyFormat({alignment:tableAlignment.value as SlideTableCellFormat['alignment']}));
   const tableVertical=element('select');tableVertical.id='slide-table-vertical';for(const [v,k]of [['top','slideAlignTop'],['center','slideAlignMiddle'],['bottom','slideAlignBottom']] as const){const o=element('option',t(k));o.value=v;tableVertical.append(o);}field('ribbonAlignment',tableVertical,formatBar);tableVertical.onchange=()=>safe(()=>applyFormat({verticalAlignment:tableVertical.value as SlideTableCellFormat['verticalAlignment']}));
   button('slideTableResetFormat',()=>changeTableDraft({kind:'resetFormat',range:chosenRange()}),formatBar,'slide-table-reset-format');
@@ -207,9 +243,11 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       if(f?.fill!==undefined)input.style.background=f.fill===null?'transparent':cssColor(f.fill);
       if(f?.textStyle){const s=f.textStyle;if(s.color)input.style.color=cssColor(s.color);if(s.bold!==undefined)input.style.fontWeight=s.bold?'700':'400';if(s.italic!==undefined)input.style.fontStyle=s.italic?'italic':'normal';if(s.underline!==undefined)input.style.textDecoration=s.underline?'underline':'none';if(s.fontFamily)input.style.fontFamily=resolveSlideThemeFont(s.fontFamily,doc().theme)??s.fontFamily;if(s.fontSize)input.style.fontSize=Math.min(32,s.fontSize/EMU_PER_CSS_PIXEL)+'px';}
       input.style.textAlign=f?.alignment??'start';
-      input.onfocus=()=>chooseTableCell(r,c,merge?.rowCount??1,merge?.columnCount??1);
+      const remember=()=>{if(tableDraft!==table||!input.isConnected)return;const start=input.selectionStart,end=input.selectionEnd;tableTextSelection=start<end?{row:r,column:c,start,end}:undefined;syncTableRange();};
+      input.onfocus=()=>{tableTextSelection=undefined;chooseTableCell(r,c,merge?.rowCount??1,merge?.columnCount??1);remember();};
+      input.onselect=input.onkeyup=input.onpointerup=()=>{if(document.activeElement===input)remember();};
       if(f?.richText)input.dataset.richText='true';
-      input.oninput=()=>safe(()=>{try{setSlideTableCellText(table,r,c,input.value);}catch(error){input.value=table.cells[r]![c]!;throw error;}});
+      input.oninput=()=>safe(()=>{try{setSlideTableCellText(table,r,c,input.value);remember();}catch(error){input.value=table.cells[r]![c]!;tableTextSelection=undefined;syncTableRange();throw error;}});
       matrix.append(input);
     }
     syncTableRange();
@@ -223,7 +261,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   button('cancel',()=>tableDialog.close(),tableDialog,'slide-table-cancel',false,false);
   root.append(tableDialog);
   function openTable(editing:boolean){
-    tableId=undefined;tableDraft=undefined;matrix.replaceChildren();dims.hidden=editing;tableTools.hidden=!editing;matrix.hidden=!editing;
+    tableId=undefined;tableDraft=undefined;tableTextSelection=undefined;matrix.replaceChildren();tablePreview.replaceChildren();dims.hidden=editing;tableTools.hidden=!editing;matrix.hidden=!editing;previewPanel.hidden=!editing;
     if(editing){const s=selected()[0];if(s?.type!=='table')return;tableId=s.id;tableRevision=snap().revision;tableDraft=cloneData(s.table) as SlideTableData;tableRow.value=tableColumn.value=spanRows.value=spanColumns.value='1';renderTableDraft();}
     tableDialog.showModal();
   }

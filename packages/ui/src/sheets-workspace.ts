@@ -1,8 +1,8 @@
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
+import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 
@@ -220,6 +220,31 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   for (const [key, value, id] of [["writerAlignLeft", "start", "sheet-align-start"], ["writerAlignCenter", "center", "sheet-align-center"], ["writerAlignRight", "end", "sheet-align-end"]] as const) toolbar.append(button(key, id, () => changed(formatCells(host.snapshot(), sheet.id, selectionRange(), { style: { alignment: value } }))));
   toolbar.append(button("sheetWrap", "sheet-wrap", () => changed(formatCells(host.snapshot(), sheet.id, selectionRange(), { style: { wrapText: !currentStyle().wrapText } }))));
   toolbar.append(button("sheetBorder", "sheet-border", () => changed(formatCells(host.snapshot(), sheet.id, selectionRange(), { style: { border: { width: 9525, color: { kind: "rgba", red: 110, green: 120, blue: 135, alpha: 255 } } } }))));
+  const diagonalDialog=make('dialog');diagonalDialog.id='sheet-diagonal-dialog';
+  const diagonalHead=make('header');diagonalHead.append(make('h2',t('sheetDiagonalBorder')),button('close','sheet-diagonal-close',()=>diagonalDialog.close(),false));diagonalDialog.append(diagonalHead);
+  const direction=make('select');direction.id='sheet-diagonal-direction';
+  for(const [value,key,symbol]of [['none','slideListNone','—'],['up','sheetDiagonalUp','╱'],['down','sheetDiagonalDown','╲'],['both','sheetDiagonalBoth','╳']] as const){const o=make('option',symbol+' '+t(key));o.value=value;direction.append(o);}
+  const diagonalLine=make('select');diagonalLine.id='sheet-diagonal-line';
+  const diagonalPatterns:[CellBorderLine,string][]=[['hair','────────'],['thin','━━━━━━'],['medium','▬▬▬▬▬▬'],['thick','██████'],['dotted','• • • • •'],['dashed','━ ━ ━ ━'],['mediumDashed','▬ ▬ ▬'],['double','══════'],['dashDot','━ • ━ •'],['mediumDashDot','▬ • ▬ •'],['dashDotDot','━ • • ━'],['mediumDashDotDot','▬ • • ▬'],['slantDashDot','╱ • ╱ •']];
+  for(const [value,symbol]of diagonalPatterns){const option=make('option',symbol);option.value=value;diagonalLine.append(option);}
+  const diagonalColor=make('input');diagonalColor.id='sheet-diagonal-color';diagonalColor.type='color';
+  const syncDiagonal=()=>{diagonalLine.disabled=diagonalColor.disabled=direction.value==='none';};
+  direction.onchange=syncDiagonal;
+  diagonalDialog.append(label('sheetDiagonalDirection',direction),label('slideStrokePattern',diagonalLine),label('writerRuleColor',diagonalColor));
+  diagonalDialog.append(button('sheetApply','sheet-diagonal-apply',()=>{
+    const selectedDirection=direction.value;
+    if(!['none','up','down','both'].includes(selectedDirection))throw new OfficeError('invalid','Invalid diagonal direction');
+    const border=selectedDirection==='none'?null:{line:diagonalLine.value as CellBorderLine,color:rgb(diagonalColor.value),...(selectedDirection==='up'||selectedDirection==='both'?{up:true as const}:{}),...(selectedDirection==='down'||selectedDirection==='both'?{down:true as const}:{})};
+    const command=setCellDiagonalBorder(host.snapshot(),sheet.id,selectionRange(),border);changed(command);diagonalDialog.close();
+  },!!host.readOnly||host.format==='xls'),button('cancel','sheet-diagonal-cancel',()=>diagonalDialog.close(),false));
+  root2.append(diagonalDialog);
+  const diagonalButton=button('sheetDiagonalBorder','sheet-diagonal-open',()=>{
+    const selectedRange=selectionRange(),anchor=sheet.merges.find(m=>contains2(m,state2.row,state2.column));
+    const cell=sheet.cells[(anchor?.row??state2.row)+':'+(anchor?.column??state2.column)],edge=cell?.style?.diagonalBorder;
+    direction.value=edge?.up?(edge.down?'both':'up'):edge?.down?'down':'none';diagonalLine.value=edge?.line??'thin';diagonalColor.value=colorHex(edge?.color,'#222735');syncDiagonal();
+    diagonalDialog.setAttribute('aria-label',t('sheetDiagonalBorder')+' · '+cellLabel(selectedRange.row,selectedRange.column));diagonalDialog.showModal();
+  },!!host.readOnly||host.format==='xls');
+  toolbar.append(diagonalButton);
   const namedStyle=make('select');namedStyle.id='sheet-named-style';
   const chooseStyle=make('option','—');chooseStyle.value='';namedStyle.append(chooseStyle);
   for(const name of ['Normal',...(model.namedCellStyles??[]).map(s=>s.name)]){const option=make('option',name);option.value=name;namedStyle.append(option);}
@@ -1101,7 +1126,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const pick=(...ids:string[])=>ribbonNodes(root2,...ids);
   installRibbon(root2,state2,t,[
     {id:'home',label:'ribbonHome',groups:[
-      {label:'ribbonFont',rows:[pick('sheet-font','sheet-font-size'),pick('sheet-bold','sheet-italic','sheet-underline','sheet-text-color','sheet-fill-color','sheet-border')]},
+      {label:'ribbonFont',rows:[pick('sheet-font','sheet-font-size'),pick('sheet-bold','sheet-italic','sheet-underline','sheet-text-color','sheet-fill-color','sheet-border','sheet-diagonal-open')]},
       {label:'ribbonAlignment',rows:[pick('sheet-align-start','sheet-align-center','sheet-align-end','sheet-wrap'),pick('sheet-merge','sheet-unmerge')]},
       {label:'ribbonNumbers',rows:[pick('sheet-number-format'),pick('sheet-custom-format')]},
       {label:'ribbonStyles',rows:[pick('sheet-named-style','sheet-conditional-open')]},
