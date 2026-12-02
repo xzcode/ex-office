@@ -394,3 +394,17 @@ PRs #8, #9 and #10 are merged. Exact PR #10 merged-source CI [46405603496](https
 
 
 Dev.6 exact-source CI 46421924506 verified the 349 core tests and 20 interop scripts, but macOS DMG verification failed with the native transient `Resource temporarily unavailable` error. Add a bounded native verification retry for that specific error (maximum four attempts, 2/4/8s pauses), no retry for integrity failures, launch errors or signals, no acceptance without successful `hdiutil verify`. Three focused retry/negative tests passed using an injected process result. Real macOS native packaging remains a required CI gate. The failed candidate is not published; no tag or previous release assets changed.
+
+
+## 2026-11-30 — dev.6 published compatibility preview
+
+[v0.1.0-dev.6](https://github.com/xzcode/office-ex/releases/tag/v0.1.0-dev.6) was published at 2026-11-30T13:09:24Z as a non-draft development prerelease (release ID 463387235). The immutable release tag identifies `d0e3df9b00f3387f610ac73fe89b2b60f44c3194`, tree `6ea3a63b273ee0d58dc580d707e1aebb422f17ac`. Exact master [CI 46422891006](https://github.com/xzcode/office-ex/actions/runs/46422891006) passed 352/352 core tests, 20 independent interoperability scripts, license audit and all three native package/installation jobs. [Publication 46422997562](https://github.com/xzcode/office-ex/actions/runs/46422997562) completed successfully from the exact source artifacts (Windows 15380420466, Linux 15379828247, macOS 15379669641). All 20 public assets were verified against the assembled checksums and uploaded sizes/digests. The earlier failed macOS verification candidate was not published. The bounded retry change does not waive disk-image verification, and the succeeding native CI establishes the actual installation gate for this preview. No previous release tag or asset was modified.
+
+M8's delivered scope is modern editable-first import, eligible original-preserving text/value edits, append-only common cell formatting, supported direct A1 formula recalculation including cross-sheet caches, and mapped existing Word/PPT run edits. Broader formatting/structure edits can use a separate editable copy with explicit fidelity limits. This is a shipped development milestone, not universal original-format editing: legacy DOC/XLS/PPT breadth, shared/array/unsupported formula dependency graphs, advanced layout and structures, private original end-to-end acceptance, physical IME/printing, human localization review, publisher trust and reference Office fidelity remain open. Formal production release gates have not been waived.
+
+[Checksums](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/SHA256SUMS) · [Release evidence](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/preview-release-evidence.json).
+
+Primary installer SHA-256 / size:
+- `Office-EX-0.1.0-dev.6-darwin-arm64.dmg`: 155518185 bytes, `09b99fcb5b4f1b0982a23c4cdb934645d8d704d7e25defc200a5eddd8909f7a5`
+- `Office-EX-0.1.0-dev.6-linux-x64.deb`: 114016178 bytes, `add4d3a08a87a7ffffe522109a9080951253de2236ad82b638f13a58a4952edc`
+- `Office-EX-0.1.0-dev.6-win32-x64-setup.exe`: 130445040 bytes, `5eb5c609621f8cf1645385583741138d8d8f144b5a859ad95b76c7de454ccc71`
