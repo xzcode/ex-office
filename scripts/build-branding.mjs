@@ -62,7 +62,7 @@ export async function buildBranding(target='dist/desktop/branding'){
   if(createHash('sha256').update(data).digest('hex')!==sha256)throw Error('EX_BRAND_ICON_MISMATCH: '+source)
   await writeFile(join(target,name),data);files.push({name,bytes:data.length,sha256})
  }
- const report={schema:1,mark:'Office EX — EX Brand V1.0',sizes:[16,24,32,48,64,128,256,512,1024],files}
+ const report={schema:1,mark:'EX Office — EX Brand V1.0',sizes:[16,24,32,48,64,128,256,512,1024],files}
  await writeFile(join(target,'manifest.json'),JSON.stringify(report,null,2)+'\n');return report
 }
 if(import.meta.url===pathToFileURL(resolve(process.argv[1]??'')).href){const r=await buildBranding(process.argv[2]);console.log('Built '+r.files.length+' verified branding assets')}

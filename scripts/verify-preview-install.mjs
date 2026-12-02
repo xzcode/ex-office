@@ -9,7 +9,8 @@ import {lstat,mkdir,mkdtemp,readFile,readlink,rm,writeFile} from 'node:fs/promis
 import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {_electron as electron} from 'playwright-core';
-import {fileTypes,desktopEntry,mimePackage,progId,windowsCapabilities,applicationName} from './file-associations.mjs';
+import {fileTypes,desktopEntry,mimePackage,progId,windowsCapabilities,applicationName,registeredApplicationName} from './file-associations.mjs';
+import {editorLaunchers,editorArgument,linuxEditorEntry,linuxEditorFile} from './editor-launchers.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true','Installer smoke is restricted to disposable Actions runners');
 assert.equal(process.env.OFFICE_EX_INSTALL_TEST,'1','Explicit installer-test opt-in is required');
@@ -41,6 +42,7 @@ async function verifyAssociations(){
  if(platform==='linux'){
   assert.equal(await readFile('/usr/share/applications/office-ex-preview.desktop','utf8'),desktopEntry());
   assert.equal(await readFile('/usr/share/mime/packages/office-ex-preview.xml','utf8'),mimePackage());
+  for(const editor of editorLaunchers)assert.equal(await readFile('/usr/share/applications/'+linuxEditorFile(editor),'utf8'),linuxEditorEntry(editor));
  }else if(platform==='darwin'){
   const plist=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',join(installed,'Contents','Info.plist')],{encoding:'utf8'}));
   assert.equal(plist.CFBundleDocumentTypes.length,fileTypes.length);
@@ -49,15 +51,25 @@ async function verifyAssociations(){
    assert(type&&type.CFBundleTypeRole===f.role&&type.CFBundleTypeExtensions.includes(f.extension)&&type.LSHandlerRank===(f.extension==='oex'?'Owner':'Alternate'),f.extension);
   }
   assert(plist.UTExportedTypeDeclarations.some(v=>v.UTTypeIdentifier==='com.officex.preview.draft'));
+  for(const editor of editorLaunchers){
+   const bundle=join(installed,'Contents','Helpers',editor.name+'.app');
+   const info=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',join(bundle,'Contents','Info.plist')],{encoding:'utf8'}));
+   assert.equal(info.CFBundleIdentifier,editor.appId);assert.equal(info.EXEditorKind,editor.kind);
+   run('codesign',['--verify','--strict',bundle]);
+  }
  }else{
   const exe=join(installed,'Office EX.exe');
-  assert.ok(regQuery('Software\\RegisteredApplications',applicationName)?.includes(windowsCapabilities));
+  assert.ok(regQuery('Software\\RegisteredApplications',registeredApplicationName)?.includes(windowsCapabilities));
   for(const f of fileTypes){
    assert.ok(regQuery('Software\\Classes\\.'+f.extension+'\\OpenWithProgids',progId(f.extension)),f.extension);
    assert.ok(regQuery(windowsCapabilities+'\\FileAssociations','.'+f.extension)?.includes(progId(f.extension)),f.extension);
    assert.ok(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command')?.includes('"'+exe+'" "%1"'),f.extension);
   }
   assert.deepEqual(winDefaultSnapshot(),priorDefaults,'Installer changed user default associations');
+  const shortcuts=JSON.parse(execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command',
+   '$ErrorActionPreference="Stop"; $ws=New-Object -ComObject WScript.Shell; $root=[Environment]::GetFolderPath("Programs"); $names=$env:OEX_EDITOR_NAMES | ConvertFrom-Json; $result=@(foreach($name in $names){$s=$ws.CreateShortcut((Join-Path $root ($name+".lnk"))); [ordered]@{name=$name;target=$s.TargetPath;arguments=$s.Arguments}}); ConvertTo-Json -InputObject $result -Compress'
+  ],{encoding:'utf8',env:{...process.env,OEX_EDITOR_NAMES:JSON.stringify(editorLaunchers.map(e=>e.name))}}));
+  for(const editor of editorLaunchers){const shortcut=shortcuts.find(s=>s.name===editor.name);assert.equal(shortcut?.target.toLowerCase(),exe.toLowerCase());assert.equal(shortcut.arguments,editorArgument(editor));}
  }
  record('Native installer advertises all eight supported document types without forcing a default application');
 }
@@ -73,16 +85,18 @@ async function verifyFiles(root){
 async function uninstall(){
  if(!attempted)return;
  if(platform==='linux'){
-  run('sudo',['dpkg','--purge','office-ex-preview']);assert(!await exists(installed),'DEB installation directory remains');assert(!await exists('/usr/share/applications/office-ex-preview.desktop')&&!await exists('/usr/share/mime/packages/office-ex-preview.xml'),'Association registration remains');
+  run('sudo',['dpkg','--purge','office-ex-preview']);for(const editor of editorLaunchers)assert(!await exists('/usr/share/applications/'+linuxEditorFile(editor)));assert(!await exists(installed),'DEB installation directory remains');assert(!await exists('/usr/share/applications/office-ex-preview.desktop')&&!await exists('/usr/share/mime/packages/office-ex-preview.xml'),'Association registration remains');
  }else if(platform==='win32'){
   const executable=join(installed,'unins000.exe');assert(await exists(executable),'Missing installed uninstaller');
   run(executable,['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']);
   const until=Date.now()+20000;while(await exists(installed)&&Date.now()<until)await new Promise(r=>setTimeout(r,200));
   assert(!await exists(installed),'Windows installation directory remains');
   for(const f of fileTypes){assert.equal(regQuery('Software\\Classes\\.'+f.extension+'\\OpenWithProgids',progId(f.extension)),null);assert.equal(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command'),null);}
-  assert.equal(regQuery('Software\\RegisteredApplications',applicationName),null);assert.deepEqual(winDefaultSnapshot(),priorDefaults);
+  assert.equal(regQuery('Software\\RegisteredApplications',registeredApplicationName),null);assert.deepEqual(winDefaultSnapshot(),priorDefaults);
+  const programs=execFileSync('pwsh',['-NoProfile','-Command','[Environment]::GetFolderPath("Programs")'],{encoding:'utf8'}).trim();
+  for(const editor of editorLaunchers)assert(!await exists(join(programs,editor.name+'.lnk')));
  }else{
-  await rm(installed,{recursive:true,force:true,maxRetries:8,retryDelay:200});assert(!await exists(installed));
+  await rm(installed,{recursive:true,force:true,maxRetries:8,retryDelay:200});for(const editor of editorLaunchers)await rm(join(dirname(installed),editor.name+'.app'),{recursive:true,force:true});assert(!await exists(installed));
  }
  attempted=false;record('Native uninstall / removal completes');
 }
@@ -103,6 +117,12 @@ try{
   await mkdir(mount);run('hdiutil',['attach','-readonly','-nobrowse','-mountpoint',mount,installer]);mounted=true;
   installed=join(work,'Applications','Office EX.app');await mkdir(dirname(installed),{recursive:true});
   attempted=true;run('ditto',[join(mount,manifest.appFolder),installed]);run('codesign',['--verify','--deep','--strict',installed]);
+  for(const editor of editorLaunchers){
+   const path=join(dirname(installed),editor.name+'.app');run('ditto',[join(mount,editor.name+'.app'),path]);run('codesign',['--verify','--strict',path]);
+   for(const part of ['Contents/Info.plist','Contents/MacOS/editor-launcher','Contents/Resources/office-ex.icns']){
+    assert.equal(await hash(join(path,part)),await hash(join(installed,'Contents','Helpers',editor.name+'.app',part)));
+   }
+  }
   run('hdiutil',['detach',mount]);mounted=false;
  }
  record('Native installer creates a fresh installation');
@@ -128,6 +148,20 @@ try{
  assert.deepEqual(runtime,{packaged:true,version:manifest.version,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,noSandbox:false});report.runtime=runtime;
  await page.locator('#settings').click();await page.locator('#language').selectOption('en-US');await page.locator('#settings-dialog button[value=close]').click();
  await page.waitForFunction(()=>{const icon=document.querySelector('.brand-icon');return icon?.complete&&icon.naturalWidth===128;});assert.equal(await page.locator('#product-version').textContent(),manifest.version);record('Installed product identity and icon assets verified');
+ // Exercise all three installed entry points, not only declarations.
+ for(const editor of editorLaunchers){
+  const opening=app.waitForEvent('window',{timeout:30000});
+  if(platform==='linux')run('gio',['launch','/usr/share/applications/'+linuxEditorFile(editor)],{env,timeout:30000});
+  else if(platform==='darwin')run(join(dirname(installed),editor.name+'.app','Contents','MacOS','editor-launcher'),[],{env,timeout:30000});
+  else run(join(installed,...manifest.executable.split('/')),[editorArgument(editor)],{env,timeout:30000});
+  const child=await opening;await child.waitForSelector('body[data-ready=true]');
+  await child.waitForFunction(kind=>document.documentElement.dataset.editorIdentity===kind,editor.kind);
+  assert.equal(await child.locator('html').getAttribute('data-window-role'),'document');
+  assert.ok((await child.title()).endsWith(' — '+editor.name));
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
+  const closed=child.waitForEvent('close',{timeout:30000});await child.locator('.tab-close').click();await closed;
+ }
+ record('All three installed editor launch targets reach their own native editor through the shared instance');
  const created=app.waitForEvent('window',{timeout:30000});await page.locator('#new-xlsx').click();const document=await created;
  await document.waitForSelector('#sheets-scroll [role=gridcell]');assert.equal(await document.locator('html').getAttribute('data-window-role'),'document');assert.equal(await page.locator('.tab').count(),0);
  record('Installed executable launches with sandbox and opens an editable native worksheet');

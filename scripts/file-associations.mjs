@@ -3,17 +3,19 @@
  * assign the user's default application or modify Windows UserChoice. */
 import {readFileSync} from 'node:fs';
 export const fileTypes=Object.freeze(JSON.parse(readFileSync(new URL('../apps/desktop/file-types.json',import.meta.url),'utf8')).map(Object.freeze));
-export const applicationName='Office EX Preview';
+export const applicationName='EX Office Preview';
+// The old RegisteredApplications value is a stable association identity.
+export const registeredApplicationName='Office EX Preview';
 export const windowsCapabilities='Software\\OfficeEXPreview\\Capabilities';
 const q=s=>'"'+s.replaceAll('"','""')+'"';
 export const progId=extension=>'OfficeEXPreview.'+extension;
-export const desktopEntry=()=>['[Desktop Entry]','Type=Application','Name='+applicationName,'Exec=office-ex-preview %F','Terminal=false','Icon=office-ex-preview','StartupWMClass=Office EX','Categories=Office;','MimeType='+fileTypes.map(f=>f.mime).join(';')+';',''].join('\n');
-export const mimePackage=()=> '<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info"><mime-type type="application/x-office-ex"><comment>Office EX draft</comment><glob pattern="*.oex"/></mime-type></mime-info>\n';
+export const desktopEntry=()=>['[Desktop Entry]','Type=Application','Name='+applicationName,'Exec=office-ex-preview %F','Terminal=false','Icon=office-ex-preview','StartupWMClass=EX Office','Categories=Office;','MimeType='+fileTypes.map(f=>f.mime).join(';')+';',''].join('\n');
+export const mimePackage=()=> '<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info"><mime-type type="application/x-office-ex"><comment>EX Office draft</comment><glob pattern="*.oex"/></mime-type></mime-info>\n';
 export function windowsRegistry(){
  const lines=['[Registry]'];
  const add=(key,name,value,flags)=>lines.push('Root: HKA; Subkey: '+q(key)+'; ValueType: string; ValueName: '+q(name)+'; ValueData: '+q(value)+'; Flags: '+flags);
  const classes='Software\\Classes\\',exe='Applications\\Office EX.exe',owned='uninsdeletevalue uninsdeletekeyifempty';
- add('Software\\RegisteredApplications',applicationName,windowsCapabilities,'uninsdeletevalue');
+ add('Software\\RegisteredApplications',registeredApplicationName,windowsCapabilities,'uninsdeletevalue');
  add(windowsCapabilities,'ApplicationName',applicationName,owned);
  add(windowsCapabilities,'ApplicationDescription','Offline office documents and PDF viewer',owned);
  add(windowsCapabilities,'ApplicationIcon','{app}\\Office EX.exe,0',owned);

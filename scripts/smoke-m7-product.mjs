@@ -30,7 +30,7 @@ try{
  const args=[...(process.env.OFFICE_EX_HEADLESS==='1'?['--headless','--ozone-platform=headless']:[]),resolve('apps/desktop'),xlsx];
  const env={...process.env,OFFICE_EX_PROFILE_DIR:profile};delete env.ELECTRON_RUN_AS_NODE;
  app=await electron.launch({chromiumSandbox:true,args,env,timeout:30000});
- const home=await findWindow('.home-workspace','Office EX'),sheet=await findWindow('#sheets-scroll','预算表 Test.xlsx — Office EX');
+ const home=await findWindow('.home-workspace','EX Office'),sheet=await findWindow('#sheets-scroll','预算表 Test.xlsx — EX Sheets');
  assert.notEqual(home,sheet);assert.equal(await sheet.locator('.tab').count(),1);assert.equal(await home.locator('.tab').count(),0);
  const prefs=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().filter(w=>w.webContents.getURL().startsWith('office-ex://app/index.html')).map(w=>{const p=w.webContents.getLastWebPreferences();return {sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};}));
  assert.equal(prefs.length,2);assert.ok(prefs.every(p=>p.sandbox&&p.contextIsolation&&!p.nodeIntegration&&p.webSecurity));
@@ -41,7 +41,7 @@ try{
  const exe=app.process().spawnfile;
  const child=spawn(exe,[...(process.env.OFFICE_EX_HEADLESS==='1'?['--headless','--ozone-platform=headless']:[]),resolve('apps/desktop'),pptx],{env,stdio:'ignore'});
  await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Secondary process '+code)));});
- const slides=await findWindow('#slide-canvas','演示 Test.pptx — Office EX');
+ const slides=await findWindow('#slide-canvas','演示 Test.pptx — EX Slides');
  assert.equal(app.windows().filter(p=>!p.isClosed()).length,3);
  check('Second-instance command-line file is delivered to another independent window');
  // Native titlebar hit-region geometry and browser text selection behavior.
@@ -64,7 +64,7 @@ try{
  const left2=await width(slides,'.slides-thumbnails'),right2=await width(slides,'.slides-inspector');
  assert.ok(left2>=left+45&&right2>=right+55,JSON.stringify({left,left2,right,right2}));
  measurements.panels={leftBefore:left,leftAfter:left2,rightBefore:right,rightAfter:right2};
- await openFrom(home,second);const other=await findWindow('#slide-canvas','第二份演示.pptx — Office EX');
+ await openFrom(home,second);const other=await findWindow('#slide-canvas','第二份演示.pptx — EX Slides');
  assert.ok(Math.abs(await width(other,'.slides-thumbnails')-left2)<2);assert.ok(Math.abs(await width(other,'.slides-inspector')-right2)<2);
  await closeDocument(other);check('Pointer resize changes both panels and the next document inherits their widths');
  await closeDocument(sheet);assert.ok(!home.isClosed()&&!slides.isClosed());

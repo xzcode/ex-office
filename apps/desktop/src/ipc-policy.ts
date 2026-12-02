@@ -2,7 +2,7 @@
 /** Pure request/origin validation. Does not parse document contents or grant filesystem access. */
 import { isAbsolute, resolve, extname } from 'node:path';
 import fileTypes from '../file-types.json' with {type:'json'};
-import { OfficeError, isRecord } from '@office-ex/contracts';
+import { OfficeError, isRecord, isOfficeEditorKind, OFFICE_EDITOR_FORMATS, type DocumentKind } from '@office-ex/contracts';
 import { isLanguagePreference, isRegionalPreference, isDocumentLanguagePreference } from '@office-ex/i18n';
 import type { TabState, PublicSettings } from '@office-ex/ui';
 
@@ -77,11 +77,12 @@ export function parseTabStates(value: unknown): TabState[] {
   if (!Array.isArray(value) || value.length > IPC_MAX_TABS) throw new OfficeError('limit', 'Too many document tabs');
   const ids = new Set<string>();
   return value.map(candidate => {
-    const item = fields(candidate, ['id', 'title', 'dirty', 'revision']);
+    const item = fields(candidate, ['id', 'title', 'dirty', 'revision','editorKind']);
     ipcId(item.id); string(item.title, 1024, 'tab title'); revision(item.revision);
     if (typeof item.dirty !== 'boolean' || ids.has(item.id)) invalid('Invalid or duplicate tab metadata');
+    if(item.editorKind!==undefined&&!isOfficeEditorKind(item.editorKind))invalid('Invalid editor identity');
     ids.add(item.id);
-    return { id: item.id, title: item.title, dirty: item.dirty, revision: item.revision };
+    return { id: item.id, title: item.title, dirty: item.dirty, revision: item.revision,...(item.editorKind?{editorKind:item.editorKind}:{}) };
   });
 }
 export interface DraftSaveRequest { documentId: string; sourceToken?: string; bytes: Uint8Array; revision: number; contentId: string; saveAs: boolean; title: string; recoveryCopy?:true }
@@ -174,6 +175,17 @@ export function commandLineFiles(argv: readonly string[], defaultApp: boolean, c
   }
   return result;
 }
+
+/** Fixed launcher selector; file extensions still determine the editor. */
+export function commandLineEditor(argv:readonly string[],defaultApp:boolean):DocumentKind|undefined{
+ const flags=argv.slice(defaultApp?2:1).filter(x=>x==='--ex-editor'||x.startsWith('--ex-editor='));
+ if(!flags.length)return;
+ if(flags.length!==1||!flags[0]!.startsWith('--ex-editor='))invalid('Invalid editor launcher selector');
+ const kind=flags[0]!.slice('--ex-editor='.length);
+ if(!isOfficeEditorKind(kind))invalid('Unknown editor launcher');
+ return kind;
+}
+export function editorLaunchRequest(kind:DocumentKind){return {kind,format:OFFICE_EDITOR_FORMATS[kind]};}
 
 /** Only blank-document requests may create a new window through IPC.
  * File paths and recovery bytes are resolved by the main process. */

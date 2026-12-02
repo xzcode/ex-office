@@ -26,4 +26,4 @@ for(const name of ['cmaps','standard_fonts','iccs'])await cp('node_modules/pdfjs
 await cp('assets/fonts','dist/ui/fonts',{recursive:true});
 await writeFile('dist/build-meta.json',JSON.stringify({version:JSON.parse(await readFile('package.json','utf8')).version,outputs:results.map(x=>x.metafile)},null,2)+'\n');
 await auditDependencies({stageDir:'dist/licenses'});
-console.log(`Built Office EX desktop + sandboxed renderer/worker in ${resolve('dist')}`);
+console.log(`Built EX Office desktop + sandboxed renderer/worker in ${resolve('dist')}`);
