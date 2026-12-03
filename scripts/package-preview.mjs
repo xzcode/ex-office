@@ -9,6 +9,7 @@ import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {verifyDmg} from './dmg-verify.mjs';
 import {fileTypes,desktopEntry,mimePackage,windowsRegistry,macDocumentDeclarations} from './file-associations.mjs';
+import {editorLaunchers,linuxEditorEntry,linuxEditorFile,windowsEditorShortcuts,macEditorPlist} from './editor-launchers.mjs';
 
 const root=resolve('.'),out=resolve(process.env.OFFICE_EX_PACKAGE_OUT??'out/m5-preview');
 const platform=process.platform,arch=process.arch;
@@ -62,17 +63,17 @@ try{
  const resources=platform==='darwin'?join(stage,'Contents','Resources'):join(stage,'resources'),appDir=join(resources,'app');
  await rm(join(resources,'default_app.asar'),{force:true});
  await mkdir(appDir,{recursive:true});
- await writeFile(join(appDir,'package.json'),JSON.stringify({name:'office-ex',productName:'Office EX',version,private:true,main:'dist/desktop/main.cjs',license:'MIT'},null,2)+'\n');
+ await writeFile(join(appDir,'package.json'),JSON.stringify({name:'office-ex',productName:'EX Office',version,private:true,main:'dist/desktop/main.cjs',license:'MIT'},null,2)+'\n');
  for(const part of ['desktop','ui','licenses'])await cp(join('dist',part),join(appDir,'dist',part),{recursive:true,filter:src=>!src.endsWith('.map')});
  await copyFile('LICENSE',join(appDir,'LICENSE'));
  for(const path of ['desktop/main.cjs','desktop/preload.cjs','desktop/docx-verifier-preload.cjs','desktop/pdf-printer-preload.cjs','ui/index.html','ui/renderer.js','ui/format-worker.js','ui/sheets-recalc-worker.js','ui/pdf.worker.mjs','ui/pdf-print.html','ui/verify-docx.html'])assert((await stat(join(appDir,'dist',path))).size>0,'Missing runtime file: '+path);
  const readme=platform==='darwin'?join(resources,'PREVIEW.txt'):join(stage,'PREVIEW.txt');
- await writeFile(readme,'Office EX '+version+' — DEVELOPMENT PREVIEW\nNot a certified Office-compatible release. No telemetry, account or online updater.\nWindows/macOS preview is not publisher-signed or notarized; OS trust warnings may apply.\nLinux requires an available Chromium sandbox and system desktop libraries. Do not disable the sandbox.\nLicense and third-party notices: resources/app/dist/licenses (macOS: Contents/Resources/app/dist/licenses).\nSee https://github.com/xzcode/office-ex for source and limitations.\n');
+ await writeFile(readme,'EX Office '+version+' — DEVELOPMENT PREVIEW\nNot a certified Office-compatible release. No telemetry, account or online updater.\nWindows/macOS preview is not publisher-signed or notarized; OS trust warnings may apply.\nLinux requires an available Chromium sandbox and system desktop libraries. Do not disable the sandbox.\nLicense and third-party notices: resources/app/dist/licenses (macOS: Contents/Resources/app/dist/licenses).\nSee https://github.com/xzcode/ex-office for source and limitations.\n');
  if(platform==='darwin'){
   const plist=join(stage,'Contents','Info.plist');
   // Electron treats a main executable still named Electron as an unpackaged app on macOS.
   await rename(join(stage,'Contents','MacOS','Electron'),join(stage,'Contents','MacOS',executableName));
-  for(const [key,value]of [['CFBundleExecutable',executableName],['CFBundleName','Office EX'],['CFBundleDisplayName','Office EX'],['CFBundleIconFile','office-ex.icns'],['CFBundleIdentifier','com.officex.preview'],['CFBundleShortVersionString',version.split('-')[0]],['CFBundleVersion',version.split('-')[0]]]){if(spawnSync('/usr/libexec/PlistBuddy',['-c','Print :'+key,plist],{stdio:'ignore'}).status===0)run('/usr/libexec/PlistBuddy',['-c','Set :'+key+' '+value,plist]);else run('/usr/libexec/PlistBuddy',['-c','Add :'+key+' string '+value,plist]);}
+  for(const [key,value]of [['CFBundleExecutable',executableName],['CFBundleName','EX Office'],['CFBundleDisplayName','EX Office'],['CFBundleIconFile','office-ex.icns'],['CFBundleIdentifier','com.officex.preview'],['CFBundleShortVersionString',version.split('-')[0]],['CFBundleVersion',version.split('-')[0]]]){if(spawnSync('/usr/libexec/PlistBuddy',['-c','Print :'+key,plist],{stdio:'ignore'}).status===0)run('/usr/libexec/PlistBuddy',['-c','Set :'+key+' '+value,plist]);else run('/usr/libexec/PlistBuddy',['-c','Add :'+key+' string '+value,plist]);}
   for(const brand of ['office-ex','word-ex','excel-ex','powerpoint-ex'])await copyFile('dist/desktop/branding/'+brand+'.icns',join(resources,brand+'.icns'));
   // Use plutil's typed XML insertion, before ad-hoc signing. Replacing
   // inherited Electron declarations avoids claiming unrelated types.
@@ -81,13 +82,26 @@ try{
    run('/usr/bin/plutil',['-insert',key,'-xml',value,plist]);
   }
   run('/usr/bin/plutil',['-lint',plist]);
+  // Keep thin launchers within the manifest-owned suite for portable ZIPs;
+  // DMG also presents sibling copies to drag into Applications.
+  const launchRoot=join(stage,'Contents','Helpers');
+  await mkdir(launchRoot,{recursive:true});
+  for(const editor of editorLaunchers){
+   const child=join(launchRoot,editor.name+'.app'),contents=join(child,'Contents'),bin=join(contents,'MacOS'),res=join(contents,'Resources');
+   await mkdir(bin,{recursive:true});await mkdir(res,{recursive:true});
+   await writeFile(join(contents,'Info.plist'),macEditorPlist(editor,version));
+   await copyFile('dist/desktop/branding/'+editor.brandKey+'.icns',join(res,editor.brandKey+'.icns'));
+   run('xcrun',['clang','-fobjc-arc','-O2','-framework','Foundation','-framework','AppKit',resolve('scripts/macos-editor-launcher.m'),'-o',join(bin,'editor-launcher')]);
+   run('/usr/bin/plutil',['-lint',join(contents,'Info.plist')]);
+   run('codesign',['--force','--sign','-',child]);
+  }
   // The pinned runtime's nested helpers stay intact. Ad-hoc signing is not a
   // publisher signature or notarization.
   run('codesign',['--force','--deep','--sign','-',stage]);
   run('codesign',['--verify','--deep','--strict',stage]);
  }
  const entries=await files(stage);
- const manifest={schema:1,product:'Office EX',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),appFolder:folder,executable:platform==='darwin'?'Contents/MacOS/'+executableName:executableName,files:entries};
+ const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4'})),appFolder:folder,executable:platform==='darwin'?'Contents/MacOS/'+executableName:executableName,files:entries};
  const manifestPath=join(out,slug+'.manifest.json');await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
  const archive=join(out,slug+(platform==='linux'?'.tar.gz':'.zip'));
  await rm(archive,{force:true});
@@ -98,8 +112,9 @@ try{
  if(process.argv.includes('--installer')){
   if(platform==='darwin'){
    const dmg=join(out,slug+'.dmg');await rm(dmg,{force:true});
+   for(const editor of editorLaunchers)await cp(join(stage,'Contents','Helpers',editor.name+'.app'),join(work,editor.name+'.app'),{recursive:true,verbatimSymlinks:true});
    await symlink('/Applications',join(work,'Applications'));
-   run('hdiutil',['create','-ov','-format','UDZO','-volname','Office EX Preview','-srcfolder',work,dmg]);
+   run('hdiutil',['create','-ov','-format','UDZO','-volname','EX Office Preview','-srcfolder',work,dmg]);
    await verifyDmg(dmg);outputs.push(dmg);
   }else if(platform==='linux'){
    const debRoot=join(work,'deb'),target=join(debRoot,'opt','office-ex-preview');await mkdir(join(debRoot,'DEBIAN'),{recursive:true});await mkdir(dirname(target),{recursive:true});
@@ -109,18 +124,19 @@ try{
    await chmod(join(target,'chrome-sandbox'),0o4755);await mkdir(join(debRoot,'usr','bin'),{recursive:true});await mkdir(join(debRoot,'usr','share','applications'),{recursive:true});
    const wrapper=join(debRoot,'usr','bin','office-ex-preview');await writeFile(wrapper,'#!/bin/sh\nexec /opt/office-ex-preview/office-ex "$@"\n',{mode:0o755});
    await writeFile(join(debRoot,'usr','share','applications','office-ex-preview.desktop'),desktopEntry());
+   for(const editor of editorLaunchers)await writeFile(join(debRoot,'usr','share','applications',linuxEditorFile(editor)),linuxEditorEntry(editor));
    const mimeDir=join(debRoot,'usr','share','mime','packages');await mkdir(mimeDir,{recursive:true});await writeFile(join(mimeDir,'office-ex-preview.xml'),mimePackage());
    // Standard desktop/MIME caches; optional helpers are not runtime deps.
    const refresh='#!/bin/sh\nset -e\nif command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database /usr/share/applications || true; fi\nif command -v update-mime-database >/dev/null 2>&1; then update-mime-database /usr/share/mime || true; fi\nexit 0\n';
    for(const name of ['postinst','postrm'])await writeFile(join(debRoot,'DEBIAN',name),refresh,{mode:0o755});
-   for(const size of [16,24,32,48,64,128,256,512]){const directory=join(debRoot,'usr','share','icons','hicolor',size+'x'+size,'apps');await mkdir(directory,{recursive:true});await copyFile('dist/desktop/branding/office-ex-'+size+'.png',join(directory,'office-ex-preview.png'));}
-   await writeFile(join(debRoot,'DEBIAN','control'),'Package: office-ex-preview\nVersion: '+version.replace('-dev.','~dev.')+'\nArchitecture: amd64\nMaintainer: Office EX contributors\nDepends: libgtk-3-0t64 | libgtk-3-0, libnss3, libgbm1, libasound2t64 | libasound2, libxss1, libx11-xcb1\nSection: editors\nPriority: optional\nDescription: Office EX offline development preview\n Not a certified Office-compatible release.\n');
+   for(const size of [16,24,32,48,64,128,256,512]){const directory=join(debRoot,'usr','share','icons','hicolor',size+'x'+size,'apps');await mkdir(directory,{recursive:true});await copyFile('dist/desktop/branding/office-ex-'+size+'.png',join(directory,'office-ex-preview.png'));for(const editor of editorLaunchers)await copyFile('dist/desktop/branding/'+editor.brandKey+'-'+size+'.png',join(directory,editor.slug+'-preview.png'));}
+   await writeFile(join(debRoot,'DEBIAN','control'),'Package: office-ex-preview\nVersion: '+version.replace('-dev.','~dev.')+'\nArchitecture: amd64\nMaintainer: EX Office contributors\nDepends: libgtk-3-0t64 | libgtk-3-0, libnss3, libgbm1, libasound2t64 | libasound2, libxss1, libx11-xcb1\nSection: editors\nPriority: optional\nDescription: EX Office offline development preview\n Not a certified Office-compatible release.\n');
    const deb=join(out,slug+'.deb');await rm(deb,{force:true});run('dpkg-deb',['--root-owner-group','--build',debRoot,deb]);run('dpkg-deb',['--info',deb]);outputs.push(deb);
   }else{
    // Inno Setup is a native build-time compiler, never bundled in the app.
    const compiler=process.env.OFFICE_EX_ISCC??join(process.env['ProgramFiles(x86)']??'C:\\Program Files (x86)','Inno Setup 6','ISCC.exe');
    const iss=join(work,'preview.iss'),safe=value=>{assert(!/["\r\n]/.test(value),'Invalid installer path');return value;};
-   await writeFile(iss,`[Setup]\r\nAppId=OfficeEXPreview\r\nAppName=Office EX Preview\r\nAppVersion=${version}\r\nDefaultDirName={localappdata}\\Programs\\Office EX Preview\r\nDisableDirPage=yes\r\nDisableProgramGroupPage=yes\r\nUsePreviousAppDir=no\r\nCloseApplications=no\r\nRestartApplications=no\r\nPrivilegesRequired=lowest\r\nChangesAssociations=yes\r\nArchitecturesAllowed=x64compatible\r\nArchitecturesInstallIn64BitMode=x64compatible\r\nOutputDir=${safe(out)}\r\nOutputBaseFilename=${slug}-setup\r\nCompression=lzma2\r\nSolidCompression=yes\r\nSetupIconFile=${safe(resolve('dist/desktop/branding/office-ex.ico'))}\r\nUninstallDisplayIcon={app}\\Office EX.exe\r\n[Files]\r\nSource: "${safe(stage)}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs\r\n[Icons]\r\nName: "{autoprograms}\\Office EX Preview"; Filename: "{app}\\Office EX.exe"\r\n${windowsRegistry()}`);
+   await writeFile(iss,`[Setup]\r\nAppId=OfficeEXPreview\r\nAppName=EX Office Preview\r\nAppVersion=${version}\r\nDefaultDirName={localappdata}\\Programs\\Office EX Preview\r\nDisableDirPage=yes\r\nDisableProgramGroupPage=yes\r\nUsePreviousAppDir=no\r\nCloseApplications=no\r\nRestartApplications=no\r\nPrivilegesRequired=lowest\r\nChangesAssociations=yes\r\nArchitecturesAllowed=x64compatible\r\nArchitecturesInstallIn64BitMode=x64compatible\r\nOutputDir=${safe(out)}\r\nOutputBaseFilename=${slug}-setup\r\nCompression=lzma2\r\nSolidCompression=yes\r\nSetupIconFile=${safe(resolve('dist/desktop/branding/office-ex.ico'))}\r\nUninstallDisplayIcon={app}\\Office EX.exe\r\n[Files]\r\nSource: "${safe(stage)}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs\r\n[Icons]\r\nName: "{autoprograms}\\Office EX Preview"; Filename: "{app}\\Office EX.exe"\r\n${windowsEditorShortcuts()}${windowsRegistry()}`);
    run(compiler,[iss]);outputs.push(join(out,slug+'-setup.exe'));
   }
  }

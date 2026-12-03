@@ -11,7 +11,7 @@
       "status": "verified",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826"
       ],
       "implementationPaths": [
         "scripts/check-architecture.mjs",
@@ -27,7 +27,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -42,7 +42,7 @@
       "status": "verified",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/core.test.ts",
         "tests/render.test.ts"
       ],
@@ -62,7 +62,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -79,7 +79,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/ooxml.test.ts",
         "tests/format-service.test.ts",
         "tests/smoke_export.py"
@@ -97,7 +97,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -113,7 +113,7 @@
       "status": "verified",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/cfb.test.ts",
         "tests/cfb_interop.py",
         "tests/format-service.test.ts"
@@ -128,7 +128,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -143,7 +143,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/file-service.test.ts",
         "tests/core.test.ts"
       ],
@@ -159,7 +159,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -176,7 +176,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/recovery.test.ts"
       ],
       "implementationPaths": [
@@ -191,7 +191,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -208,7 +208,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/ipc-policy.test.ts",
         "tests/file-service.test.ts"
       ],
@@ -226,7 +226,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -242,7 +242,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/ooxml.test.ts",
         "tests/cfb.test.ts",
         "tests/format-service.test.ts"
@@ -261,7 +261,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -278,7 +278,7 @@
       "status": "implemented",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826",
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826",
         "tests/settings.test.ts",
         "tests/render.test.ts"
       ],
@@ -297,7 +297,7 @@
         "verifiedOn": "2026-11-24",
         "evidence": [
           "docs/verification/m1/report.json",
-          "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+          "https://github.com/xzcode/ex-office/actions/runs/45375454826"
         ]
       },
       "remainingScope": [
@@ -314,12 +314,12 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-WRITER.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45424554932",
-        "https://github.com/xzcode/office-ex/actions/runs/45426118923",
-        "https://github.com/xzcode/office-ex/actions/runs/45434512688",
-        "https://github.com/xzcode/office-ex/actions/runs/45434702537",
-        "https://github.com/xzcode/office-ex/actions/runs/45437070146",
-        "https://github.com/xzcode/office-ex/actions/runs/45527322279",
+        "https://github.com/xzcode/ex-office/actions/runs/45424554932",
+        "https://github.com/xzcode/ex-office/actions/runs/45426118923",
+        "https://github.com/xzcode/ex-office/actions/runs/45434512688",
+        "https://github.com/xzcode/ex-office/actions/runs/45434702537",
+        "https://github.com/xzcode/ex-office/actions/runs/45437070146",
+        "https://github.com/xzcode/ex-office/actions/runs/45527322279",
         "tests/writer-m2-completion.test.ts",
         "tests/writer_completion_interop.py"
       ],
@@ -473,12 +473,12 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-WRITER.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45426118923",
-        "https://github.com/xzcode/office-ex/actions/runs/45432375135",
-        "https://github.com/xzcode/office-ex/actions/runs/45434512688",
-        "https://github.com/xzcode/office-ex/actions/runs/45434702537",
-        "https://github.com/xzcode/office-ex/actions/runs/45437070146",
-        "https://github.com/xzcode/office-ex/actions/runs/45527322279",
+        "https://github.com/xzcode/ex-office/actions/runs/45426118923",
+        "https://github.com/xzcode/ex-office/actions/runs/45432375135",
+        "https://github.com/xzcode/ex-office/actions/runs/45434512688",
+        "https://github.com/xzcode/ex-office/actions/runs/45434702537",
+        "https://github.com/xzcode/ex-office/actions/runs/45437070146",
+        "https://github.com/xzcode/ex-office/actions/runs/45527322279",
         "tests/writer-m2-completion.test.ts",
         "tests/writer_completion_interop.py",
         "tests/writer-layout.test.ts",
@@ -661,13 +661,13 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-WRITER.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45424554932",
-        "https://github.com/xzcode/office-ex/actions/runs/45426118923",
-        "https://github.com/xzcode/office-ex/actions/runs/45432375135",
-        "https://github.com/xzcode/office-ex/actions/runs/45434512688",
-        "https://github.com/xzcode/office-ex/actions/runs/45434702537",
-        "https://github.com/xzcode/office-ex/actions/runs/45437070146",
-        "https://github.com/xzcode/office-ex/actions/runs/45527322279",
+        "https://github.com/xzcode/ex-office/actions/runs/45424554932",
+        "https://github.com/xzcode/ex-office/actions/runs/45426118923",
+        "https://github.com/xzcode/ex-office/actions/runs/45432375135",
+        "https://github.com/xzcode/ex-office/actions/runs/45434512688",
+        "https://github.com/xzcode/ex-office/actions/runs/45434702537",
+        "https://github.com/xzcode/ex-office/actions/runs/45437070146",
+        "https://github.com/xzcode/ex-office/actions/runs/45527322279",
         "tests/writer-m2-completion.test.ts",
         "tests/writer_completion_interop.py",
         "tests/writer-layout.test.ts",
@@ -862,13 +862,13 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-WRITER.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45424554932",
-        "https://github.com/xzcode/office-ex/actions/runs/45428117703",
-        "https://github.com/xzcode/office-ex/actions/runs/45432375135",
-        "https://github.com/xzcode/office-ex/actions/runs/45434512688",
-        "https://github.com/xzcode/office-ex/actions/runs/45434702537",
-        "https://github.com/xzcode/office-ex/actions/runs/45437070146",
-        "https://github.com/xzcode/office-ex/actions/runs/45527322279",
+        "https://github.com/xzcode/ex-office/actions/runs/45424554932",
+        "https://github.com/xzcode/ex-office/actions/runs/45428117703",
+        "https://github.com/xzcode/ex-office/actions/runs/45432375135",
+        "https://github.com/xzcode/ex-office/actions/runs/45434512688",
+        "https://github.com/xzcode/ex-office/actions/runs/45434702537",
+        "https://github.com/xzcode/ex-office/actions/runs/45437070146",
+        "https://github.com/xzcode/ex-office/actions/runs/45527322279",
         "tests/writer-m2-completion.test.ts",
         "tests/writer_completion_interop.py",
         "tests/writer-layout.test.ts",
@@ -1372,12 +1372,12 @@
         "docs/M5-DISTRIBUTION.md",
         "docs/verification/m5/release-gates.json",
         "docs/verification/m5/linux-packaged-preview.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45597866933",
+        "https://github.com/xzcode/ex-office/actions/runs/45597866933",
         "docs/verification/m5/native-desktop-batch2.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45599395641",
-        "https://github.com/xzcode/office-ex/actions/runs/45601554499",
-        "https://github.com/xzcode/office-ex/actions/runs/45611433927",
-        "https://github.com/xzcode/office-ex/actions/runs/45615295882",
+        "https://github.com/xzcode/ex-office/actions/runs/45599395641",
+        "https://github.com/xzcode/ex-office/actions/runs/45601554499",
+        "https://github.com/xzcode/ex-office/actions/runs/45611433927",
+        "https://github.com/xzcode/ex-office/actions/runs/45615295882",
         "docs/verification/m5/linux-branded-preview.json",
         "docs/verification/m5/branding-assets.json",
         "tests/preview-release.test.mjs"
@@ -1406,8 +1406,8 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-I18N.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45379428809",
-        "https://github.com/xzcode/office-ex/actions/runs/45380700385"
+        "https://github.com/xzcode/ex-office/actions/runs/45379428809",
+        "https://github.com/xzcode/ex-office/actions/runs/45380700385"
       ],
       "spec": "docs/specs/09-i18n.md",
       "implementationPaths": [
@@ -1435,8 +1435,8 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-I18N.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45379428809",
-        "https://github.com/xzcode/office-ex/actions/runs/45380700385"
+        "https://github.com/xzcode/ex-office/actions/runs/45379428809",
+        "https://github.com/xzcode/ex-office/actions/runs/45380700385"
       ],
       "spec": "docs/specs/09-i18n.md",
       "implementationPaths": [
@@ -1483,7 +1483,7 @@
       "status": "implemented",
       "evidence": [
         "docs/M2-WRITER.md",
-        "https://github.com/xzcode/office-ex/actions/runs/45527322279",
+        "https://github.com/xzcode/ex-office/actions/runs/45527322279",
         "tests/writer-m2-completion.test.ts",
         "tests/writer_completion_interop.py",
         "docs/M4-SLIDES-PDF.md"
@@ -1560,7 +1560,7 @@
       "scope": "M1.1–M1.10 infrastructure as defined by docs/M1.md; no six-format editor or installer claim",
       "evidence": [
         "docs/verification/m1/report.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45375454826"
+        "https://github.com/xzcode/ex-office/actions/runs/45375454826"
       ]
     },
     "M5": {
@@ -1576,18 +1576,18 @@
         "docs/verification/m5/sheets-scroll-reuse-intermediate.json",
         "docs/verification/m5/sheets-scroll-viewport.json",
         "docs/verification/m5/native-desktop-batch2.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45599395641",
+        "https://github.com/xzcode/ex-office/actions/runs/45599395641",
         "docs/verification/m5/native-desktop-batch3.json",
         "tests/sheets_external_interop.py",
-        "https://github.com/xzcode/office-ex/actions/runs/45601554499",
+        "https://github.com/xzcode/ex-office/actions/runs/45601554499",
         "docs/verification/m5/native-desktop-batch4.json",
         "docs/verification/m5/word-paragraph-pdf-browser.json",
         "docs/verification/m5/word-paragraph-pdf-independent.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45611433927",
+        "https://github.com/xzcode/ex-office/actions/runs/45611433927",
         "docs/verification/m5/native-desktop-batch5.json",
         "docs/verification/m5/word-numbering-pdf-browser.json",
         "docs/verification/m5/word-numbering-pdf-independent.json",
-        "https://github.com/xzcode/office-ex/actions/runs/45615295882",
+        "https://github.com/xzcode/ex-office/actions/runs/45615295882",
         "docs/verification/m5/linux-branded-preview.json",
         "docs/verification/m5/branding-assets.json",
         "docs/verification/m5/office-external-compatibility-hotfix.json"

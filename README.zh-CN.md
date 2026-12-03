@@ -1,26 +1,30 @@
-# Office EX
+# EX Office
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Office EX logo" />
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Office logo" />
 
 [English](README.md) | **简体中文**
 
 自主研发、跨平台、离线优先的开源办公套件，涵盖文字处理、电子表格和演示文稿。
 
-Office EX 使用 TypeScript 开发，作为桌面应用运行。文档模型、编辑命令、撤销重做、排版、公式和 Office 格式适配器由项目自主实现。Electron 与通用开源库提供运行时、压缩、XML 和 PDF 等基础设施，不将 Microsoft Office、LibreOffice 或 ONLYOFFICE 作为内嵌编辑引擎。
+EX Office 使用 TypeScript 开发，作为桌面应用运行。文档模型、编辑命令、撤销重做、排版、公式和 Office 格式适配器由项目自主实现。Electron 与通用开源库提供运行时、压缩、XML 和 PDF 等基础设施，不将 Microsoft Office、LibreOffice 或 ONLYOFFICE 作为内嵌编辑引擎。
 
 ## 下载
 
-当前已发布的最新开发预览版为 **[v0.1.0-dev.6](https://github.com/xzcode/office-ex/releases/tag/v0.1.0-dev.6)**。
+当前已发布的最新开发预览版（发布时仍使用旧名称 Office EX）为 **[v0.1.0-dev.6](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.6)**。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-win32-x64-setup.exe) |
-| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-darwin-arm64.dmg) |
-| Linux x64 | [下载 DEB](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-linux-x64.deb) |
+| Windows x64 | [下载 EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-win32-x64-setup.exe) |
+| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-darwin-arm64.dmg) |
+| Linux x64 | [下载 DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-linux-x64.deb) |
 
-查看[全部版本](https://github.com/xzcode/office-ex/releases)、[SHA-256 校验文件](https://github.com/xzcode/office-ex/releases/download/v0.1.0-dev.6/SHA256SUMS)及[发布验收记录](https://github.com/xzcode/office-ex/actions/runs/46422891006)。
+查看[全部版本](https://github.com/xzcode/ex-office/releases)、[SHA-256 校验文件](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/SHA256SUMS)及[发布验收记录](https://github.com/xzcode/ex-office/actions/runs/46422891006)。
 
 目前为开发预览版，而非正式生产版本。Windows 安装包尚未签名，macOS 应用采用临时签名且未公证。请保持系统安全保护开启，并备份重要文档。
+
+## 套件应用
+
+EX Office 为统一办公套件，包含 **EX Writer**、**EX Sheets**、**EX Slides**。开发分支新增三个独立启动入口，共享运行时与配置，按实际文档格式分流。已发布的 dev.6 尚未包含新入口。详见[应用身份与分发规划](docs/EX-OFFICE-APPLICATIONS.md)。开发候选版本已接入 EX Brand V2.4 的正式套件与三个子应用图标。
 
 ## 功能
 
@@ -42,15 +46,15 @@ Office EX 使用 TypeScript 开发，作为桌面应用运行。文档模型、�
 - **M8：** dev.6 已交付可编辑优先导入与保留原格式编辑预览。精确发布源码通过 352 项核心测试、20 组独立互操作脚本、许可证审计及 Windows、macOS、Linux 原生打包安装验收。更广泛的兼容性仍需完善。
 - **正式生产版本：** 尚未达到完整验收门槛；高级 Office 结构、更广泛旧格式兼容、参考 Office 精度、性能、签名、打印、物理 IME 与人工语言审校仍需验证。
 
-详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/office-ex/tree/v0.1.0-dev.6)。主分支的说明文档可能比已发布的安装包源码更新。
+详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.6)。主分支的说明文档可能比已发布的安装包源码更新。
 
 ## 从源码构建
 
 使用 Node.js 24.x（至少 24.13.0）。首次安装需要下载 npm 依赖和 Electron，正常文档编辑在本地运行。
 
 ```sh
-git clone https://github.com/xzcode/office-ex.git
-cd office-ex
+git clone https://github.com/xzcode/ex-office.git
+cd ex-office
 npm ci --ignore-scripts
 npm run setup:desktop
 npm run start
@@ -71,8 +75,8 @@ npm run build
 npm run smoke:desktop
 ```
 
-查看当前[开发交接](https://github.com/xzcode/office-ex/blob/master/docs/HANDOFF.md)、[M6 兼容性说明](https://github.com/xzcode/office-ex/blob/master/docs/M6-COMPATIBILITY.md)和 [M7 稳定性工作](https://github.com/xzcode/office-ex/blob/master/docs/M7-STABILITY.md)。
+查看当前[开发交接](https://github.com/xzcode/ex-office/blob/master/docs/HANDOFF.md)、[M6 兼容性说明](https://github.com/xzcode/ex-office/blob/master/docs/M6-COMPATIBILITY.md)和 [M7 稳定性工作](https://github.com/xzcode/ex-office/blob/master/docs/M7-STABILITY.md)。
 
 ## 开源许可证
 
-原创代码使用 [MIT 许可证](LICENSE)。第三方组件遵循各自的许可证，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Office EX 为独立项目，与 Microsoft 无隶属关系。
+原创代码使用 [MIT 许可证](LICENSE)。第三方组件遵循各自的许可证，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。EX Office 为独立项目，与 Microsoft 无隶属关系。

@@ -408,3 +408,16 @@ Primary installer SHA-256 / size:
 - `Office-EX-0.1.0-dev.6-darwin-arm64.dmg`: 155518185 bytes, `09b99fcb5b4f1b0982a23c4cdb934645d8d704d7e25defc200a5eddd8909f7a5`
 - `Office-EX-0.1.0-dev.6-linux-x64.deb`: 114016178 bytes, `add4d3a08a87a7ffffe522109a9080951253de2236ad82b638f13a58a4952edc`
 - `Office-EX-0.1.0-dev.6-win32-x64-setup.exe`: 130445040 bytes, `5eb5c609621f8cf1645385583741138d8d8f144b5a859ad95b76c7de454ccc71`
+
+
+## 2026-12-02 — EX Office repository rename and editor identity
+
+Verified the same repository ID at https://github.com/xzcode/ex-office. Public EX Office naming migration; current links, visible chrome/catalogs and installer display labels updated without resetting the profile, package names, custom protocol, association keys, bundle identifier, installation paths, pinned brand exports or historic release asset names. The three editor identities use the existing functional module glyphs and distinct window/tab names. Official EX Brand child-logo approval and native independent launch targets are separate work; see [application identity and distribution plan](EX-OFFICE-APPLICATIONS.md). No three-repository split or historical release modification.
+
+### Independent editor launchers (2026-12-02)
+
+Owner accepted the shared engine and single repository and will design the child icons. Fixed launch selectors, direct native blank documents, actual-format routing, single-instance/profile/duplicate protection, Windows shortcut and per-window application identity, Linux desktop entries, and thin macOS launcher bundle packaging are implemented. Local sandboxed Linux launch smoke 3/3 and existing window smoke 6/6 passed; native installer verification is wired to the three-platform CI. Local CentOS lacks dpkg-deb. OS launchers retain the approved suite icon; functional in-window marks distinguish types. Child assets await approval. The macOS helpers forward into a single persistent suite process, not independent Dock processes. No historical release changed.
+
+## 2026-12-03 — EX Brand V2.4 integration and launcher reconciliation
+
+Owner supplied official suite and component icons on master 7ca702b91e0fcc5bb7ec476d06dab0f4177c72da. Reconcile previous PR #11 with that master without overwriting any artwork. Retain EX Office / EX Writer / EX Sheets / EX Slides names, mapped to existing office-ex / word-ex / excel-ex / powerpoint-ex export filenames. All 49 pinned source hashes verified; the generator copies 48 approved exports. Native window icons, titlebar, home cards, tabs, Windows shortcut/relaunch and document association icons, Linux desktop entry icons, macOS launcher bundle and file-type icons are connected. No additional artwork or dependency changes. Address the preceding Windows 8.3 shortcut path verification error using actual file identity and macOS NSTask compile failure using launchAndReturnError. Local 18/18 focused tests, build, 3/3 real sandboxed launcher and 6/6 window regression passed; cross-platform packaging/install still requires new CI. The macOS helpers share one persistent Dock process; the focused editor determines its Dock icon. See EX-OFFICE-APPLICATIONS.md. No previously published release changed.

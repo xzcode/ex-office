@@ -1,4 +1,4 @@
-# Office EX development rules
+# EX Office development rules
 
 - Read docs/HANDOFF.md, docs/LICENSING.md and docs/specs/README.md with relevant normative specs before coding. The current v1.1 spec supersedes older roadmap details.
 - Multilingual support is a cross-cutting P0 release requirement: read docs/specs/09-i18n.md. Start M2-I18N before expanding Writer UI; all 22 planned UI locales must pass M5 gates. Keep UI language, regional formats and document language independent; no hardcoded new UI strings or network-dependent language resources. Do not reopen or relabel historical M1 evidence.

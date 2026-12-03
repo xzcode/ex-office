@@ -4,10 +4,10 @@ import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import { readFile, lstat, mkdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import { resolve, join, basename, extname, isAbsolute } from 'node:path';
-import { asFailure, OfficeError, type Result } from '@office-ex/contracts';
+import { asFailure, OfficeError, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_APP_IDS, OFFICE_EDITOR_BRANDS, officeEditorName, officeEditorKind, type DocumentKind, type Result } from '@office-ex/contracts';
 import type { TabState, MenuAction, OpenFileResult, WindowInitial } from '@office-ex/ui';
 import { FileAuthority, MAX_FILE_BYTES } from './file-service.js';
-import { TRUSTED_APP_ORIGIN, isLocalAppUrl, assertTrustedSender, assertIpcArity, ipcId as id, parseDroppedPath, parseTabStates, parseDraftSave, parseDocxSave, parseCompatibilitySave, parsePreservedCopy, parseRelease, parseSettingsPatch, parseRecoveryId, parseCheckpoint, parsePrintRequest, commandLineFiles, DOCUMENT_EXTENSIONS, isDocumentPath, parseNewWindow } from './ipc-policy.js';
+import { TRUSTED_APP_ORIGIN, isLocalAppUrl, assertTrustedSender, assertIpcArity, ipcId as id, parseDroppedPath, parseTabStates, parseDraftSave, parseDocxSave, parseCompatibilitySave, parsePreservedCopy, parseRelease, parseSettingsPatch, parseRecoveryId, parseCheckpoint, parsePrintRequest, commandLineFiles, commandLineEditor, editorLaunchRequest, DOCUMENT_EXTENSIONS, isDocumentPath, parseNewWindow } from './ipc-policy.js';
 import { RecoveryStore } from './recovery.js';
 import { SettingsStore } from './settings.js';
 import { createDocxVerifier, type DocxVerifier } from './docx-verifier.js';
@@ -20,15 +20,19 @@ protocol.registerSchemesAsPrivileged([{ scheme:'office-ex', privileges:{ standar
 app.enableSandbox();
 for (const flag of ['disable-background-networking','disable-component-update','disable-domain-reliability','no-pings']) app.commandLine.appendSwitch(flag);
 app.commandLine.appendSwitch('disable-features','MediaRouter,OptimizationHints,AutofillServerCommunication,InterestFeedContentSuggestions');
-if (process.env.OFFICE_EX_PROFILE_DIR && isAbsolute(process.env.OFFICE_EX_PROFILE_DIR)) app.setPath('userData',process.env.OFFICE_EX_PROFILE_DIR);
+// Resolve the pre-rename profile first. Preserve settings, recent files,
+ // recovery, backups and the single-instance lock even after a display rename.
 app.setName('Office EX');
+const legacyProfile=app.getPath('userData');
+app.setName(OFFICE_PRODUCT_NAME);
+app.setPath('userData',process.env.OFFICE_EX_PROFILE_DIR&&isAbsolute(process.env.OFFICE_EX_PROFILE_DIR)?process.env.OFFICE_EX_PROFILE_DIR:legacyProfile);
 if(process.platform==='win32')app.setAppUserModelId('com.officex.preview');
 if(process.platform==='linux')app.setDesktopName('office-ex-preview.desktop');
 const ownsProfile = app.requestSingleInstanceLock();
 if(!ownsProfile)app.quit();
 interface AppWindow {
  window:BrowserWindow;role:'home'|'document';tabs:Map<string,TabState>;ids:Set<string>;
- allowClose:boolean;closeRequested:boolean;ready:boolean;initial?:WindowInitial;brandKind?:TabState['brandKind'];
+ allowClose:boolean;closeRequested:boolean;ready:boolean;initial?:WindowInitial;editorKind?:DocumentKind;
 }
 const windows=new Map<number,AppWindow>();
 let homeWindow:AppWindow|undefined,homeOpening:Promise<AppWindow>|undefined;
@@ -80,6 +84,10 @@ const originals = new Map<string,Uint8Array>();
 // edits, saves and undo. Disk identity remains the current authorized bytes.
 const nativeImportBaselines = new Map<string,Uint8Array>();
 const pendingFiles:string[] = [];
+type EditorLaunch={kind:DocumentKind}|{path:string};
+const pendingEditorLaunches:EditorLaunch[]=[];
+let drainingEditorLaunches=false;
+
 const runningSaves = new Set<string>();
 const MAX_ORIGINAL_CACHE_BYTES = 256 * 1024 * 1024;
 const cacheReservations=new Map<string,number>();
@@ -104,12 +112,12 @@ function handle<T>(channel:string,run:(event:IpcMainInvokeEvent,...args:unknown[
     catch(error) { return {ok:false,error:asFailure(error)}; }
   });
 }
-async function openSelected(path:string,requester:BrowserWindow):Promise<OpenFileResult|null>{
- context(requester);if(quitRequested)throw new OfficeError('cancelled','App is closing');
+async function openSelected(path:string,requester?:BrowserWindow):Promise<OpenFileResult|null>{
+ if(requester)context(requester);if(quitRequested)throw new OfficeError('cancelled','App is closing');
  if(queuedOpens>=32)throw new OfficeError('limit','Too many pending file opens');
  queuedOpens++;
  const operation=openingFiles.then(async()=>{
-  context(requester);
+  if(requester)context(requester);
   const duplicate=await authority.findOpenSource(path);
   if(duplicate){
    const ctx=windows.get(duplicate.windowId);
@@ -120,9 +128,9 @@ async function openSelected(path:string,requester:BrowserWindow):Promise<OpenFil
    if(ctx.role==='home'&&ctx.tabs.has(duplicate.documentId))ctx.window.webContents.send('office:file',file);
    return null;
   }
-  context(requester);
-  const separate=!settings.value().openInTabs||context(requester).role==='document';
-  if(!separate)return openSelectedNow(path,requester);
+  if(requester)context(requester);
+  const separate=!requester||!settings.value().openInTabs||context(requester).role==='document';
+  if(!separate&&requester)return openSelectedNow(path,requester);
   if(!makeWindow)throw new OfficeError('conflict','Window service is unavailable');
   const ctx=makeWindow('document');
   try{
@@ -147,7 +155,7 @@ async function openSelectedNow(path:string,owner:BrowserWindow):Promise<OpenFile
    if(!result.duplicate)authority.revokeDocument(owner.id,result.documentId);
    throw new OfficeError('cancelled','The file window was closed');
   }
-  if(result.duplicate&&authority.get(result.token,owner.id,result.documentId).identity?.sha256!==result.identity.sha256)throw new OfficeError('conflict','The already-open file changed outside Office EX');
+  if(result.duplicate&&authority.get(result.token,owner.id,result.documentId).identity?.sha256!==result.identity.sha256)throw new OfficeError('conflict','The already-open file changed outside EX Office');
   if(!result.duplicate){
    try{reserveCache(reservation,result.bytes.byteLength);}catch(error){authority.revokeDocument(owner.id,result.documentId);throw error;}
    ctx.ids.add(result.documentId);
@@ -160,8 +168,30 @@ async function openSelectedNow(path:string,owner:BrowserWindow):Promise<OpenFile
 }
 function enqueueFile(path:string):void{
  const value=parseDroppedPath(path);if(!isDocumentPath(value))throw new OfficeError('unsupported','Unsupported system document extension');
- if(pendingFiles.length>=32)throw new OfficeError('limit','Too many pending file opens');
+ if(pendingFiles.length+pendingEditorLaunches.length>=32)throw new OfficeError('limit','Too many pending file opens');
  pendingFiles.push(value);void drainPendingFiles();
+}
+/** Native launchers may start an editor without the suite home.
+ * All file opens still use main-owned authorization and duplicate detection. */
+function enqueueCommandLine(argv:readonly string[],defaultApp:boolean,cwd:string):boolean{
+ const kind=commandLineEditor(argv,defaultApp),files=commandLineFiles(argv,defaultApp,cwd);
+ if(!kind){for(const path of files)enqueueFile(path);return false;}
+ const requests:EditorLaunch[]=files.length?files.map(path=>({path})):[{kind}];
+ if(pendingFiles.length+pendingEditorLaunches.length+requests.length>32)throw new OfficeError('limit','Too many pending editor launches');
+ pendingEditorLaunches.push(...requests);void drainEditorLaunches();return true;
+}
+async function drainEditorLaunches():Promise<void>{
+ if(drainingEditorLaunches||!makeWindow||quitRequested)return;
+ drainingEditorLaunches=true;
+ try{
+  while(pendingEditorLaunches.length&&!quitRequested){
+   const request=pendingEditorLaunches.shift()!;
+   try{
+    if('path' in request)await openSelected(request.path);
+    else await createDocumentWindow({kind:'new',request:editorLaunchRequest(request.kind)});
+   }catch{dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('openFailed'));}
+  }
+ }finally{drainingEditorLaunches=false;}
 }
 async function drainPendingFiles():Promise<void>{
  if(drainingFiles||!homeWindow?.ready||homeWindow.window.isDestroyed()||quitRequested)return;
@@ -170,7 +200,7 @@ async function drainPendingFiles():Promise<void>{
   while(pendingFiles.length&&homeWindow?.ready&&!homeWindow.window.isDestroyed()&&!quitRequested){
    const owner=homeWindow.window,path=pendingFiles.shift()!;
    try{const file=await openSelected(path,owner);if(file&&!owner.isDestroyed())owner.webContents.send('office:file',file);}
-   catch{if(!owner.isDestroyed())dialog.showErrorBox('Office EX',t('openFailed'));}
+   catch{if(!owner.isDestroyed())dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('openFailed'));}
   }
  }finally{drainingFiles=false;}
 }
@@ -184,7 +214,13 @@ function installMenu():void {
   const menu:MenuItemConstructorOptions[] = [];
   if (process.platform === 'darwin') menu.push({role:'appMenu'});
   menu.push({label:t('menuFile'),submenu:[
-    {label:t('menuNewWriter'),accelerator:'CmdOrCtrl+N',click:()=>send('new-writer')},
+    {label:t('homeNew'),accelerator:'CmdOrCtrl+N',click:()=>{
+      const focused=BrowserWindow.getFocusedWindow(),ctx=focused?windows.get(focused.id):undefined;
+      const kind=ctx?.role==='document'?[...ctx.tabs.values()][0]?.editorKind:undefined;
+      if(kind)void createDocumentWindow({kind:'new',request:editorLaunchRequest(kind)}).catch(()=>dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('windowFailed')));
+      else void createDocumentWindow({kind:'new',request:editorLaunchRequest('writer')}).catch(()=>dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('windowFailed')));
+    }},
+    {label:t('menuNewWriter'),click:()=>send('new-writer')},
     {label:t('menuNewSheets'),click:()=>send('new-sheets')},
     {label:t('menuNewSlides'),click:()=>send('new-slides')},
     {type:'separator'},
@@ -359,7 +395,15 @@ function installIpc():void {
     if([...ctx.tabs.keys()].some(id=>!next.some(t=>t.id===id)))throw new OfficeError('conflict','Release document before removing session');
     if(ctx.role==='document'&&ctx.ids.size&&next.some(t=>!ctx.ids.has(t.id)))throw new OfficeError('unsafe','Independent window document identity changed');
     ctx.tabs.clear();for(const tab of next){ctx.tabs.set(tab.id,tab);ctx.ids.add(tab.id);}
-    if(ctx.role==='document'&&next[0]){ctx.window.setTitle(next[0].title+' — Office EX');ctx.brandKind=next[0].brandKind;applyWindowBrand(ctx);}
+    if(ctx.role==='document'&&next[0]){
+     const kind=next[0].editorKind??officeEditorKind(next[0].title);
+     ctx.window.setTitle(next[0].title+' — '+officeEditorName(kind));
+     ctx.editorKind=kind;applyWindowBrand(ctx);
+     if(process.platform==='win32'&&app.isPackaged&&kind)ctx.window.setAppDetails({
+      appId:OFFICE_EDITOR_APP_IDS[kind],appIconPath:join(__dirname,'branding',OFFICE_EDITOR_BRANDS[kind]+'.ico'),appIconIndex:0,relaunchDisplayName:officeEditorName(kind),
+      relaunchCommand:'"'+process.execPath+'" --ex-editor='+kind
+     });
+    }
   });
   handle('office:save-draft',async(event,candidate)=>saveEditable('oex',candidate,trusted(event)));
   handle('office:save-docx',async(event,candidate)=>saveEditable('docx',candidate,trusted(event)));
@@ -426,19 +470,20 @@ function installIpc():void {
 }
 app.on('open-file',(event,path)=>{
  event.preventDefault();
- try{enqueueFile(path);if(!homeWindow&&makeWindow)void ensureHome(false).catch(()=>dialog.showErrorBox('Office EX',t('windowFailed')));}
- catch{dialog.showErrorBox('Office EX',t('openFailed'));}
+ try{enqueueFile(path);if(!homeWindow&&makeWindow)void ensureHome(false).catch(()=>dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('windowFailed')));}
+ catch{dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('openFailed'));}
 });
 app.on('second-instance',(_event,argv,cwd)=>{
- for(const path of commandLineFiles(argv,Boolean(process.defaultApp),cwd)){try{enqueueFile(path);}catch{break;}}
- if(!homeWindow&&makeWindow)void ensureHome(false).catch(()=>dialog.showErrorBox('Office EX',t('windowFailed')));
+ try{if(enqueueCommandLine(argv,Boolean(process.defaultApp),cwd))return;}
+ catch{dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('openFailed'));return;}
+ if(!homeWindow&&makeWindow)void ensureHome(false).catch(()=>dialog.showErrorBox(OFFICE_PRODUCT_NAME,t('windowFailed')));
  else if(!pendingFiles.length&&homeWindow)focusWindow(homeWindow.window);
 });
 app.on('before-quit',event=>{if(windows.size){event.preventDefault();quitRequested=true;continueQuit();}});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin'||quitRequested){quitRequested=false;app.quit();}});
 if(ownsProfile)app.whenReady().then(async()=>{
   await mkdir(app.getPath('userData'),{recursive:true,mode:0o700});
-  for(const path of commandLineFiles(process.argv,Boolean(process.defaultApp),process.cwd()))enqueueFile(path);
+  const standaloneLaunch=enqueueCommandLine(process.argv,Boolean(process.defaultApp),process.cwd());
   settings=new SettingsStore(app.getPath('userData'));await settings.load();
   recovery=new RecoveryStore(join(app.getPath('userData'),'recovery'));
   backups=new RecoveryStore(join(app.getPath('userData'),'backups'));
@@ -459,16 +504,21 @@ if(ownsProfile)app.whenReady().then(async()=>{
   verifyDocx=await createDocxVerifier(bundle,join(__dirname,'docx-verifier-preload.cjs'));
   printPdf=await createPdfPrinter(bundle,join(__dirname,'pdf-printer-preload.cjs'));
   const appIconPath=join(__dirname,'branding','office-ex-512.png'),appIcon=nativeImage.createFromPath(appIconPath);
-  if(appIcon.isEmpty())throw new OfficeError('invalid','Missing packaged Office EX icon');
-  const componentIcons={writer:nativeImage.createFromPath(join(__dirname,'branding','word-ex-512.png')),sheets:nativeImage.createFromPath(join(__dirname,'branding','excel-ex-512.png')),slides:nativeImage.createFromPath(join(__dirname,'branding','powerpoint-ex-512.png'))};
-  if(Object.values(componentIcons).some(icon=>icon.isEmpty()))throw new OfficeError('invalid','Missing packaged Office component icon');
-  applyWindowBrand=ctx=>{if(ctx.window.isDestroyed())return;const icon=ctx.role==='document'&&ctx.brandKind?componentIcons[ctx.brandKind]:appIcon;if(process.platform==='darwin'){if(ctx.window.isFocused())app.dock?.setIcon(icon);}else ctx.window.setIcon(icon);};
+  if(appIcon.isEmpty())throw new OfficeError('invalid','Missing packaged EX Office icon');
+  const componentIcons={writer:nativeImage.createFromPath(join(__dirname,'branding',OFFICE_EDITOR_BRANDS.writer+'-512.png')),sheets:nativeImage.createFromPath(join(__dirname,'branding',OFFICE_EDITOR_BRANDS.sheets+'-512.png')),slides:nativeImage.createFromPath(join(__dirname,'branding',OFFICE_EDITOR_BRANDS.slides+'-512.png'))};
+  if(Object.values(componentIcons).some(icon=>icon.isEmpty()))throw new OfficeError('invalid','Missing packaged EX Office component icon');
+  applyWindowBrand=ctx=>{
+   if(ctx.window.isDestroyed())return;
+   const icon=ctx.role==='document'&&ctx.editorKind?componentIcons[ctx.editorKind]:appIcon;
+   if(process.platform==='darwin'){if(ctx.window.isFocused())app.dock?.setIcon(icon);}
+   else ctx.window.setIcon(icon);
+  };
   if(process.platform==='darwin')app.dock?.setIcon(appIcon);
-  app.setAboutPanelOptions({applicationName:'Office EX',applicationVersion:app.getVersion(),version:app.getVersion(),copyright:'Office EX contributors · MIT',iconPath:appIconPath});
+  app.setAboutPanelOptions({applicationName:OFFICE_PRODUCT_NAME,applicationVersion:app.getVersion(),version:app.getVersion(),copyright:'EX Office contributors · MIT',iconPath:appIconPath});
   installIpc();installMenu();
   makeWindow=(role:AppWindow['role']):AppWindow=>{
     if(windows.size>=33||quitRequested)throw new OfficeError('limit','Too many application windows or app is closing');
-    const window=new BrowserWindow({width:1280,height:840,minWidth:880,minHeight:600,show:false,title:'Office EX',icon:appIcon,backgroundColor:'#f7f8fa',...(process.platform==='darwin'?{titleBarStyle:'hidden' as const,trafficLightPosition:{x:14,y:18}}:{}),webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged}});
+    const window=new BrowserWindow({width:1280,height:840,minWidth:880,minHeight:600,show:false,title:OFFICE_PRODUCT_NAME,icon:appIcon,backgroundColor:'#f7f8fa',...(process.platform==='darwin'?{titleBarStyle:'hidden' as const,trafficLightPosition:{x:14,y:18}}:{}),webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged}});
     const ctx:AppWindow={window,role,tabs:new Map(),ids:new Set(),allowClose:false,closeRequested:false,ready:false};
     windows.set(window.id,ctx);
     window.on('focus',()=>applyWindowBrand(ctx));
@@ -488,6 +538,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
     window.once('ready-to-show',()=>{if(!window.isDestroyed())window.show();});
     return ctx;
   };
-  await ensureHome(false);
-  app.on('activate',()=>{if(!quitRequested)void ensureHome();});
+  if(!standaloneLaunch||pendingFiles.length)await ensureHome(false);
+  await drainEditorLaunches();
+  app.on('activate',()=>{if(!quitRequested){const editor=[...windows.values()].find(w=>w.role==='document'&&!w.window.isDestroyed());if(editor&&!homeWindow)focusWindow(editor.window);else void ensureHome();}});
 }).catch(error=>{console.error(error instanceof OfficeError?error.code:'startup-failed');app.exit(1);});

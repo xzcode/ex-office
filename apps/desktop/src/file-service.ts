@@ -128,7 +128,7 @@ export class FileAuthority {
     if(!existing)return undefined;
     const identity=await readCheckedIdentity(target.path);
     await assertParent(target);
-    if(!existing.identity||!sameIdentity(existing.identity,identity))throw new OfficeError('conflict','The already-open file changed outside Office EX');
+    if(!existing.identity||!sameIdentity(existing.identity,identity))throw new OfficeError('conflict','The already-open file changed outside EX Office');
     return {...existing,identity:{...existing.identity}};
   }
   async authorizeTarget(path: string, windowId: number, documentId: string, replaceConfirmed: boolean, sourceToken?: string): Promise<string> {
@@ -216,7 +216,7 @@ export class FileAuthority {
       abort(options.signal);
       if (grant.identity) {
         const previous = await readLocalFile(grant.path);
-        if (!sameIdentity(grant.identity, previous.identity)) throw new OfficeError('conflict', 'File was modified outside Office EX');
+        if (!sameIdentity(grant.identity, previous.identity)) throw new OfficeError('conflict', 'File was modified outside EX Office');
         await options.backup!(previous.bytes, previous.identity);
         backupCreated = true;
       }
@@ -228,7 +228,7 @@ export class FileAuthority {
       if (!sameIdentity(reread.identity,lastTemp)) throw new OfficeError('conflict', 'Temporary save changed before commit');
       if (grant.identity) {
         const current=await readCheckedIdentity(grant.path);
-        if (!sameIdentity(grant.identity,current)) throw new OfficeError('conflict', 'File was modified outside Office EX');
+        if (!sameIdentity(grant.identity,current)) throw new OfficeError('conflict', 'File was modified outside EX Office');
         await rename(temporary, grant.path); // Same-directory atomic replace; never delete first.
         temporary = undefined;
       } else {
