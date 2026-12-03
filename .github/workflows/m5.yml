@@ -1,4 +1,4 @@
-name: Office EX integration and preview distribution
+name: EX Office integration and preview distribution
 on:
   push:
     branches: [master, m5-distribution-20261125]

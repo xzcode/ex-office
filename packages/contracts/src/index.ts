@@ -1,5 +1,17 @@
 /** Shared, runtime-independent contracts. Geometry is stored in integer EMU. */
 export type DocumentKind = 'writer' | 'sheets' | 'slides';
+/** Public product names; internal and persisted format/application IDs are stable. */
+export const OFFICE_PRODUCT_NAME = 'EX Office';
+export const OFFICE_EDITOR_NAMES:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'EX Writer',sheets:'EX Sheets',slides:'EX Slides'});
+export const OFFICE_EDITOR_BRANDS:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'word-ex',sheets:'excel-ex',slides:'powerpoint-ex'});
+export const OFFICE_EDITOR_FORMATS = Object.freeze({writer:'docx',sheets:'xlsx',slides:'pptx'} as const);
+export const OFFICE_EDITOR_APP_IDS:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'com.officex.preview.writer',sheets:'com.officex.preview.sheets',slides:'com.officex.preview.slides'});
+export function isOfficeEditorKind(value:unknown):value is DocumentKind{return value==='writer'||value==='sheets'||value==='slides';}
+export function officeEditorKind(filename:string):DocumentKind|undefined{
+ const ext=/\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
+ return ext==='doc'||ext==='docx'?'writer':ext==='xls'||ext==='xlsx'?'sheets':ext==='ppt'||ext==='pptx'?'slides':undefined;
+}
+export function officeEditorName(kind?:DocumentKind):string{return kind?OFFICE_EDITOR_NAMES[kind]:OFFICE_PRODUCT_NAME;}
 export type OfficeFormat = 'doc' | 'docx' | 'xls' | 'xlsx' | 'ppt' | 'pptx';
 export type ErrorCode = 'invalid' | 'unsupported' | 'unsafe' | 'limit' | 'conflict' | 'cancelled' | 'io' | 'internal';
 export interface Failure { readonly code: ErrorCode; readonly message: string }

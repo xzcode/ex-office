@@ -45,6 +45,8 @@ test('IPC identifiers and native path strings cannot inject paths or shell argum
 test('IPC tab schema bounds counts and rejects duplicate IDs, coercion, accessors and unknown fields', () => {
   const tab = { id: 'tab-1', title: 'Draft', dirty: true, revision: 1 };
   assert.deepEqual(parseTabStates([tab]), [tab]);
+  assert.deepEqual(parseTabStates([{...tab,editorKind:'sheets'}]),[{...tab,editorKind:'sheets'}]);
+  assert.throws(()=>parseTabStates([{...tab,editorKind:'html'}]),fails('invalid'));
   for (const invalid of [[tab,tab], [{...tab,dirty:'true'}], [{...tab,revision:NaN}], [{...tab,revision:-1}], [{...tab,extra:true}], [{...tab,get title(){throw new Error('must not execute');}}]]) assert.throws(() => parseTabStates(invalid), fails('invalid'));
   assert.throws(() => parseTabStates(Array.from({length:33},(_,i)=>({...tab,id:`doc-${i}`}))), fails('limit'));
 });
