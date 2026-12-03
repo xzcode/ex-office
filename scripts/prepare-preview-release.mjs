@@ -7,6 +7,7 @@ import {createReadStream} from 'node:fs';
 import {mkdir,readdir,readFile,copyFile,writeFile,lstat} from 'node:fs/promises';
 import {join,resolve,basename} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {editorLaunchers,editorExecutable} from './editor-launchers.mjs';
 const platforms=[['linux','x64','.tar.gz','.deb'],['win32','x64','.zip','-setup.exe'],['darwin','arm64','.zip','.dmg']];
 const hash=async file=>{const h=createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex');};
 const json=async path=>JSON.parse(await readFile(path,'utf8'));
@@ -43,6 +44,11 @@ export async function preparePreviewRelease(artifacts,target,version,tag,source,
   assert(verification.checks.includes('Product branding, native icon assets, real version, About and native-format home verified'),'Missing product identity check');
   assert(install.installer===stem+installerExt&&install.sha256===sums.get(stem+installerExt)&&install.checks.includes('Native uninstall / removal completes')&&install.checks.includes('Installed product identity and icon assets verified'),'Installer evidence mismatch');
   assert(install.checks.includes('Suite and all three installed editors run concurrently as independent native processes and profiles')&&install.checks.includes('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running')&&install.checks.includes('Suite default native launch opens the separate editor process'),'Independent application evidence missing');
+  const processes=install.nativeProcesses;
+  assert(Array.isArray(processes)&&processes.length===4,'Missing actual native main-process evidence');
+  const identities=[{name:'EX Office',profile:'suite',executable:platform==='win32'?'Office EX.exe':platform==='linux'?'office-ex':'Office EX'},...editorLaunchers.map(e=>({name:e.name,profile:e.kind,executable:editorExecutable(e,platform).split('/').at(-1)}))];
+  assert.deepEqual(processes.map(({name,profile,executable})=>({name,profile,executable})),identities,'Native application identities mismatch');
+  assert(processes.every(p=>Number.isSafeInteger(p.pid)&&p.pid>0&&Number.isSafeInteger(p.launcherPid)&&p.launcherPid>0&&(platform==='win32'||p.pid===p.launcherPid))&&new Set(processes.map(p=>p.pid)).size===4,'Native main processes are not independent');
   for(const name of expected){await copyFile(join(artifact,name),join(dir,name));output.push(name);}
   if(manifest.fileAssociations!==undefined){
    assert.deepEqual(manifest.fileAssociations,['doc','docx','xls','xlsx','ppt','pptx','pdf','oex'],'Association coverage mismatch');

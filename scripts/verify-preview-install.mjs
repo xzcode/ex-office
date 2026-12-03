@@ -11,6 +11,7 @@ import {tmpdir} from 'node:os';
 import {_electron as electron} from 'playwright-core';
 import {fileTypes,desktopEntry,mimePackage,progId,documentBrand,windowsDocumentExecutable,windowsCapabilities,applicationName,registeredApplicationName} from './file-associations.mjs';
 import {editorLaunchers,editorExecutable,linuxEditorEntry,linuxEditorFile} from './editor-launchers.mjs';
+import {verifyNativeMainProcess} from './native-process-evidence.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true','Installer smoke is restricted to disposable Actions runners');
 assert.equal(process.env.OFFICE_EX_INSTALL_TEST,'1','Explicit installer-test opt-in is required');
@@ -163,7 +164,11 @@ try{
  await page.waitForFunction(()=>{const icon=document.querySelector('.brand-icon');return icon?.complete&&icon.naturalWidth===128;});assert.equal(await page.locator('#product-version').textContent(),manifest.version);record('Installed product identity and icon assets verified');
  // Keep all three editors and the suite alive concurrently. Native
  // executable names, profiles and PIDs are independently checked.
- const pids=new Set([app.process().pid]),profiles=new Set([profile]);
+ const suite=await app.evaluate(({app})=>({pid:process.pid,execPath:process.execPath,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData')}));
+ assert.equal(suite.name,'EX Office');assert.equal(suite.path,profile);assert.equal(suite.session,suite.path);
+ const suiteProcess=await verifyNativeMainProcess(suite,app.process().pid,join(installRoot(),...manifest.executable.split('/')));
+ const pids=new Set([suite.pid]),profiles=new Set([suite.path]);
+ const nativeProcesses=[{name:suite.name,profile:'suite',...suiteProcess}];
  for(const editor of editorLaunchers){
   const editorApp=await electron.launch({executablePath:editorPath(editor),chromiumSandbox:true,env,timeout:30000});
   editorApps.set(editor.kind,editorApp);
@@ -172,12 +177,19 @@ try{
   assert.equal(await child.locator('html').getAttribute('data-window-role'),'document');
   assert.ok((await child.title()).endsWith(' — '+editor.name));
   await child.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
-  const native=await editorApp.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+  const native=await editorApp.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
   assert.equal(native.name,editor.name);assert.equal(native.path,join(profile,'editors',editor.kind));assert.equal(native.path,native.session);
-  assert.equal(native.pid,editorApp.process().pid);assert(!pids.has(native.pid)&&!profiles.has(native.path));pids.add(native.pid);profiles.add(native.path);
+  const nativeProcess=await verifyNativeMainProcess(native,editorApp.process().pid,editorPath(editor));
+  assert(!pids.has(native.pid)&&!profiles.has(native.path),'Editors must not share main processes or profiles');pids.add(native.pid);profiles.add(native.path);
+  nativeProcesses.push({name:native.name,profile:editor.kind,...nativeProcess});
   assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
  }
  assert.equal(pids.size,4);assert.equal(profiles.size,4);
+ // Re-read all four sessions simultaneously before continuing, not merely four
+ // distinct PIDs obtained at different times.
+ const livePids=await Promise.all([app,...editorApps.values()].map(instance=>instance.evaluate(()=>process.pid)));
+ assert.deepEqual(livePids,nativeProcesses.map(p=>p.pid));
+ report.nativeProcesses=nativeProcesses;console.log('Verified main processes '+JSON.stringify(nativeProcesses));
  record('Suite and all three installed editors run concurrently as independent native processes and profiles');
  const sheets=editorApps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  const created=sheets.waitForEvent('window',{timeout:30000});await page.locator('#new-xlsx').click();const document=await created;
@@ -202,7 +214,8 @@ try{
  else run(editorPath(sheetEditor),[fixture],{env,timeout:30000});
  await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,windowCount);
  const writer=editorApps.get('writer');await writer.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await writer.close();editorApps.delete('writer');
- assert.equal(await sheets.evaluate(({app})=>app.getName()),'EX Sheets');assert.equal(await editorApps.get('slides').evaluate(({app})=>app.getName()),'EX Slides');assert.equal(await app.evaluate(({app})=>app.getName()),'EX Office');
+ const survivors=await Promise.all([app,sheets,editorApps.get('slides')].map(instance=>instance.evaluate(({app})=>({name:app.getName(),pid:process.pid}))));
+ assert.deepEqual(survivors,nativeProcesses.filter(p=>p.name!=='EX Writer').map(({name,pid})=>({name,pid})));
  record('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running');
  for(const [kind,child] of editorApps){await child.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await child.close();editorApps.delete(kind);}
  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});

@@ -9,6 +9,8 @@ import {spawn} from 'node:child_process';
 import {createDocument} from '@office-ex/core';
 import {writeSheetsXlsx} from '@office-ex/ooxml';
 import {editorLaunchers,editorArgument,editorExecutable} from './editor-launchers.mjs';
+import electronExecutable from 'electron';
+import {verifyNativeMainProcess} from './native-process-evidence.mjs';
 const work=await mkdtemp(join(tmpdir(),'ex-office-independent-')),profile=join(work,'profile');
 await mkdir(profile);
 const fixture=join(work,'Budget test.xlsx'),model=createDocument('sheets','launcher-fixture');
@@ -34,9 +36,9 @@ async function open(editor){
   assert.ok((await page.title()).endsWith(' — '+editor.name));
   await page.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
  }else assert.equal(await page.locator('html').getAttribute('data-window-role'),'home');
- const native=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,name:app.getName(),profile:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+ const native=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),profile:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
  assert.equal(native.name,editor?.name??'EX Office');assert.equal(native.profile,editor?join(profile,'editors',editor.kind):profile);
- assert.equal(native.session,native.profile);assert.equal(native.pid,app.process().pid);assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
+ assert.equal(native.session,native.profile);await verifyNativeMainProcess(native,app.process().pid,launchConfig(editor).executablePath??electronExecutable);assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
  return native;
 }
 async function secondary(editor,...args){

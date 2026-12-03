@@ -430,3 +430,7 @@ PR #12 was merged at d9df471fb9543a8f2f656437ac231d4202255a7b. The owner request
 ### PR #13 native CI follow-up (2026-12-03)
 
 The first independent-application matrix passed core verification and Linux native packaging/install/runtime checks. Windows packaging stopped because the PE icon helper still allowed only Office EX.exe. Update its explicit executable/icon allowlist for the four approved brand identities and clone the pristine runtime executable before rewriting its icons. Add a regression check against the platform launcher declarations. The macOS job was cancelled without available steps/logs; its native result is still unverified. Re-run exact-source three-platform CI before merging or releasing.
+
+### PR #13 second native CI follow-up (2026-12-03)
+
+Run 47089447341 passed core (359 tests), macOS and Linux native checks. Windows PE resources, installer compilation, archive verification and installed file associations all passed. The remaining assertion compared the real Electron main PID (1924) with Playwright's launcher PID (5788). The pinned Playwright 1.65.1 source sets shell=true for Windows only, returning the cmd.exe wrapper. Keep independent main PID/profile requirements and verify the actual executable path on all platforms; on Windows use CIM to verify the live process and its parent cmd.exe launcher. Re-read the four concurrent main PIDs, preserve surviving PIDs after Writer exits, record the process identities, and require them in release assembly. Native Windows re-verification still required. No product or dependency changes.
