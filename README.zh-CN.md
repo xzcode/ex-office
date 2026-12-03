@@ -24,7 +24,7 @@ EX Office 使用 TypeScript 开发，作为桌面应用运行。文档模型、�
 
 ## 套件应用
 
-EX Office 为统一办公套件，包含 **EX Writer**、**EX Sheets**、**EX Slides**。开发分支新增三个独立启动入口，共享运行时与配置，按实际文档格式分流。已发布的 dev.6 尚未包含新入口。详见[应用身份与分发规划](docs/EX-OFFICE-APPLICATIONS.md)。开发候选版本已接入 EX Brand V2.4 的正式套件与三个子应用图标。
+EX Office 为办公套件及启动入口，包含 **EX Writer**、**EX Sheets**、**EX Slides**。开发候选版本为三个编辑器提供真正独立的原生可执行文件、进程、应用身份、配置、文件关联与图标。安装后的套件默认将原生文档交给对应编辑器，仍保留显式标签页模式。已发布的 dev.6 尚未包含本次分离。详见[应用身份与分发规划](docs/EX-OFFICE-APPLICATIONS.md)，保留 EX Brand V2.4 已确认的原始图标。
 
 ## 功能
 

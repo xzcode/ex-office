@@ -18,6 +18,7 @@ const bridge:DesktopBridge=window.office;
 const tabs=new Map<string,Tab>();
 const tasks=new Map<string,{worker:Worker;reject:(error:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
 let windowRole:'home'|'document'='home';
+let applicationKind:DocumentKind|undefined;
 let active:string|null=null, taskCounter=0, recoveryItems:RecoveryItem[]=[], corruptRecovery=0, closing=false, composing=false;
 let settings:PublicSettings={version:2,theme:'system',language:'system',region:'system',documentLanguage:'system',openInTabs:false,recent:[]};
 let systemLocales:readonly string[]=['en-US'];
@@ -139,8 +140,8 @@ function chrome():void{
     element.onclick=()=>{if(composing){notify('finishComposition');return;}if(!flushInputs())return;releaseSheetCalculation();active=tab.id;render();};element.onkeydown=e=>{if(composing){notify('finishComposition');return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!flushInputs())return;releaseSheetCalculation();active=tab.id;render();}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if(!flushInputs())return;releaseSheetCalculation();const ids=[...tabs.keys()],i=ids.indexOf(tab.id);active=ids[(i+((e.key==='ArrowRight')===(localeDirection(uiLocale())==='ltr')?1:ids.length-1))%ids.length]!;render();const selected=document.querySelector<HTMLElement>('.tab[aria-selected=true]');selected?.focus();}};
     const close=button('×',()=>run(async()=>{await closeTab(tab.id);}),'tab-close');close.setAttribute('aria-label',`${t('close')} ${title}`);close.onclick=e=>{e.stopPropagation();run(async()=>{await closeTab(tab.id);});};element.append(close);list.append(element);
   }
-  const tab=current(),session=tab?.session,kind=editorKind(tab);
-  shellMode(!!tab);document.title=tab?displayTitle(tab)+' — '+officeEditorName(kind):OFFICE_PRODUCT_NAME;
+  const tab=current(),session=tab?.session,kind=editorKind(tab)??applicationKind;
+  shellMode(!!tab);document.title=tab?displayTitle(tab)+' — '+officeEditorName(kind):officeEditorName(applicationKind);
   const brand=$('#home'),suite=brand.querySelector<HTMLImageElement>('.brand-icon')!;
   const icon='./'+(kind?OFFICE_EDITOR_BRANDS[kind]:'office-ex')+'.png';
   if(suite.getAttribute('src')!==icon)suite.src=icon;
@@ -168,6 +169,7 @@ function home():void{
  if(homeSection==='overview'||homeSection==='new'){
   const cards=text('div','','home-products');
   for(const [kind,desc,modern]of [['writer','writerSub','docx'],['sheets','sheetsSub','xlsx'],['slides','slidesSub','pptx']] as const){
+   if(applicationKind&&kind!==applicationKind)continue;
    const card=button('',()=>run(()=>newDraft(kind,undefined,modern)),'product-card home-product');card.id='new-'+modern;card.dataset.product=kind;card.title=t(modern==='docx'?'docxNew':modern==='xlsx'?'xlsxNew':'pptxNew');
    const labels=text('span','','home-product-copy');labels.append(text('strong',officeEditorName(kind)),text('small',t(desc)));
    const arrow=officeIcon('arrowNext');arrow.classList.add('home-product-arrow');card.append(moduleMark(kind),labels,arrow);cards.append(card);
@@ -177,11 +179,11 @@ function home():void{
   const more=text('details','','home-other-formats');more.open=homeSection==='new';
   more.append(text('summary',t('homeOtherFormats')));
   const legacy=text('div','','home-legacy-actions');
-  for(const [kind,format,key]of [['writer','doc','docNew'],['sheets','xls','xlsNew'],['slides','ppt','pptNew']] as const){const b=button(t(key),()=>run(()=>newDraft(kind,undefined,format)));b.id='new-'+format;legacy.append(b);}
+  for(const [kind,format,key]of [['writer','doc','docNew'],['sheets','xls','xlsNew'],['slides','ppt','pptNew']] as const){if(applicationKind&&kind!==applicationKind)continue;const b=button(t(key),()=>run(()=>newDraft(kind,undefined,format)));b.id='new-'+format;legacy.append(b);}
   more.append(legacy);
   const drafts=text('details','','internal-drafts');drafts.append(text('summary',t('draftHint')));
   const links=text('div','','draft-links');
-  for(const kind of ['writer','sheets','slides'] as const){const b=button(t(kind),()=>run(()=>newDraft(kind)),'draft-card internal-draft-card');b.dataset.kind=kind;links.append(b);}
+  for(const kind of ['writer','sheets','slides'] as const){if(applicationKind&&kind!==applicationKind)continue;const b=button(t(kind),()=>run(()=>newDraft(kind)),'draft-card internal-draft-card');b.dataset.kind=kind;links.append(b);}
   drafts.append(links);more.append(drafts);workspace.append(more);
  }
  if(homeSection==='overview'||homeSection==='recent'){
@@ -287,7 +289,7 @@ function inspectionView(tab:Tab):void{
 }
 function render():void{if(composing)return;$('#content').classList.remove('office-document-content','home-content');delete $('#content').dataset.editor;for(const previous of tabs.values()){previous.slidesState?.dispose?.();previous.pdfState?.detach?.();}applyLanguage();chrome();const tab=current();if(!tab){home();return;}if(tab.busy){const content=$('#content');const loading=document.createElement('div');loading.className='loading';loading.append(text('span','','spinner'),text('span',t('reading')),button(t('cancel'),()=>{cancelTask(tab.id);tab.busy=false;render();}));content.replaceChildren(loading);return;}if(tab.error){$('#content').replaceChildren(text('h1',tab.name),text('p',t(errorKey(tab.error.code)),'diagnostic error'));return;}if(tab.session)documentView(tab);else if(tab.compatibility){const content=$('#content');content.replaceChildren(text('h1',tab.name),compatibilityWorkspace(tab.compatibility,{t,change:chrome,render,error:errorMessage,setComposing:value=>{composing=value;}}));}else if(tab.pdfState){const content=$('#content');content.replaceChildren(pdfWorkspace({t,error:errorMessage,isCurrent:()=>current()===tab,print:()=>printCurrent(tab)},tab.pdfState));}else if(tab.inspection)inspectionView(tab);}
 async function refreshSettings():Promise<void>{const init=unwrap(await bridge.initialize());settings=init.settings;systemLocales=init.systemLocales;applyLanguage();recent();}
-async function newDraft(kind:DocumentKind,model?:OfficeDocument,format:'oex'|'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'='oex',local=false):Promise<void>{if(composing){notify('finishComposition');return;}if(!flushInputs())return;if(!local&&!model&&(!settings.openInTabs||windowRole==='document')){unwrap(await bridge.newWindow({kind,format}));return;}releaseSheetCalculation();if(tabs.size>=32)throw new OfficeError('limit',t('limitTabs'));const id=crypto.randomUUID();const document=model?validateDocument({...model,documentId:id,title:`${model.title} (${t('restore')})`}):createDocument(kind,id,`${t('untitled')} ${t(kind)}`);if((format==='doc'||format==='docx')&&document.kind!=='writer'||(format==='xls'||format==='xlsx')&&document.kind!=='sheets'||(format==='ppt'||format==='pptx')&&document.kind!=='slides')throw new OfficeError('invalid','Document kind does not match format');if(!model&&(document.kind==='writer'||document.kind==='slides')){const preference=settings.documentLanguage;const lang=preference==='system'?systemLocales.find(isDocumentLanguageTag)??'und':preference;document.defaultTextStyle.language=lang;if(format==='doc')document.defaultTextStyle.fontFamily='Arial';}
+async function newDraft(kind:DocumentKind,model?:OfficeDocument,format:'oex'|'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'='oex',local=false):Promise<void>{if(applicationKind&&kind!==applicationKind)throw new OfficeError('unsupported','Document kind does not belong to this editor');if(composing){notify('finishComposition');return;}if(!flushInputs())return;if(!local&&!model&&(!settings.openInTabs||windowRole==='document')){unwrap(await bridge.newWindow({kind,format}));return;}releaseSheetCalculation();if(tabs.size>=32)throw new OfficeError('limit',t('limitTabs'));const id=crypto.randomUUID();const document=model?validateDocument({...model,documentId:id,title:`${model.title} (${t('restore')})`}):createDocument(kind,id,`${t('untitled')} ${t(kind)}`);if((format==='doc'||format==='docx')&&document.kind!=='writer'||(format==='xls'||format==='xlsx')&&document.kind!=='sheets'||(format==='ppt'||format==='pptx')&&document.kind!=='slides')throw new OfficeError('invalid','Document kind does not match format');if(!model&&(document.kind==='writer'||document.kind==='slides')){const preference=settings.documentLanguage;const lang=preference==='system'?systemLocales.find(isDocumentLanguageTag)??'und':preference;document.defaultTextStyle.language=lang;if(format==='doc')document.defaultTextStyle.fontFamily='Arial';}
   const tab:Tab={id,name:document.title,session:new DocumentSession(document),busy:false,format};tabs.set(id,tab);active=id;await syncTabs();message('');render();}
 async function convertWriter(tab:Tab):Promise<void>{
   if(composing||!tab.session||tab.busy||tab.session.saveState==='saving')return;
@@ -356,6 +358,10 @@ async function openFile(file:OpenFileResult):Promise<void>{
     else if(inspection.editableCopy){activateEditableCopy(tab);}
     else if(inspection.detection.format==='pdf'){tab.pdfState=createPdfViewState(file.bytes);}
     else if(inspection.draft){const model=inspection.draft;tab.session=new DocumentSession(model,{saved:true});tab.format='oex';}
+    if(applicationKind&&tab.session&&tab.session.snapshot().document.kind!==applicationKind){
+      tab.session.close();tab.session=undefined;tab.format=undefined;
+      throw new OfficeError('unsupported','Document kind does not belong to this editor');
+    }
     if(tab.session){
       delete inspection.editableWriter;delete inspection.editableSheets;delete inspection.editableSlides;delete inspection.draft;
     }
@@ -438,7 +444,7 @@ setInterval(()=>run(async()=>{
     }
   }finally{checkpointSweepRunning=false;}
 }),30_000);
-run(async()=>{const initial=unwrap(await bridge.initialize());settings=initial.settings;windowRole=initial.windowRole;document.documentElement.dataset.windowRole=windowRole;systemLocales=initial.systemLocales;document.documentElement.dataset.platform=initial.platform;appVersion=initial.appVersion;$('#product-version').textContent=appVersion;$('#footer-version').textContent='EX Office · '+appVersion;$('#about-version').textContent=appVersion;fillLocaleSelects();recoveryItems=initial.recovery.entries;corruptRecovery=initial.recovery.corrupt;const shortcut=document.querySelector('kbd');if(shortcut)shortcut.textContent=initial.platform==='darwin'?'⌘ O':'Ctrl O';render();
+run(async()=>{const initial=unwrap(await bridge.initialize());settings=initial.settings;windowRole=initial.windowRole;applicationKind=initial.applicationKind;document.documentElement.dataset.windowRole=windowRole;systemLocales=initial.systemLocales;document.documentElement.dataset.platform=initial.platform;appVersion=initial.appVersion;$('#product-version').textContent=appVersion;$('#footer-version').textContent=officeEditorName(applicationKind)+' · '+appVersion;$('#about-version').textContent=appVersion;fillLocaleSelects();recoveryItems=initial.recovery.entries;corruptRecovery=initial.recovery.corrupt;const shortcut=document.querySelector('kbd');if(shortcut)shortcut.textContent=initial.platform==='darwin'?'⌘ O':'Ctrl O';render();
   const launch=initial.initial;
   try{if(launch?.kind==='file')await openFile(launch.file);
   else if(launch?.kind==='new')await newDraft(launch.request.kind,undefined,launch.request.format,true);

@@ -1,27 +1,31 @@
-# EX Office — application identities and distribution
+# EX Office — independent applications and distribution
 
-2026-12-03. One repository: xzcode/ex-office. The shared engine, settings, file ownership, backup/recovery, package/protocol IDs and existing installation paths are retained. Previously published tags and assets remain unchanged.
+2026-12-03. One repository, four independently running native application identities. This supersedes the V2.4 thin-launcher implementation (PR #12). Approved V2.4 brand bytes, existing engine, dependencies, persisted native format IDs, and historical releases are unchanged.
 
-| Application | Formats | Approved V2.4 export key |
-|---|---|---|
-| EX Office | Suite, PDF, OEX | office-ex (source asset ex-office) |
-| EX Writer | DOC, DOCX | word-ex |
-| EX Sheets | XLS, XLSX | excel-ex |
-| EX Slides | PPT, PPTX | powerpoint-ex |
+| Application | Formats | Bundle / App ID | Export |
+|---|---|---|---|
+| EX Office | Suite launcher, PDF, OEX | com.officex.preview | office-ex |
+| EX Writer | DOC, DOCX | com.officex.preview.writer | word-ex |
+| EX Sheets | XLS, XLSX | com.officex.preview.sheets | excel-ex |
+| EX Slides | PPT, PPTX | com.officex.preview.slides | powerpoint-ex |
 
-The owner supplied the new EX Brand V2.4 artwork in master commit 7ca702b91e0fcc5bb7ec476d06dab0f4177c72da. Preserve its exact bytes; no additional background, badge, or redraw. The pinned source manifest contains 49 validated source assets, including the suite source PNG. The build emits 48 checked exports and copies four 128px PNGs into the local UI allowlist. The user-approved product names are independent of the export filenames.
+## Independent execution and storage (UI-01, FS-01/02/03, SEC-01)
 
-## Runtime and installer design
+- Each editor launches a native executable, sets its own application name, stable App ID, icon, profile, Chromium session directory and single-instance lock before creating windows. The suite retains the original Office EX profile. The editors use separate subdirectories at editors/writer, editors/sheets and editors/slides, even when a temporary profile root is specified. Settings, recent documents, recovery, and backup state are not written concurrently by different applications. Existing suite state stays with the suite; no automatic data migration or duplication.
+- Each app has its own main process, renderer and document windows, and can quit without quitting the others. Relaunching the same editor reuses only that editor's instance and duplicate-document checks. Dedicated editor homes and menus offer their own document types. Mismatched native file types are rejected by the dedicated editor; users select the corresponding app.
+- In the installed suite's default separate-window mode, opening a native document or creating a new editor document launches the corresponding native application. The existing explicit tabbed suite mode remains integrated. A suite-only macOS installation can still open documents itself if its sibling editors were not installed. PDF and existing suite-owned OEX/recovery remain in the suite. Each editor also supports its own OEX drafts.
+- Separate profiles mean separate file grants. Existing on-disk source identity verification and atomic replacement remain in force. A private shared per-user write coordination lock serializes physical commits across the four apps; simultaneous saves fail with a retryable conflict instead of racing each other. A dead writer's lock can be recovered with exclusive reaping. An interrupted reaper, PID reuse, or an unsupported local filesystem can conservatively block saves; the lock must not be manually cleared while an application may be saving. No network service or arbitrary renderer-controlled process launch is introduced. External non-EX applications are still subject to the existing non-CAS filesystem limitation.
+- The suite keeps all existing file handlers as alternatives without forcing user OS defaults.
 
-- Three fixed --ex-editor=writer/sheets/slides selectors start a native modern-format blank document without the suite home. A supplied file takes precedence: its actual format determines the editor. The shared main-owned instance/profile broker enforces authorization, duplicate source detection, recovery and quit protection.
-- Home product cards, tabs, and titlebar use the corresponding approved PNG, without a colored backing tile. Windows/Linux document windows use native component icons; Windows sets per-editor AppUserModelID and relaunch icon/command.
-- Windows installer creates three Start-menu shortcuts with independent ICOs and uses the component ICO for the six native-format ProgIDs. Existing associations remain optional; no user default is forced.
-- Linux DEB installs the three application desktop entries and per-size icons. The system's global MIME icon themes are not overridden.
-- macOS suite bundle registers the six file-type icons and includes three thin, separately signed launcher bundles. DMG presents the suite and three sibling launcher apps for copying into Applications. ZIP includes launchers in Contents/Helpers. Each forwards to the single shared suite process; the one persistent Dock icon follows the focused editor, rather than three simultaneous Dock processes. Full process-isolated native application identities would require additional brokered multi-process work.
-- Preserve original art, shared engine, existing eight file handlers, profile, recovery data and prior releases.
+## Native distribution
 
-## Validation and pending platform gates
+- macOS: four complete sibling .app bundles in the DMG and portable ZIP. Each dedicated editor has its own actual Electron main executable, CFBundleIdentifier, helper bundle identifiers, icons and document declarations. The old native forwarding stub is removed. Each app can be copied independently into Applications, including without the suite. The bundle is ad-hoc signed, not notarized. Complete runtimes increase the package size.
+- Windows: one suite installer with four actual executables; EX Writer.exe, EX Sheets.exe and EX Slides.exe carry independent native icons, taskbar AppUserModelIDs and Start-menu shortcuts. The six existing native document ProgIDs point directly to the proper editor. All four executables share installed immutable runtime resources; separate standalone MSI/EXE installers and independent uninstall entries are not part of this change.
+- Linux: distinct native executable paths and WM/desktop identities with shared immutable runtime resources and an independent desktop entry and wrapper per editor. Hard links avoid duplicate runtime binary storage. The DEB remains a suite package with shared installation/uninstallation.
+- No sandbox relaxation, new dependency, source-brand redraw or old release asset changes.
 
-The earlier PR #11 passed Linux but failed Windows shortcut validation because the shell expanded an 8.3 path to its long path, and failed macOS compilation because an unavailable NSTask convenience selector was used. The integrated candidate verifies actual installed file identity and uses NSTask launchAndReturnError. It adds byte verification for all platform launcher icons and file association icon declarations. These Windows/macOS fixes require native CI; local Linux cannot establish their success.
+## Verification and promotion gate
 
-Local: all 49 source hashes, 18/18 targeted tests, TypeScript/architecture and full desktop build passed. Real sandboxed Linux editor launch smoke 3/3 verifies the actual loaded component PNGs, cold/secondary launches and duplicate-source routing. Existing product window regression 6/6 passed. Dependencies restored from the existing lockfile after historical dependency directories were cleaned. No new dependency, source art or release version change.
+Local Seoul build/typecheck/architecture and targeted identity, IPC, association, write coordination and release tests passed. Real sandboxed development launches concurrently ran the suite, Writer, Sheets, Slides as four distinct main processes with four separate userData/sessionData roots. The same-editor file forwarding and duplicate handling passed; quitting Writer left the other three alive. The final suite routing/native distribution candidate still requires exact-source packaged verification.
+
+The native installer CI now launches all four installed applications together, verifies distinct PIDs/profiles, native executable/association identity, actual format/branding, default suite-to-editor launch, save/reopen of a real XLSX through the dedicated handler, same-app duplicate protection, and independently closing Writer. The release assembly rejects installer evidence missing these gates. Physical desktop Dock/taskbar behavior and platform-specific install acceptance remain subject to native verification; do not publish before the exact candidate passes all three runners.

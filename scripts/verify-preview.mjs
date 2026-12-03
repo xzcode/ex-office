@@ -19,8 +19,8 @@ const manifest=JSON.parse(await readFile(manifestPath,'utf8')),prefix=manifestPa
 assert(manifest.schema===1&&manifest.channel==='development-preview'&&manifest.formalRelease===false,'Not a generated preview');
 assert(manifest.platform===process.platform&&manifest.arch===process.arch,'Wrong native platform');
 assert(/^Office-EX-\d+\.\d+\.\d+-dev\.\d+-[a-z0-9]+-[a-z0-9]+$/.test(basename(prefix)),'Invalid preview name');
-assert(manifest.appFolder===(process.platform==='darwin'?'Office EX.app':basename(prefix)),'Unexpected app folder');
-const expectedExecutable=process.platform==='darwin'?'Contents/MacOS/Office EX':process.platform==='win32'?'Office EX.exe':'office-ex';
+assert(manifest.appFolder===basename(prefix),'Unexpected app folder');
+const expectedExecutable=process.platform==='darwin'?'Office EX.app/Contents/MacOS/Office EX':process.platform==='win32'?'Office EX.exe':'office-ex';
 assert(manifest.executable===expectedExecutable,'Unexpected executable');
 const hash=async path=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
 const sums=await readFile(prefix+'.SHA256SUMS','utf8'),seen=new Set();
@@ -49,7 +49,7 @@ try{
   else{assert(info.isFile(),'Unexpected special file');actual.push({path:rel,bytes:info.size,sha256:await hash(path)});}
  }}
  await visit(folder);assert.deepEqual(actual,manifest.files,'Extracted file tree mismatch');record('Archive checksum and every packaged file/link verified');
- const appDir=process.platform==='darwin'?join(folder,'Contents','Resources','app'):join(folder,'resources','app');
+ const appDir=process.platform==='darwin'?join(folder,'Office EX.app','Contents','Resources','app'):join(folder,'resources','app');
  const appPackage=JSON.parse(await readFile(join(appDir,'package.json'),'utf8'));assert.equal(appPackage.version,manifest.version);
  assert.equal(appPackage.main,'dist/desktop/main.cjs');assert.ok(actual.some(f=>f.path.endsWith('/dist/licenses/THIRD_PARTY_NOTICES.md')));
  await prepareTabbedProfile(profile);
@@ -77,7 +77,7 @@ try{
  assert.equal(await page.locator('#about-version').textContent(),manifest.version);
  await page.locator('#about-dialog button[value=close]').click();
  assert.equal(await page.locator('.product-card').count(),3);assert.equal(await page.locator('.internal-drafts').evaluate(el=>el.open),false);
- if(process.platform==='darwin')assert.equal(await hash(join(folder,'Contents','Resources','office-ex.icns')),await hash(join(appDir,'dist','desktop','branding','office-ex.icns')));
+ if(process.platform==='darwin')assert.equal(await hash(join(folder,'Office EX.app','Contents','Resources','office-ex.icns')),await hash(join(appDir,'dist','desktop','branding','office-ex.icns')));
  if(process.platform==='darwin'){
   const nativeTitlebar=await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];return {buttons:w.getWindowButtonPosition(),window:w.getBounds(),content:w.getContentBounds()};});
   assert.ok(nativeTitlebar.buttons&&nativeTitlebar.buttons.x>=8&&nativeTitlebar.buttons.x<=26&&nativeTitlebar.buttons.y>=8&&nativeTitlebar.buttons.y<=28);

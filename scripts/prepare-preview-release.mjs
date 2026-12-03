@@ -42,6 +42,7 @@ export async function preparePreviewRelease(artifacts,target,version,tag,source,
   for(const format of ['DOC','DOCX','XLS','XLSX','PPT','PPTX'])assert(verification.checks.includes('Packaged create, native save, parse and reopen '+format),'Missing native format check '+format);
   assert(verification.checks.includes('Product branding, native icon assets, real version, About and native-format home verified'),'Missing product identity check');
   assert(install.installer===stem+installerExt&&install.sha256===sums.get(stem+installerExt)&&install.checks.includes('Native uninstall / removal completes')&&install.checks.includes('Installed product identity and icon assets verified'),'Installer evidence mismatch');
+  assert(install.checks.includes('Suite and all three installed editors run concurrently as independent native processes and profiles')&&install.checks.includes('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running')&&install.checks.includes('Suite default native launch opens the separate editor process'),'Independent application evidence missing');
   for(const name of expected){await copyFile(join(artifact,name),join(dir,name));output.push(name);}
   if(manifest.fileAssociations!==undefined){
    assert.deepEqual(manifest.fileAssociations,['doc','docx','xls','xlsx','ppt','pptx','pdf','oex'],'Association coverage mismatch');

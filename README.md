@@ -24,7 +24,7 @@ This is a development preview, not a production release. The Windows installer i
 
 ## Applications
 
-EX Office is the shared suite. Its three application identities are **EX Writer**, **EX Sheets**, and **EX Slides**. The development branch adds three native launch targets, one shared runtime/profile and editor-specific windows. Published dev.6 does not yet include the new launchers. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for the staged separation plan. The development candidate consumes the approved EX Brand V2.4 suite and three distinct component icons.
+EX Office is the suite and launcher for **EX Writer**, **EX Sheets**, and **EX Slides**. The development candidate provides distinct native application executables, processes, application IDs, profiles, file associations and icons. The default installed suite routes native documents to the corresponding editor; explicit tabbed mode remains available. Published dev.6 does not yet include this separation. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for platform-specific packaging and verification status. Approved EX Brand V2.4 artwork is retained.
 
 ## Features
 
