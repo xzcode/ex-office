@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {editorLaunchers,editorArgument,editorExecutable,linuxEditorEntry,linuxEditorFile,windowsEditorShortcuts,macEditorProperties} from '../scripts/editor-launchers.mjs';
 import {fileTypes,macDocumentDeclarations} from '../scripts/file-associations.mjs';
 test('Platform launcher declarations target independent executables, advertise only their formats and retain suite association identity',()=>{
@@ -21,4 +22,12 @@ test('Platform launcher declarations target independent executables, advertise o
  }
  assert.equal(windowsEditorShortcuts().trim().split('\r\n').length,3);
  assert.doesNotMatch(windowsEditorShortcuts(),/UserChoice|DefaultDirName/);
+});
+
+test('Windows icon writer admits exactly the suite and dedicated executable/icon pairs',()=>{
+ const source=readFileSync(new URL('../scripts/set-windows-icon.ps1',import.meta.url),'utf8');
+ const block=source.match(/\$expectedIcons = @\{([\s\S]*?)\}/)?.[1];assert.ok(block);
+ const pairs=Object.fromEntries([...block.matchAll(/'([^']+)'\s*=\s*'([^']+)'/g)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(pairs,{'Office EX.exe':'office-ex.ico',...Object.fromEntries(editorLaunchers.map(e=>[editorExecutable(e,'win32'),e.brandKey+'.ico']))});
+ assert.ok(source.includes('$expectedIcons.ContainsKey($exeName)')&&source.includes('$expectedIcons[$exeName] -ne $icoName'));
 });

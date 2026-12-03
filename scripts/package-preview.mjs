@@ -57,13 +57,15 @@ try{
  else{
   await cp(electronRoot,stage,{recursive:true,verbatimSymlinks:true});
   await rename(join(stage,platform==='win32'?'electron.exe':'electron'),join(stage,executableName));
-  if(platform==='win32')run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',join(stage,executableName),'-Icon',resolve('dist/desktop/branding/office-ex.ico')]);
   if(platform==='linux')await chmod(join(stage,'chrome-sandbox'),0o755); // do not ship a setuid root executable
   for(const editor of editorLaunchers){
    const target=join(stage,editorExecutable(editor,platform));
    if(platform==='linux')await link(join(stage,executableName),target);
    else{await copyFile(join(stage,executableName),target);run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',target,'-Icon',resolve('dist/desktop/branding/'+editor.brandKey+'.ico')]);}
   }
+  // Clone the pristine executable before rewriting any PE resources so
+  // each application's icon resources are derived independently.
+  if(platform==='win32')run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',join(stage,executableName),'-Icon',resolve('dist/desktop/branding/office-ex.ico')]);
  }
  const resources=platform==='darwin'?join(stage,'Contents','Resources'):join(stage,'resources'),appDir=join(resources,'app');
  await rm(join(resources,'default_app.asar'),{force:true});

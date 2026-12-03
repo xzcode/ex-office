@@ -8,7 +8,18 @@ $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Native Windows build required' }
 $exePath = (Resolve-Path -LiteralPath $Executable).Path
 $icoPath = (Resolve-Path -LiteralPath $Icon).Path
-if ([IO.Path]::GetFileName($exePath) -ne 'Office EX.exe') { throw 'Expected staged Office EX executable' }
+# Allow only our four native executable/approved icon pairs.
+$expectedIcons = @{
+  'Office EX.exe' = 'office-ex.ico'
+  'EX Writer.exe' = 'word-ex.ico'
+  'EX Sheets.exe' = 'excel-ex.ico'
+  'EX Slides.exe' = 'powerpoint-ex.ico'
+}
+$exeName = [IO.Path]::GetFileName($exePath)
+$icoName = [IO.Path]::GetFileName($icoPath)
+if (!$expectedIcons.ContainsKey($exeName) -or $expectedIcons[$exeName] -ne $icoName) {
+  throw 'Expected an approved staged EX Office executable and its corresponding icon'
+}
 Add-Type -TypeDefinition @'
 using System;
 using System.IO;
