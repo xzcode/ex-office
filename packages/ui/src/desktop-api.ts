@@ -3,7 +3,7 @@ import type { LanguagePreference, RegionalPreference, DocumentLanguagePreference
 export interface PublicSettings { version:2;theme:'system'|'light'|'dark';language:LanguagePreference;region:RegionalPreference;documentLanguage:DocumentLanguagePreference;openInTabs:boolean;recent:{id:string;name:string;lastUsedAt?:number}[] }
 export interface RecoveryItem { version:1;id:string;documentId:string;contentId:string;revision:number;createdAt:number;sha256:string;byteLength:number }
 export interface OpenFileResult {token:string;documentId:string;name:string;bytes:Uint8Array;duplicate:boolean}
-export interface TabState {id:string;title:string;dirty:boolean;revision:number}
+export interface TabState {id:string;title:string;dirty:boolean;revision:number;brandKind?:'writer'|'sheets'|'slides'}
 export type PrintRequest = {kind:'document';documentId:string;revision:number;contentId:string;bytes:Uint8Array;sourceToken?:string} | {kind:'pdf';documentId:string;revision:number;sourceToken:string};
 export interface NewDocumentRequest {kind:'writer'|'sheets'|'slides';format:'oex'|'docx'|'doc'|'xlsx'|'xls'|'pptx'|'ppt'}
 export type WindowInitial={kind:'file';file:OpenFileResult}|{kind:'new';request:NewDocumentRequest}|{kind:'recovery';bytes:Uint8Array};

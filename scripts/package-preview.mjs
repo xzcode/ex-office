@@ -73,7 +73,7 @@ try{
   // Electron treats a main executable still named Electron as an unpackaged app on macOS.
   await rename(join(stage,'Contents','MacOS','Electron'),join(stage,'Contents','MacOS',executableName));
   for(const [key,value]of [['CFBundleExecutable',executableName],['CFBundleName','Office EX'],['CFBundleDisplayName','Office EX'],['CFBundleIconFile','office-ex.icns'],['CFBundleIdentifier','com.officex.preview'],['CFBundleShortVersionString',version.split('-')[0]],['CFBundleVersion',version.split('-')[0]]]){if(spawnSync('/usr/libexec/PlistBuddy',['-c','Print :'+key,plist],{stdio:'ignore'}).status===0)run('/usr/libexec/PlistBuddy',['-c','Set :'+key+' '+value,plist]);else run('/usr/libexec/PlistBuddy',['-c','Add :'+key+' string '+value,plist]);}
-  await copyFile('dist/desktop/branding/office-ex.icns',join(resources,'office-ex.icns'));
+  for(const brand of ['office-ex','word-ex','excel-ex','powerpoint-ex'])await copyFile('dist/desktop/branding/'+brand+'.icns',join(resources,brand+'.icns'));
   // Use plutil's typed XML insertion, before ad-hoc signing. Replacing
   // inherited Electron declarations avoids claiming unrelated types.
   for(const [key,value]of Object.entries(macDocumentDeclarations())){

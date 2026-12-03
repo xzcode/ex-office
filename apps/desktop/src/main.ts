@@ -28,12 +28,13 @@ const ownsProfile = app.requestSingleInstanceLock();
 if(!ownsProfile)app.quit();
 interface AppWindow {
  window:BrowserWindow;role:'home'|'document';tabs:Map<string,TabState>;ids:Set<string>;
- allowClose:boolean;closeRequested:boolean;ready:boolean;initial?:WindowInitial;
+ allowClose:boolean;closeRequested:boolean;ready:boolean;initial?:WindowInitial;brandKind?:TabState['brandKind'];
 }
 const windows=new Map<number,AppWindow>();
 let homeWindow:AppWindow|undefined,homeOpening:Promise<AppWindow>|undefined;
 let quitRequested=false,drainingFiles=false;
 let makeWindow:((role:AppWindow['role'])=>AppWindow)|undefined;
+let applyWindowBrand:(ctx:AppWindow)=>void=()=>{};
 function context(owner:BrowserWindow):AppWindow{
  const ctx=windows.get(owner.id);if(!ctx||ctx.window!==owner||owner.isDestroyed())throw new OfficeError('cancelled','The document window was closed');return ctx;
 }
@@ -358,7 +359,7 @@ function installIpc():void {
     if([...ctx.tabs.keys()].some(id=>!next.some(t=>t.id===id)))throw new OfficeError('conflict','Release document before removing session');
     if(ctx.role==='document'&&ctx.ids.size&&next.some(t=>!ctx.ids.has(t.id)))throw new OfficeError('unsafe','Independent window document identity changed');
     ctx.tabs.clear();for(const tab of next){ctx.tabs.set(tab.id,tab);ctx.ids.add(tab.id);}
-    if(ctx.role==='document'&&next[0])ctx.window.setTitle(next[0].title+' — Office EX');
+    if(ctx.role==='document'&&next[0]){ctx.window.setTitle(next[0].title+' — Office EX');ctx.brandKind=next[0].brandKind;applyWindowBrand(ctx);}
   });
   handle('office:save-draft',async(event,candidate)=>saveEditable('oex',candidate,trusted(event)));
   handle('office:save-docx',async(event,candidate)=>saveEditable('docx',candidate,trusted(event)));
@@ -444,7 +445,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
   await recovery.cleanupStaging();await backups.cleanupStaging();
   nativeTheme.themeSource=settings.value().theme;
   const bundle=resolve(__dirname,'../ui');
-  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf.worker.mjs','fonts.css','office-ex.png']);
+  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf.worker.mjs','fonts.css','office-ex.png','word-ex.png','excel-ex.png','powerpoint-ex.png']);
   protocol.handle('office-ex',request=>{
     const url=new URL(request.url);const resource=resources.get(url.pathname==='/'?'/index.html':url.pathname);
     if(!localOrigin(url)||!resource||request.method!=='GET'||url.search||url.hash)return new Response('',{status:404});
@@ -459,6 +460,9 @@ if(ownsProfile)app.whenReady().then(async()=>{
   printPdf=await createPdfPrinter(bundle,join(__dirname,'pdf-printer-preload.cjs'));
   const appIconPath=join(__dirname,'branding','office-ex-512.png'),appIcon=nativeImage.createFromPath(appIconPath);
   if(appIcon.isEmpty())throw new OfficeError('invalid','Missing packaged Office EX icon');
+  const componentIcons={writer:nativeImage.createFromPath(join(__dirname,'branding','word-ex-512.png')),sheets:nativeImage.createFromPath(join(__dirname,'branding','excel-ex-512.png')),slides:nativeImage.createFromPath(join(__dirname,'branding','powerpoint-ex-512.png'))};
+  if(Object.values(componentIcons).some(icon=>icon.isEmpty()))throw new OfficeError('invalid','Missing packaged Office component icon');
+  applyWindowBrand=ctx=>{if(ctx.window.isDestroyed())return;const icon=ctx.role==='document'&&ctx.brandKind?componentIcons[ctx.brandKind]:appIcon;if(process.platform==='darwin'){if(ctx.window.isFocused())app.dock?.setIcon(icon);}else ctx.window.setIcon(icon);};
   if(process.platform==='darwin')app.dock?.setIcon(appIcon);
   app.setAboutPanelOptions({applicationName:'Office EX',applicationVersion:app.getVersion(),version:app.getVersion(),copyright:'Office EX contributors · MIT',iconPath:appIconPath});
   installIpc();installMenu();
@@ -467,6 +471,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
     const window=new BrowserWindow({width:1280,height:840,minWidth:880,minHeight:600,show:false,title:'Office EX',icon:appIcon,backgroundColor:'#f7f8fa',...(process.platform==='darwin'?{titleBarStyle:'hidden' as const,trafficLightPosition:{x:14,y:18}}:{}),webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged}});
     const ctx:AppWindow={window,role,tabs:new Map(),ids:new Set(),allowClose:false,closeRequested:false,ready:false};
     windows.set(window.id,ctx);
+    window.on('focus',()=>applyWindowBrand(ctx));
     window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     window.webContents.on('will-navigate',event=>event.preventDefault());
     window.webContents.on('will-attach-webview',event=>event.preventDefault());

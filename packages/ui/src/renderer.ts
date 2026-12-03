@@ -56,7 +56,8 @@ function task<T>(id:string,type:WorkerType,payload:{bytes?:Uint8Array;filename?:
 
   });
 }
-async function syncTabs():Promise<void>{unwrap(await bridge.updateTabs([...tabs.values()].map(tab=>({id:tab.id,title:displayTitle(tab),dirty:tab.session?.dirty??tab.compatibility?.dirty??false,revision:tab.session?.revision??tab.compatibility?.revision??0}))));}
+function brandKind(tab:Tab|undefined):DocumentKind|undefined{if(!tab)return;const kind=tab.session?.snapshot().document.kind;if(kind)return kind;const ext=(tab.format??tab.name.split('.').pop()??'').toLowerCase();return ext==='doc'||ext==='docx'?'writer':ext==='xls'||ext==='xlsx'?'sheets':ext==='ppt'||ext==='pptx'?'slides':undefined;}
+async function syncTabs():Promise<void>{unwrap(await bridge.updateTabs([...tabs.values()].map(tab=>({id:tab.id,title:displayTitle(tab),dirty:tab.session?.dirty??tab.compatibility?.dirty??false,revision:tab.session?.revision??tab.compatibility?.revision??0,brandKind:brandKind(tab)}))));}
 function applyTheme():void{const dark=settings.theme==='dark'||settings.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches;document.documentElement.dataset.theme=dark?'dark':'light';document.documentElement.lang=uiLocale();document.documentElement.dir=localeDirection(uiLocale());}
 function applyLanguage():void{
   for(const node of document.querySelectorAll<HTMLElement>('[data-i18n]')){const key=node.dataset.i18n;if(isMessageKey(key))node.textContent=t(key);}
@@ -127,6 +128,7 @@ function showHome(section:HomeSection):void{
  if(composing){notify('finishComposition');return;}if(!flushInputs())return;releaseSheetCalculation();active=null;homeSection=section;render();
 }
 function chrome():void{
+ const icon=document.querySelector<HTMLImageElement>('#home .brand-icon');const kind=brandKind(current());const brand=kind==='writer'?'word-ex':kind==='sheets'?'excel-ex':kind==='slides'?'powerpoint-ex':'office-ex';if(icon)icon.src='./'+brand+'.png';
   const list=$('#tablist');list.replaceChildren();
   for(const tab of tabs.values()){
     const element=document.createElement('div');element.className='tab';element.setAttribute('role','tab');element.setAttribute('aria-selected',String(tab.id===active));element.tabIndex=0;

@@ -21,3 +21,5 @@ test('M7.5 all eight types have consistent alternative native handler declaratio
  assert.match(mac.CFBundleDocumentTypes,/<string>Viewer<\/string><key>LSHandlerRank<\/key><string>Alternate<\/string><key>LSItemContentTypes<\/key><array><string>com.adobe.pdf/);
  assert.match(mac.UTExportedTypeDeclarations,/<string>com.officex.preview.draft<\/string>/);
 });
+
+test('Office documents use distinct component icons',()=>{const win=windowsRegistry(),mac=macDocumentDeclarations();for(const name of ['word-ex','excel-ex','powerpoint-ex']){assert.ok(win.includes(name+'.ico'));assert.ok(mac.CFBundleDocumentTypes.includes(name+'.icns'));}});

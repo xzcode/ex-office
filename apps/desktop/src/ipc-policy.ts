@@ -77,11 +77,12 @@ export function parseTabStates(value: unknown): TabState[] {
   if (!Array.isArray(value) || value.length > IPC_MAX_TABS) throw new OfficeError('limit', 'Too many document tabs');
   const ids = new Set<string>();
   return value.map(candidate => {
-    const item = fields(candidate, ['id', 'title', 'dirty', 'revision']);
+    const item = fields(candidate, ['id', 'title', 'dirty', 'revision', 'brandKind']);
     ipcId(item.id); string(item.title, 1024, 'tab title'); revision(item.revision);
     if (typeof item.dirty !== 'boolean' || ids.has(item.id)) invalid('Invalid or duplicate tab metadata');
+    if(item.brandKind!==undefined&&item.brandKind!=='writer'&&item.brandKind!=='sheets'&&item.brandKind!=='slides')invalid('Invalid tab brand kind');
     ids.add(item.id);
-    return { id: item.id, title: item.title, dirty: item.dirty, revision: item.revision };
+    return { id: item.id, title: item.title, dirty: item.dirty, revision: item.revision, ...(item.brandKind===undefined?{}:{brandKind:item.brandKind}) };
   });
 }
 export interface DraftSaveRequest { documentId: string; sourceToken?: string; bytes: Uint8Array; revision: number; contentId: string; saveAs: boolean; title: string; recoveryCopy?:true }
