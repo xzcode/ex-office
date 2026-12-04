@@ -9,8 +9,8 @@ export const registeredApplicationName='Office EX Preview';
 export const windowsCapabilities='Software\\OfficeEXPreview\\Capabilities';
 const q=s=>'"'+s.replaceAll('"','""')+'"';
 export const progId=extension=>'OfficeEXPreview.'+extension;
-export const windowsDocumentExecutable=extension=>['doc','docx'].includes(extension)?'EX Writer.exe':['xls','xlsx'].includes(extension)?'EX Sheets.exe':['ppt','pptx'].includes(extension)?'EX Slides.exe':'Office EX.exe';
-export const documentBrand=extension=>['doc','docx'].includes(extension)?'word-ex':['xls','xlsx'].includes(extension)?'excel-ex':['ppt','pptx'].includes(extension)?'powerpoint-ex':'office-ex';
+export const windowsDocumentExecutable=extension=>['doc','docx'].includes(extension)?'EX DOC.exe':['xls','xlsx'].includes(extension)?'EX XLS.exe':['ppt','pptx'].includes(extension)?'EX PPT.exe':'Office EX.exe';
+export const documentBrand=extension=>['doc','docx'].includes(extension)?'doc-ex':['xls','xlsx'].includes(extension)?'xls-ex':['ppt','pptx'].includes(extension)?'ppt-ex':'office-ex';
 export const desktopEntry=()=>['[Desktop Entry]','Type=Application','Name='+applicationName,'Exec=office-ex-preview %F','Terminal=false','Icon=office-ex-preview','StartupWMClass=EX Office','Categories=Office;','MimeType='+fileTypes.map(f=>f.mime).join(';')+';',''].join('\n');
 export const mimePackage=()=> '<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info"><mime-type type="application/x-office-ex"><comment>EX Office draft</comment><glob pattern="*.oex"/></mime-type></mime-info>\n';
 export function windowsRegistry(){

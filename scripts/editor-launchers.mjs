@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 /** Independent native executables and bundle identities; shared build source.
- * Brand keys identify the exact approved EX Brand V2.4 export files. */
+ * Brand keys identify the exact approved EX Brand V2.5 export files. */
 import {fileTypes} from './file-associations.mjs';
 export const editorLaunchers=Object.freeze([
- {kind:'writer',name:'EX Writer',slug:'ex-writer',appId:'com.officex.preview.writer',format:'docx',extensions:['doc','docx'],brandKey:'word-ex'},
- {kind:'sheets',name:'EX Sheets',slug:'ex-sheets',appId:'com.officex.preview.sheets',format:'xlsx',extensions:['xls','xlsx'],brandKey:'excel-ex'},
- {kind:'slides',name:'EX Slides',slug:'ex-slides',appId:'com.officex.preview.slides',format:'pptx',extensions:['ppt','pptx'],brandKey:'powerpoint-ex'}
+ {kind:'writer',name:'EX DOC',slug:'ex-doc',appId:'com.officex.preview.writer',format:'docx',extensions:['doc','docx'],brandKey:'doc-ex'},
+ {kind:'sheets',name:'EX XLS',slug:'ex-xls',appId:'com.officex.preview.sheets',format:'xlsx',extensions:['xls','xlsx'],brandKey:'xls-ex'},
+ {kind:'slides',name:'EX PPT',slug:'ex-ppt',appId:'com.officex.preview.slides',format:'pptx',extensions:['ppt','pptx'],brandKey:'ppt-ex'}
 ].map(x=>Object.freeze({...x,extensions:Object.freeze(x.extensions)})));
 export const editorArgument=editor=>'--ex-editor='+editor.kind;
 export const editorExecutable=(editor,platform)=>platform==='darwin'?editor.name+'.app/Contents/MacOS/'+editor.name:platform==='win32'?editor.name+'.exe':editor.slug;

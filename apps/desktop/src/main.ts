@@ -534,7 +534,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
   await recovery.cleanupStaging();await backups.cleanupStaging();
   nativeTheme.themeSource=settings.value().theme;
   const bundle=resolve(__dirname,'../ui');
-  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf.worker.mjs','fonts.css','office-ex.png','word-ex.png','excel-ex.png','powerpoint-ex.png']);
+  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf.worker.mjs','fonts.css','office-ex.png','doc-ex.png','xls-ex.png','ppt-ex.png']);
   protocol.handle('office-ex',request=>{
     const url=new URL(request.url);const resource=resources.get(url.pathname==='/'?'/index.html':url.pathname);
     if(!localOrigin(url)||!resource||request.method!=='GET'||url.search||url.hash)return new Response('',{status:404});
@@ -556,7 +556,8 @@ if(ownsProfile)app.whenReady().then(async()=>{
    // Dock and taskbar represent the actual application, never its focused document.
    if(process.platform!=='darwin')ctx.window.setIcon(appIcon);
   };
-  if(process.platform==='darwin')app.dock?.setIcon(appIcon);
+  // Packaged macOS apps must use their native bundle icon, not a runtime UI PNG.
+  if(process.platform==='darwin'&&!app.isPackaged)app.dock?.setIcon(appIcon);
   app.setAboutPanelOptions({applicationName:identity.name,applicationVersion:app.getVersion(),version:app.getVersion(),copyright:'EX Office contributors · MIT',iconPath:appIconPath});
   installIpc();installMenu();
   makeWindow=(role:AppWindow['role']):AppWindow=>{

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {assertProcessRelationship} from '../scripts/native-process-evidence.mjs';
 
 test('Windows accepts only an actual native child of its own Playwright shell',()=>{
- const rows=[{ProcessId:1924,ParentProcessId:5788,Name:'EX Writer.exe',ExecutablePath:'C:\\test\\EX Writer.exe'},{ProcessId:5788,Name:'cmd.exe',ExecutablePath:'C:\\Windows\\System32\\cmd.exe'}];
+ const rows=[{ProcessId:1924,ParentProcessId:5788,Name:'EX DOC.exe',ExecutablePath:'C:\\test\\EX DOC.exe'},{ProcessId:5788,Name:'cmd.exe',ExecutablePath:'C:\\Windows\\System32\\cmd.exe'}];
  assert.equal(assertProcessRelationship('win32',1924,5788,rows),rows[0]);
  assert.equal(assertProcessRelationship('win32',1924,1924,rows),rows[0]);
  assert.throws(()=>assertProcessRelationship('win32',1924,9999,rows),/wrapper/);

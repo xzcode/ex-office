@@ -1,13 +1,13 @@
 # EX Office — independent applications and distribution
 
-2026-12-03. One repository, four independently running native application identities. This supersedes the V2.4 thin-launcher implementation (PR #12). Approved V2.4 brand bytes, existing engine, dependencies, persisted native format IDs, and historical releases are unchanged.
+2026-12-03. One repository, four independently running native application identities. This supersedes the V2.4 thin-launcher implementation (PR #12). The owner-selected V2.5 component icons, existing engine, dependencies, persisted native format IDs, and historical releases are unchanged.
 
 | Application | Formats | Bundle / App ID | Export |
 |---|---|---|---|
 | EX Office | Suite launcher, PDF, OEX | com.officex.preview | office-ex |
-| EX Writer | DOC, DOCX | com.officex.preview.writer | word-ex |
-| EX Sheets | XLS, XLSX | com.officex.preview.sheets | excel-ex |
-| EX Slides | PPT, PPTX | com.officex.preview.slides | powerpoint-ex |
+| EX DOC | DOC, DOCX | com.officex.preview.writer | doc-ex |
+| EX XLS | XLS, XLSX | com.officex.preview.sheets | xls-ex |
+| EX PPT | PPT, PPTX | com.officex.preview.slides | ppt-ex |
 
 ## Independent execution and storage (UI-01, FS-01/02/03, SEC-01)
 
@@ -20,7 +20,7 @@
 ## Native distribution
 
 - macOS: four complete sibling .app bundles in the DMG and portable ZIP. Each dedicated editor has its own actual Electron main executable, CFBundleIdentifier, helper bundle identifiers, icons and document declarations. The old native forwarding stub is removed. Each app can be copied independently into Applications, including without the suite. The bundle is ad-hoc signed, not notarized. Complete runtimes increase the package size.
-- Windows: one suite installer with four actual executables; EX Writer.exe, EX Sheets.exe and EX Slides.exe carry independent native icons, taskbar AppUserModelIDs and Start-menu shortcuts. The six existing native document ProgIDs point directly to the proper editor. All four executables share installed immutable runtime resources; separate standalone MSI/EXE installers and independent uninstall entries are not part of this change.
+- Windows: one suite installer with four actual executables; EX DOC.exe, EX XLS.exe and EX PPT.exe carry independent native icons, taskbar AppUserModelIDs and Start-menu shortcuts. The six existing native document ProgIDs point directly to the proper editor. All four executables share installed immutable runtime resources; separate standalone MSI/EXE installers and independent uninstall entries are not part of this change.
 - Linux: distinct native executable paths and WM/desktop identities with shared immutable runtime resources and an independent desktop entry and wrapper per editor. Hard links avoid duplicate runtime binary storage. The DEB remains a suite package with shared installation/uninstallation.
 - No sandbox relaxation, new dependency, source-brand redraw or old release asset changes.
 

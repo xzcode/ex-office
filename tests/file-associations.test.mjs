@@ -22,4 +22,4 @@ test('M7.5 all eight types have consistent alternative native handler declaratio
  assert.match(mac.UTExportedTypeDeclarations,/<string>com.officex.preview.draft<\/string>/);
 });
 
-test('Office documents use distinct component icons',()=>{const win=windowsRegistry(),mac=macDocumentDeclarations();for(const name of ['word-ex','excel-ex','powerpoint-ex']){assert.ok(win.includes(name+'.ico'));assert.ok(mac.CFBundleDocumentTypes.includes(name+'.icns'));}});
+test('Office documents use distinct component icons',()=>{const win=windowsRegistry(),mac=macDocumentDeclarations();for(const name of ['doc-ex','xls-ex','ppt-ex']){assert.ok(win.includes(name+'.ico'));assert.ok(mac.CFBundleDocumentTypes.includes(name+'.icns'));}});

@@ -5,9 +5,9 @@ import {readFileSync} from 'node:fs';
 import {editorLaunchers,editorArgument,editorExecutable,linuxEditorEntry,linuxEditorFile,windowsEditorShortcuts,macEditorProperties} from '../scripts/editor-launchers.mjs';
 import {fileTypes,macDocumentDeclarations} from '../scripts/file-associations.mjs';
 test('Platform launcher declarations target independent executables, advertise only their formats and retain suite association identity',()=>{
- assert.deepEqual(editorLaunchers.map(e=>e.name),['EX Writer','EX Sheets','EX Slides']);
+ assert.deepEqual(editorLaunchers.map(e=>e.name),['EX DOC','EX XLS','EX PPT']);
  assert.equal(new Set(editorLaunchers.map(e=>e.appId)).size,3);
- assert.deepEqual(editorLaunchers.map(e=>e.brandKey),['word-ex','excel-ex','powerpoint-ex']);
+ assert.deepEqual(editorLaunchers.map(e=>e.brandKey),['doc-ex','xls-ex','ppt-ex']);
  assert.deepEqual(editorLaunchers.flatMap(e=>e.extensions),['doc','docx','xls','xlsx','ppt','pptx']);
  for(const e of editorLaunchers){
   const desktop=linuxEditorEntry(e);assert.ok(desktop.includes('Icon='+e.slug+'-preview'));assert.ok(desktop.includes('Exec='+e.slug+'-preview %F')&&desktop.includes('StartupWMClass='+e.name));

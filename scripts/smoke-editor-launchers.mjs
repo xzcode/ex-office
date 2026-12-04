@@ -56,7 +56,7 @@ try{
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
- assert.equal(await page.title(),'Budget test.xlsx — EX Sheets');
+ assert.equal(await page.title(),'Budget test.xlsx — EX XLS');
  const count=sheets.windows().length;await secondary(sheetEditor,fixture);await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,count);
  console.log('PASS same-editor second launch and duplicate file handling');
  if(installed){
@@ -66,7 +66,7 @@ try{
   assert.equal(await suite.locator('.tab').count(),0);
   console.log('PASS suite launches the installed standalone Sheets application');
  }
- await close('writer');assert.equal(await sheets.evaluate(({app})=>app.getName()),'EX Sheets');assert.equal(await apps.get('slides').evaluate(({app})=>app.getName()),'EX Slides');assert.equal(await apps.get('suite').evaluate(({app})=>app.getName()),'EX Office');
+ await close('writer');assert.equal(await sheets.evaluate(({app})=>app.getName()),'EX XLS');assert.equal(await apps.get('slides').evaluate(({app})=>app.getName()),'EX PPT');assert.equal(await apps.get('suite').evaluate(({app})=>app.getName()),'EX Office');
  console.log('PASS independent quit leaves all other application processes alive');
  for(const key of [...apps.keys()])await close(key);
 }finally{

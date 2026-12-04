@@ -11,9 +11,9 @@ $icoPath = (Resolve-Path -LiteralPath $Icon).Path
 # Allow only our four native executable/approved icon pairs.
 $expectedIcons = @{
   'Office EX.exe' = 'office-ex.ico'
-  'EX Writer.exe' = 'word-ex.ico'
-  'EX Sheets.exe' = 'excel-ex.ico'
-  'EX Slides.exe' = 'powerpoint-ex.ico'
+  'EX DOC.exe' = 'doc-ex.ico'
+  'EX XLS.exe' = 'xls-ex.ico'
+  'EX PPT.exe' = 'ppt-ex.ico'
 }
 $exeName = [IO.Path]::GetFileName($exePath)
 $icoName = [IO.Path]::GetFileName($icoPath)

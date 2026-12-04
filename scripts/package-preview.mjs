@@ -81,7 +81,7 @@ try{
   // Electron treats a main executable still named Electron as an unpackaged app on macOS.
   await rename(join(stage,'Contents','MacOS','Electron'),join(stage,'Contents','MacOS',executableName));
   for(const [key,value]of [['CFBundleExecutable',executableName],['CFBundleName','EX Office'],['CFBundleDisplayName','EX Office'],['CFBundleIconFile','office-ex.icns'],['CFBundleIdentifier','com.officex.preview'],['CFBundleShortVersionString',version.split('-')[0]],['CFBundleVersion',version.split('-')[0]]]){if(spawnSync('/usr/libexec/PlistBuddy',['-c','Print :'+key,plist],{stdio:'ignore'}).status===0)run('/usr/libexec/PlistBuddy',['-c','Set :'+key+' '+value,plist]);else run('/usr/libexec/PlistBuddy',['-c','Add :'+key+' string '+value,plist]);}
-  for(const brand of ['office-ex','word-ex','excel-ex','powerpoint-ex'])await copyFile('dist/desktop/branding/'+brand+'.icns',join(resources,brand+'.icns'));
+  for(const brand of ['office-ex','doc-ex','xls-ex','ppt-ex'])await copyFile('dist/desktop/branding/'+brand+'.icns',join(resources,brand+'.icns'));
   // Use plutil's typed XML insertion, before ad-hoc signing. Replacing
   // inherited Electron declarations avoids claiming unrelated types.
   for(const [key,value]of Object.entries(macDocumentDeclarations())){
@@ -119,7 +119,7 @@ try{
   run('codesign',['--verify','--deep','--strict',stage]);
  }
  const entries=await files(manifestRoot);
- const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Office EX.app/Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4',executable:editorExecutable(e,platform),independentProcess:true})),appFolder:folder,executable:platform==='darwin'?'Office EX.app/Contents/MacOS/'+executableName:executableName,files:entries};
+ const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Office EX.app/Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.5',executable:editorExecutable(e,platform),independentProcess:true})),appFolder:folder,executable:platform==='darwin'?'Office EX.app/Contents/MacOS/'+executableName:executableName,files:entries};
  const manifestPath=join(out,slug+'.manifest.json');await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
  const archive=join(out,slug+(platform==='linux'?'.tar.gz':'.zip'));
  await rm(archive,{force:true});

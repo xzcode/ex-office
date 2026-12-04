@@ -53,149 +53,149 @@ const sources = {
     "name": "icon.icns",
     "sha256": "5897ec88c5afc07eb2528fdbf17c0666fb64d8984c28857fec80d6856af876e3"
   },
-  "word-ex.svg": {
-    "name": "word-ex/word-ex.svg",
-    "sha256": "678ef9cb879eed27043e3f1eb82adc7e180e8b0e69c3957aeeea40711bfadab7"
+  "doc-ex.svg": {
+    "name": "doc-ex/doc-ex.svg",
+    "sha256": "7b0516adc8ee5d44777a7ecb07cd682a5f8fc441796e13ec13d91ae8cff302bd"
   },
-  "word-ex-16.png": {
-    "name": "word-ex/16.png",
-    "sha256": "f0199649d90344bb714b887ae160edfdc557208986523127c5c24f1be3474299"
+  "doc-ex-16.png": {
+    "name": "doc-ex/16.png",
+    "sha256": "57098d053c437f9c2b196c0accb23c087151b2583b551030a830b3f7aa406e74"
   },
-  "word-ex-24.png": {
-    "name": "word-ex/24.png",
-    "sha256": "9e06b8592156eb59f04640d1c4e67757b3dd1096e9673b18a3c808f3d3248275"
+  "doc-ex-24.png": {
+    "name": "doc-ex/24.png",
+    "sha256": "1137b2a8945fc3e687c1ca8356ca3ba207c71d46694889d5a6c6e301edd3d7df"
   },
-  "word-ex-32.png": {
-    "name": "word-ex/32.png",
-    "sha256": "527c0e541f8a5c44207060cbd430f00f84b8d2cf0aec13457b5876f4933a5ae2"
+  "doc-ex-32.png": {
+    "name": "doc-ex/32.png",
+    "sha256": "95a1087bc2bf3d5c6ba69a63032d4ba1bf5b2d108d2f48cb0f706a027597c2d1"
   },
-  "word-ex-48.png": {
-    "name": "word-ex/48.png",
-    "sha256": "e780eca5630569602f9b48129b361a5a8a02a73cd6b71a4b2ba2eea561db22b4"
+  "doc-ex-48.png": {
+    "name": "doc-ex/48.png",
+    "sha256": "bbb22df397a08ac9f29526f52a02826aa2a7f79e6bc4e2622d1156d317b56e71"
   },
-  "word-ex-64.png": {
-    "name": "word-ex/64.png",
-    "sha256": "cfc70664ca7016b14ffd6705bddb5093a8da378a5e97e6b355a376ae84ba92fb"
+  "doc-ex-64.png": {
+    "name": "doc-ex/64.png",
+    "sha256": "fb33e8a13006089698718d6aa9f77c84e1b5b6e87a952729461945334d4fad76"
   },
-  "word-ex-128.png": {
-    "name": "word-ex/128.png",
-    "sha256": "866e65cf4afac8d84fce32cac9c56138c38e9050052579013c00647d1ab3a5a9"
+  "doc-ex-128.png": {
+    "name": "doc-ex/128.png",
+    "sha256": "5d7f1444f54d8fcd761d66113d280bf28cb0376373fdaf01e4cd3acac34ab1f8"
   },
-  "word-ex-256.png": {
-    "name": "word-ex/256.png",
-    "sha256": "3e7d4234f0ac5db795cb244954377ff14d3b87a805924d1f292f0f35e80d24c2"
+  "doc-ex-256.png": {
+    "name": "doc-ex/256.png",
+    "sha256": "1967b72a60ba950d2169ab8f13980b7039bb51605a362f707b30c3215c1d3c34"
   },
-  "word-ex-512.png": {
-    "name": "word-ex/512.png",
-    "sha256": "e57460e1ab76a7c27fe001e55bf5bbd6fac5e9de15f969e61ac97380b84334e5"
+  "doc-ex-512.png": {
+    "name": "doc-ex/512.png",
+    "sha256": "5f49b8d69f6343dd5ccfc9bb6ec903dbb2d6e1a11a835b2d2213f38640d732b5"
   },
-  "word-ex-1024.png": {
-    "name": "word-ex/1024.png",
-    "sha256": "f580dc301955b84e0d8b32ad0bbed828ee1a1d16b245ad8fc37717a14f3c36ea"
+  "doc-ex-1024.png": {
+    "name": "doc-ex/1024.png",
+    "sha256": "b517f318b60405e776443b54e282f4eb045c619c1b3b3317b6fdf2d6ba499411"
   },
-  "word-ex.ico": {
-    "name": "word-ex/icon.ico",
-    "sha256": "59f5e84d543012438a76512f90bdeda253ad6357c4e0f2a339c6b482d279089d"
+  "doc-ex.ico": {
+    "name": "doc-ex/icon.ico",
+    "sha256": "6030349ddbb797e3521ae4fffced2bda905a09fb73425cc2db36fe1c2dcd7e73"
   },
-  "word-ex.icns": {
-    "name": "word-ex/icon.icns",
-    "sha256": "dfd0ed6bf170a0c9d24c4d25a91a8d5cfd8c99d2f9ebcc7ca73e221f9c33834e"
+  "doc-ex.icns": {
+    "name": "doc-ex/icon.icns",
+    "sha256": "b967b0a9f11fc9211b2bbfd317a19fbfb74885a7efbfa99603508459a10b6e59"
   },
-  "excel-ex.svg": {
-    "name": "excel-ex/excel-ex.svg",
-    "sha256": "95e4fe460094a79b32e0753d2ead5382cd98851861c5532addccf0c964e14e44"
+  "xls-ex.svg": {
+    "name": "xls-ex/xls-ex.svg",
+    "sha256": "05a5f418a4fcf72869c44dcffa5444d90f1d0c836285f450a5ad1f269176b42e"
   },
-  "excel-ex-16.png": {
-    "name": "excel-ex/16.png",
-    "sha256": "6d319009a92d806e51c8d73a0c03ce35e98fc94c0e75e9e478da70694aa6c956"
+  "xls-ex-16.png": {
+    "name": "xls-ex/16.png",
+    "sha256": "bd9af2a3979491bba8e6ac2a8b8bb729be2ab8c0261c36cc034e4f7bcc4de97a"
   },
-  "excel-ex-24.png": {
-    "name": "excel-ex/24.png",
-    "sha256": "651fc4e73dbefed8085551b72f3252ead4f3d3fe41423b8976ada4cd590144e2"
+  "xls-ex-24.png": {
+    "name": "xls-ex/24.png",
+    "sha256": "b405a76c6ec7f605dbbcb8f08d3a4d49979bea58c2097e91c60a80b6847f11c5"
   },
-  "excel-ex-32.png": {
-    "name": "excel-ex/32.png",
-    "sha256": "8e848981b8505e93dcf25ca60d19b82816832fa9f5dd3e0e66f0f24c7c4fccc7"
+  "xls-ex-32.png": {
+    "name": "xls-ex/32.png",
+    "sha256": "5f0d0f1f0b6fcc08156262767848cc1eaa3a7b37790847b748f7b875abc84bbe"
   },
-  "excel-ex-48.png": {
-    "name": "excel-ex/48.png",
-    "sha256": "ed259abb85c975ce1aef8887d2a14b53eaa10c5153ac7ae1e5473872692878c3"
+  "xls-ex-48.png": {
+    "name": "xls-ex/48.png",
+    "sha256": "bf5bab92ab190290feedee91a3e0dbbfd11016eaaf0caa30fc10cb968f2dc870"
   },
-  "excel-ex-64.png": {
-    "name": "excel-ex/64.png",
-    "sha256": "8a6be387a4502f14c6731f952b45affc3028adbdfeec21f0aedfe471aaab9e7f"
+  "xls-ex-64.png": {
+    "name": "xls-ex/64.png",
+    "sha256": "cbfdd97968827d883742d08f698c46b47f341e218ecdee726ff3cb936c0e8d17"
   },
-  "excel-ex-128.png": {
-    "name": "excel-ex/128.png",
-    "sha256": "9ced99b0854fc77fdfa45f8086ea152225b3509c320d3a8a6bbc405d495166d4"
+  "xls-ex-128.png": {
+    "name": "xls-ex/128.png",
+    "sha256": "56ac68c1a34f5580ade13b1512633aff8121740342406060121ad95707654703"
   },
-  "excel-ex-256.png": {
-    "name": "excel-ex/256.png",
-    "sha256": "e938025d8c567c269a4da6ba986afc485e77369efca9ac10151c29824a582ab5"
+  "xls-ex-256.png": {
+    "name": "xls-ex/256.png",
+    "sha256": "8a9cda08b69a0f2552d4bb40b6ac7787c7e0b68967dbe042a6d668d82c28bdd8"
   },
-  "excel-ex-512.png": {
-    "name": "excel-ex/512.png",
-    "sha256": "242cae854003db7b2b040b19fcea7546a9813544e6633942e704af06cd5b111f"
+  "xls-ex-512.png": {
+    "name": "xls-ex/512.png",
+    "sha256": "3279b51cef247cb6c34f550db9f9cb743c8465bec9fbfa2ff4fc41c65cbdc1d6"
   },
-  "excel-ex-1024.png": {
-    "name": "excel-ex/1024.png",
-    "sha256": "70e0ea3db45af2f5508a32ddafc4a3bd152b930cf422763dc7d6a3b2c7c0e457"
+  "xls-ex-1024.png": {
+    "name": "xls-ex/1024.png",
+    "sha256": "1c3f80a7867f6e85a397868d8d9a6c1ab26d5b053f2245b1ed432350c2851223"
   },
-  "excel-ex.ico": {
-    "name": "excel-ex/icon.ico",
-    "sha256": "48c001c4085e6e922c259479d65bbccf248e4a9245bc5c6a45d1975e4323c0d7"
+  "xls-ex.ico": {
+    "name": "xls-ex/icon.ico",
+    "sha256": "f268bf334b82b784b0a1f95899edaa2eb4a5c3a96dbd6764ae8a9c5fe0b03af5"
   },
-  "excel-ex.icns": {
-    "name": "excel-ex/icon.icns",
-    "sha256": "11fb4130ba9dd132a29572609ada10d0487534b6984d22638b06f9d4d98b670b"
+  "xls-ex.icns": {
+    "name": "xls-ex/icon.icns",
+    "sha256": "8c996cfb964c79cf4ce0af83d8ee68a55fa9ad2c1a8e5540d977e77c3b224fbd"
   },
-  "powerpoint-ex.svg": {
-    "name": "powerpoint-ex/powerpoint-ex.svg",
-    "sha256": "251bb2ac0282ec1ed8e1cefdc886d6c1fbb645c70d14dc17518570c4fde22765"
+  "ppt-ex.svg": {
+    "name": "ppt-ex/ppt-ex.svg",
+    "sha256": "43bab47653f16e3043415c814429d9bdebd7962ee631fceb05298b6357e2886b"
   },
-  "powerpoint-ex-16.png": {
-    "name": "powerpoint-ex/16.png",
-    "sha256": "ffea6a4f259b7bb6dcd3ae0df13cd65faf89cd3611f11934bf714ff7580e61dd"
+  "ppt-ex-16.png": {
+    "name": "ppt-ex/16.png",
+    "sha256": "d286f61bda450bb51212dd15e81f0e4510548ad68d657421592c4de6242200fc"
   },
-  "powerpoint-ex-24.png": {
-    "name": "powerpoint-ex/24.png",
-    "sha256": "1f6a8c0378956dcbf0d257068cc23f0deab682f21ccc09b718a5db375deac500"
+  "ppt-ex-24.png": {
+    "name": "ppt-ex/24.png",
+    "sha256": "f62c5cfce04963018034149fab532dad5415722be0d58e37d76fb8d7a17122b2"
   },
-  "powerpoint-ex-32.png": {
-    "name": "powerpoint-ex/32.png",
-    "sha256": "feebb5805c634783c677d9b77e733fe24870787e6ab76e0912222043c18df11e"
+  "ppt-ex-32.png": {
+    "name": "ppt-ex/32.png",
+    "sha256": "5f082a02815582b45284ced86d2ebba591e693c989ad38606bc07455bda00ef4"
   },
-  "powerpoint-ex-48.png": {
-    "name": "powerpoint-ex/48.png",
-    "sha256": "2b60ef0894acafa74ffed16d894da64f98262de71733b1c9b2351c18ba554782"
+  "ppt-ex-48.png": {
+    "name": "ppt-ex/48.png",
+    "sha256": "bff4695fd068d020114f58b0f10c9a96c9ca0730c10277ca16ceadb7ab43f240"
   },
-  "powerpoint-ex-64.png": {
-    "name": "powerpoint-ex/64.png",
-    "sha256": "bfc43d9c54046f71ad79c5435decd69f46e62b5d68a07c5170082ac4ceb75df5"
+  "ppt-ex-64.png": {
+    "name": "ppt-ex/64.png",
+    "sha256": "a299a9a95166f34cc8a1ff609a9b95e3d283424de1645131fe4163ce18d96e1c"
   },
-  "powerpoint-ex-128.png": {
-    "name": "powerpoint-ex/128.png",
-    "sha256": "ab71791c4b01885850996061f50335a7d256e2e6321375e41cb6b232c59a0127"
+  "ppt-ex-128.png": {
+    "name": "ppt-ex/128.png",
+    "sha256": "9ba099d8790d214cdefb0c0bf23c848814efadc276637084936f329a56e8a3dd"
   },
-  "powerpoint-ex-256.png": {
-    "name": "powerpoint-ex/256.png",
-    "sha256": "10d80a4769b29afa89ee473bcffbbc507ae52f58e314325c138df180d21fbc90"
+  "ppt-ex-256.png": {
+    "name": "ppt-ex/256.png",
+    "sha256": "e1f51ee32f6843882356f04d7a5e85c78e1ecffb3fac2811fc3db555d77a2674"
   },
-  "powerpoint-ex-512.png": {
-    "name": "powerpoint-ex/512.png",
-    "sha256": "6dee7751d45741d8c4ef50b1cd71a9b39a800b26fa1c86e26ae4f105dff02d28"
+  "ppt-ex-512.png": {
+    "name": "ppt-ex/512.png",
+    "sha256": "a1aa7b9900e0db8de8a362c4c74f9a9e5f11a36e99c6cb1af9d18148616d7e38"
   },
-  "powerpoint-ex-1024.png": {
-    "name": "powerpoint-ex/1024.png",
-    "sha256": "641e219897a604de1c9730b19aef3abf283dfc739fb38f13ea2fd52bc09ffd59"
+  "ppt-ex-1024.png": {
+    "name": "ppt-ex/1024.png",
+    "sha256": "ee06b4d8e31f707cd41e62004ecec89e622246364c6dae6ef259b158b1c7ab96"
   },
-  "powerpoint-ex.ico": {
-    "name": "powerpoint-ex/icon.ico",
-    "sha256": "ef77321f00ddb93e13bdd4698c14bd3ab8d2384742c4450b33f9d2e4dc346a59"
+  "ppt-ex.ico": {
+    "name": "ppt-ex/icon.ico",
+    "sha256": "90fd37282ce2275dc0fb58a14646f95639943070ffbdee64dbaf25de79b4b41b"
   },
-  "powerpoint-ex.icns": {
-    "name": "powerpoint-ex/icon.icns",
-    "sha256": "3165cef78b5c2ead4140ed7e7a6f2cd5bcf831b2658de4656705436440703b96"
+  "ppt-ex.icns": {
+    "name": "ppt-ex/icon.icns",
+    "sha256": "d6fd33ae5f7137fc1b454bd0dacd3c1a9d35742cd9e5f0557ada2258cb3bf219"
   }
 }
 export async function buildBranding(target='dist/desktop/branding'){
@@ -206,7 +206,7 @@ export async function buildBranding(target='dist/desktop/branding'){
   if(createHash('sha256').update(data).digest('hex')!==sha256)throw Error('EX_BRAND_ICON_MISMATCH: '+source)
   await writeFile(join(target,name),data);files.push({name,bytes:data.length,sha256})
  }
- const report={schema:1,mark:'EX Office — EX Brand V2.4 (Word, Excel, PowerPoint)',sizes:[16,24,32,48,64,128,256,512,1024],files}
+ const report={schema:1,mark:'EX Office — EX Brand V2.5 (DOC, XLS, PPT)',sizes:[16,24,32,48,64,128,256,512,1024],files}
  await writeFile(join(target,'manifest.json'),JSON.stringify(report,null,2)+'\n');return report
 }
 if(import.meta.url===pathToFileURL(resolve(process.argv[1]??'')).href){const r=await buildBranding(process.argv[2]);console.log('Built '+r.files.length+' verified branding assets')}

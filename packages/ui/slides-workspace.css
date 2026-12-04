@@ -1,4 +1,4 @@
-/* Original Office EX Slides workspace. Document coordinates always remain LTR. */
+/* Original Office EX PPT workspace. Document coordinates always remain LTR. */
 .slides-workspace{display:flex;flex-direction:column;gap:10px;min-width:0;width:100%;color:var(--text);}
 .slides-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-block:6px;border-bottom:1px solid var(--border,#d9dfe8);}
 .slides-toolbar button,.slides-tool-buttons button{min-height:30px;padding:5px 9px;white-space:normal;}
