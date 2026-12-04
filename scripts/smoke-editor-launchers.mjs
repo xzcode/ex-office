@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-/** Real sandboxed cold start, second-process entry, duplicate protection
- * and the same user profile without the suite home appearing. */
+/** Real simultaneous sandboxed processes and per-app singleton/profile checks. */
 import {_electron as electron} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
@@ -9,40 +8,68 @@ import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {createDocument} from '@office-ex/core';
 import {writeSheetsXlsx} from '@office-ex/ooxml';
-import {editorLaunchers,editorArgument} from './editor-launchers.mjs';
-const work=await mkdtemp(join(tmpdir(),'ex-office-launchers-')),profile=join(work,'profile');
+import {editorLaunchers,editorArgument,editorExecutable} from './editor-launchers.mjs';
+import electronExecutable from 'electron';
+import {verifyNativeMainProcess} from './native-process-evidence.mjs';
+const work=await mkdtemp(join(tmpdir(),'ex-office-independent-')),profile=join(work,'profile');
 await mkdir(profile);
 const fixture=join(work,'Budget test.xlsx'),model=createDocument('sheets','launcher-fixture');
 model.sheets[0].cells['1:1']={value:{kind:'number',value:42}};
 await writeFile(fixture,writeSheetsXlsx(model));
 const env={...process.env,OFFICE_EX_PROFILE_DIR:profile};delete env.ELECTRON_RUN_AS_NODE;
 const headless=process.env.OFFICE_EX_HEADLESS==='1'?['--headless','--ozone-platform=headless']:[],entry=resolve('apps/desktop');
-let app;
-async function wait(fn,label){const end=Date.now()+30000;while(Date.now()<end){try{const v=await fn();if(v)return v;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Timed out '+label);}
-async function openEditor(kind){
- const editor=editorLaunchers.find(e=>e.kind===kind);
- return wait(async()=>{for(const page of app.windows())if(!page.isClosed()&&await page.locator('body[data-ready=true]').count()&&(await page.locator('html').getAttribute('data-editor-identity'))===kind&&await page.locator('#home .brand-icon[src="./'+editor.brandKey+'.png"]').evaluate(e=>e.complete&&e.naturalWidth===128)&&(await page.title()).endsWith(' — '+editor.name))return page;},kind+' editor');
+const installed=process.env.OFFICE_EX_NATIVE_ROOT?resolve(process.env.OFFICE_EX_NATIVE_ROOT):undefined;
+const apps=new Map();
+function launchConfig(editor){
+ if(installed){
+  const path=editor?editorExecutable(editor,process.platform):process.platform==='darwin'?'Office EX.app/Contents/MacOS/Office EX':process.platform==='win32'?'Office EX.exe':'office-ex';
+  return {executablePath:join(installed,...path.split('/')),args:headless};
+ }
+ return {args:[...headless,entry,...(editor?[editorArgument(editor)]:[])]};
 }
-async function invoke(...args){
- const child=spawn(app.process().spawnfile,[...headless,entry,...args],{env,stdio:'ignore'});
- await new Promise((ok,bad)=>{child.once('error',bad);child.once('exit',code=>code===0?ok():bad(Error('Secondary launcher exited '+code)));});
+async function open(editor){
+ const app=await electron.launch({...launchConfig(editor),chromiumSandbox:true,env,timeout:30000});apps.set(editor?.kind??'suite',app);
+ const page=await app.firstWindow();await page.waitForSelector('body[data-ready=true]',{timeout:30000});
+ if(editor){
+  await page.waitForFunction(kind=>document.documentElement.dataset.editorIdentity===kind,editor.kind);
+  assert.equal(await page.locator('html').getAttribute('data-window-role'),'document');
+  assert.ok((await page.title()).endsWith(' — '+editor.name));
+  await page.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
+ }else assert.equal(await page.locator('html').getAttribute('data-window-role'),'home');
+ const native=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),profile:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+ assert.equal(native.name,editor?.name??'EX Office');assert.equal(native.profile,editor?join(profile,'editors',editor.kind):profile);
+ assert.equal(native.session,native.profile);await verifyNativeMainProcess(native,app.process().pid,launchConfig(editor).executablePath??electronExecutable);assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
+ return native;
+}
+async function secondary(editor,...args){
+ const app=apps.get(editor.kind),config=launchConfig(editor);
+ const child=spawn(config.executablePath??app.process().spawnfile,[...config.args,...args],{env,stdio:'ignore'});
+ await new Promise((ok,bad)=>{const timer=setTimeout(()=>{child.kill();bad(Error('Secondary process did not exit'));},15000);child.once('error',e=>{clearTimeout(timer);bad(e);});child.once('exit',code=>{clearTimeout(timer);code===0?ok():bad(Error('Secondary process exited '+code));});});
+}
+async function close(key){
+ const app=apps.get(key);await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await app.close();apps.delete(key);
 }
 try{
- app=await electron.launch({chromiumSandbox:true,args:[...headless,entry,'--ex-editor=writer'],env,timeout:30000});
- const writer=await openEditor('writer');assert.equal(app.windows().length,1);assert.equal(await writer.locator('html').getAttribute('data-window-role'),'document');
- assert.equal(await writer.locator('#home .brand-icon').isVisible(),true);
- console.log('PASS Writer cold start opens a native document window without suite home');
- for(const kind of ['sheets','slides']){await invoke('--ex-editor='+kind);const page=await openEditor(kind);assert.equal(await page.locator('html').getAttribute('data-window-role'),'document');}
- assert.equal(app.windows().filter(p=>!p.isClosed()).length,3);
- console.log('PASS Sheets and Slides independent entry in the shared instance');
- await invoke('--ex-editor=writer',fixture);
- const opened=await wait(async()=>{for(const p of app.windows())if(!p.isClosed()&&(await p.title())==='Budget test.xlsx — EX Sheets'&&await p.locator('body[data-ready=true]').count())return p;},'actual format routing');
- assert.equal(await opened.locator('[data-address=A1]').textContent(),'42');assert.equal(app.windows().filter(p=>!p.isClosed()).length,4);
- await invoke('--ex-editor=sheets',fixture);await new Promise(r=>setTimeout(r,400));
- assert.equal(app.windows().filter(p=>!p.isClosed()).length,4);
- const runtime=await app.evaluate(({app,BrowserWindow})=>({name:app.getName(),profile:app.getPath('userData'),windows:BrowserWindow.getAllWindows().map(w=>{const p=w.webContents.getLastWebPreferences();return {sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};})}));
- assert.equal(runtime.name,'EX Office');assert.equal(runtime.profile,profile);assert.ok(runtime.windows.every(p=>p.sandbox&&p.contextIsolation&&!p.nodeIntegration&&p.webSecurity));
- console.log('PASS Actual file type determines editor; duplicate source opens reuse the authorized window');
- await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
- await app.close();app=undefined;
-}finally{if(app)await app.evaluate(({app})=>app.exit()).catch(()=>{});await rm(work,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+ const evidence=[await open()];for(const editor of editorLaunchers)evidence.push(await open(editor));
+ assert.equal(new Set(evidence.map(e=>e.pid)).size,4);assert.equal(new Set(evidence.map(e=>e.profile)).size,4);
+ console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
+ const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
+ const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
+ const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
+ assert.equal(await page.title(),'Budget test.xlsx — EX Sheets');
+ const count=sheets.windows().length;await secondary(sheetEditor,fixture);await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,count);
+ console.log('PASS same-editor second launch and duplicate file handling');
+ if(installed){
+  const suite=await apps.get('suite').firstWindow(),opening=sheets.waitForEvent('window',{timeout:30000});
+  await suite.locator('#new-xlsx').click();const created=await opening;
+  await created.waitForSelector('#sheets-scroll [role=gridcell]');
+  assert.equal(await suite.locator('.tab').count(),0);
+  console.log('PASS suite launches the installed standalone Sheets application');
+ }
+ await close('writer');assert.equal(await sheets.evaluate(({app})=>app.getName()),'EX Sheets');assert.equal(await apps.get('slides').evaluate(({app})=>app.getName()),'EX Slides');assert.equal(await apps.get('suite').evaluate(({app})=>app.getName()),'EX Office');
+ console.log('PASS independent quit leaves all other application processes alive');
+ for(const key of [...apps.keys()])await close(key);
+}finally{
+ for(const app of apps.values())await app.evaluate(({app})=>app.exit()).catch(()=>{});
+ await rm(work,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

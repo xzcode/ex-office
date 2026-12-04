@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Native, offline development-preview packaging. No publishing or signing keys. */
 import assert from 'node:assert/strict';
-import {cp,copyFile,chmod,lstat,mkdir,mkdtemp,readFile,readdir,readlink,realpath,rename,rm,stat,symlink,writeFile} from 'node:fs/promises';
+import {cp,copyFile,chmod,link,lstat,mkdir,mkdtemp,readFile,readdir,readlink,realpath,rename,rm,stat,symlink,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {execFileSync,spawnSync} from 'node:child_process';
@@ -9,7 +9,7 @@ import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {verifyDmg} from './dmg-verify.mjs';
 import {fileTypes,desktopEntry,mimePackage,windowsRegistry,macDocumentDeclarations} from './file-associations.mjs';
-import {editorLaunchers,linuxEditorEntry,linuxEditorFile,windowsEditorShortcuts,macEditorPlist} from './editor-launchers.mjs';
+import {editorLaunchers,linuxEditorEntry,linuxEditorFile,windowsEditorShortcuts,editorExecutable,macEditorProperties} from './editor-launchers.mjs';
 
 const root=resolve('.'),out=resolve(process.env.OFFICE_EX_PACKAGE_OUT??'out/m5-preview');
 const platform=process.platform,arch=process.arch;
@@ -38,7 +38,7 @@ async function files(dir){
  await visit(dir);return result;
 }
 await mkdir(out,{recursive:true});
-const work=await mkdtemp(join(out,'.stage-')),folder=platform==='darwin'?'Office EX.app':slug,stage=join(work,folder);
+const work=await mkdtemp(join(out,'.stage-')),folder=slug,manifestRoot=join(work,folder),stage=platform==='darwin'?join(manifestRoot,'Office EX.app'):manifestRoot;
 let success=false;
 try{
  const electronRoot=await realpath('node_modules/electron/dist');
@@ -53,12 +53,19 @@ try{
  const branding=JSON.parse(await readFile('dist/desktop/branding/manifest.json','utf8'));
  for(const file of branding.files){const path=join('dist/desktop/branding',file.name);assert((await stat(path)).size===file.bytes&&await hash(path)===file.sha256,'Branding asset mismatch: '+file.name);}
  const built=JSON.parse(await readFile('dist/build-meta.json','utf8'));assert(built.version===version,'Stale desktop build');
- if(platform==='darwin')await cp(join(electronRoot,'Electron.app'),stage,{recursive:true,verbatimSymlinks:true});
+ if(platform==='darwin'){await mkdir(manifestRoot,{recursive:true});await cp(join(electronRoot,'Electron.app'),stage,{recursive:true,verbatimSymlinks:true});}
  else{
   await cp(electronRoot,stage,{recursive:true,verbatimSymlinks:true});
   await rename(join(stage,platform==='win32'?'electron.exe':'electron'),join(stage,executableName));
-  if(platform==='win32')run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',join(stage,executableName),'-Icon',resolve('dist/desktop/branding/office-ex.ico')]);
   if(platform==='linux')await chmod(join(stage,'chrome-sandbox'),0o755); // do not ship a setuid root executable
+  for(const editor of editorLaunchers){
+   const target=join(stage,editorExecutable(editor,platform));
+   if(platform==='linux')await link(join(stage,executableName),target);
+   else{await copyFile(join(stage,executableName),target);run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',target,'-Icon',resolve('dist/desktop/branding/'+editor.brandKey+'.ico')]);}
+  }
+  // Clone the pristine executable before rewriting any PE resources so
+  // each application's icon resources are derived independently.
+  if(platform==='win32')run('pwsh',['-NoProfile','-NonInteractive','-File',resolve('scripts/set-windows-icon.ps1'),'-Executable',join(stage,executableName),'-Icon',resolve('dist/desktop/branding/office-ex.ico')]);
  }
  const resources=platform==='darwin'?join(stage,'Contents','Resources'):join(stage,'resources'),appDir=join(resources,'app');
  await rm(join(resources,'default_app.asar'),{force:true});
@@ -82,39 +89,49 @@ try{
    run('/usr/bin/plutil',['-insert',key,'-xml',value,plist]);
   }
   run('/usr/bin/plutil',['-lint',plist]);
-  // Keep thin launchers within the manifest-owned suite for portable ZIPs;
-  // DMG also presents sibling copies to drag into Applications.
-  const launchRoot=join(stage,'Contents','Helpers');
-  await mkdir(launchRoot,{recursive:true});
+  // Each sibling is a complete runnable Electron bundle, not a forwarding
+  // executable. Each can be copied into Applications without the suite.
   for(const editor of editorLaunchers){
-   const child=join(launchRoot,editor.name+'.app'),contents=join(child,'Contents'),bin=join(contents,'MacOS'),res=join(contents,'Resources');
-   await mkdir(bin,{recursive:true});await mkdir(res,{recursive:true});
-   await writeFile(join(contents,'Info.plist'),macEditorPlist(editor,version));
-   await copyFile('dist/desktop/branding/'+editor.brandKey+'.icns',join(res,editor.brandKey+'.icns'));
-   run('xcrun',['clang','-fobjc-arc','-O2','-framework','Foundation','-framework','AppKit',resolve('scripts/macos-editor-launcher.m'),'-o',join(bin,'editor-launcher')]);
-   run('/usr/bin/plutil',['-lint',join(contents,'Info.plist')]);
-   run('codesign',['--force','--sign','-',child]);
+   const child=join(manifestRoot,editor.name+'.app'),contents=join(child,'Contents'),bin=join(contents,'MacOS'),childPlist=join(contents,'Info.plist');
+   await cp(stage,child,{recursive:true,verbatimSymlinks:true});
+   await rename(join(bin,executableName),join(bin,editor.name));
+   for(const [key,value] of Object.entries(macEditorProperties(editor)))
+    run('/usr/libexec/PlistBuddy',['-c','Set :'+key+' '+value,childPlist]);
+   run('/usr/bin/plutil',['-remove','CFBundleDocumentTypes',childPlist]);
+   run('/usr/bin/plutil',['-insert','CFBundleDocumentTypes','-xml',macDocumentDeclarations(editor.extensions).CFBundleDocumentTypes,childPlist]);
+   run('/usr/bin/plutil',['-remove','UTExportedTypeDeclarations',childPlist]);
+   // Retain Electron helper executable names but give their bundles unique IDs.
+   const frameworks=join(contents,'Frameworks');
+   for(const helper of (await readdir(frameworks)).filter(n=>n.endsWith('.app'))){
+    const helperPlist=join(frameworks,helper,'Contents','Info.plist');
+    const old=execFileSync('/usr/libexec/PlistBuddy',['-c','Print :CFBundleIdentifier',helperPlist],{encoding:'utf8'}).trim();
+    run('/usr/libexec/PlistBuddy',['-c','Set :CFBundleIdentifier '+editor.appId+'.helper.'+old.split('.').slice(-1)[0],helperPlist]);
+   }
+   const childPackage=join(contents,'Resources','app','package.json');
+   await writeFile(childPackage,JSON.stringify({name:editor.slug,productName:editor.name,version,private:true,main:'dist/desktop/main.cjs',license:'MIT'},null,2)+'\n');
+   run('/usr/bin/plutil',['-lint',childPlist]);
+   run('codesign',['--force','--deep','--sign','-',child]);
+   run('codesign',['--verify','--deep','--strict',child]);
   }
   // The pinned runtime's nested helpers stay intact. Ad-hoc signing is not a
   // publisher signature or notarization.
   run('codesign',['--force','--deep','--sign','-',stage]);
   run('codesign',['--verify','--deep','--strict',stage]);
  }
- const entries=await files(stage);
- const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4'})),appFolder:folder,executable:platform==='darwin'?'Contents/MacOS/'+executableName:executableName,files:entries};
+ const entries=await files(manifestRoot);
+ const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Office EX.app/Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4',executable:editorExecutable(e,platform),independentProcess:true})),appFolder:folder,executable:platform==='darwin'?'Office EX.app/Contents/MacOS/'+executableName:executableName,files:entries};
  const manifestPath=join(out,slug+'.manifest.json');await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
  const archive=join(out,slug+(platform==='linux'?'.tar.gz':'.zip'));
  await rm(archive,{force:true});
- if(platform==='darwin')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',stage,archive]);
+ if(platform==='darwin')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',manifestRoot,archive]);
  else if(platform==='win32')run('tar.exe',['-a','-cf',archive,'-C',work,folder]);
  else run('tar',['-czf',archive,'-C',work,folder]);
  const outputs=[archive,manifestPath];
  if(process.argv.includes('--installer')){
   if(platform==='darwin'){
    const dmg=join(out,slug+'.dmg');await rm(dmg,{force:true});
-   for(const editor of editorLaunchers)await cp(join(stage,'Contents','Helpers',editor.name+'.app'),join(work,editor.name+'.app'),{recursive:true,verbatimSymlinks:true});
-   await symlink('/Applications',join(work,'Applications'));
-   run('hdiutil',['create','-ov','-format','UDZO','-volname','EX Office Preview','-srcfolder',work,dmg]);
+   await symlink('/Applications',join(manifestRoot,'Applications'));
+   run('hdiutil',['create','-ov','-format','UDZO','-volname','EX Office Preview','-srcfolder',manifestRoot,dmg]);
    await verifyDmg(dmg);outputs.push(dmg);
   }else if(platform==='linux'){
    const debRoot=join(work,'deb'),target=join(debRoot,'opt','office-ex-preview');await mkdir(join(debRoot,'DEBIAN'),{recursive:true});await mkdir(dirname(target),{recursive:true});
@@ -124,7 +141,12 @@ try{
    await chmod(join(target,'chrome-sandbox'),0o4755);await mkdir(join(debRoot,'usr','bin'),{recursive:true});await mkdir(join(debRoot,'usr','share','applications'),{recursive:true});
    const wrapper=join(debRoot,'usr','bin','office-ex-preview');await writeFile(wrapper,'#!/bin/sh\nexec /opt/office-ex-preview/office-ex "$@"\n',{mode:0o755});
    await writeFile(join(debRoot,'usr','share','applications','office-ex-preview.desktop'),desktopEntry());
-   for(const editor of editorLaunchers)await writeFile(join(debRoot,'usr','share','applications',linuxEditorFile(editor)),linuxEditorEntry(editor));
+   for(const editor of editorLaunchers){
+    // Preserve the shared immutable runtime inode for installed Linux binaries.
+    await rm(join(target,editor.slug));await link(join(target,executableName),join(target,editor.slug));
+    await writeFile(join(debRoot,'usr','bin',editor.slug+'-preview'),'#!/bin/sh\nexec /opt/office-ex-preview/'+editor.slug+' "$@"\n',{mode:0o755});
+    await writeFile(join(debRoot,'usr','share','applications',linuxEditorFile(editor)),linuxEditorEntry(editor));
+   }
    const mimeDir=join(debRoot,'usr','share','mime','packages');await mkdir(mimeDir,{recursive:true});await writeFile(join(mimeDir,'office-ex-preview.xml'),mimePackage());
    // Standard desktop/MIME caches; optional helpers are not runtime deps.
    const refresh='#!/bin/sh\nset -e\nif command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database /usr/share/applications || true; fi\nif command -v update-mime-database >/dev/null 2>&1; then update-mime-database /usr/share/mime || true; fi\nexit 0\n';

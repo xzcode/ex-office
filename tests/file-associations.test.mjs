@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fileTypes,desktopEntry,mimePackage,windowsRegistry,macDocumentDeclarations,progId} from '../scripts/file-associations.mjs';
+import {fileTypes,desktopEntry,mimePackage,windowsRegistry,macDocumentDeclarations,progId,windowsDocumentExecutable} from '../scripts/file-associations.mjs';
 test('M7.5 all eight types have consistent alternative native handler declarations without changing defaults',()=>{
  assert.deepEqual(fileTypes.map(f=>f.extension),['doc','docx','xls','xlsx','ppt','pptx','pdf','oex']);
  assert.equal(new Set(fileTypes.map(f=>f.mime)).size,8);assert.equal(new Set(fileTypes.map(f=>f.uti)).size,8);
@@ -10,7 +10,7 @@ test('M7.5 all eight types have consistent alternative native handler declaratio
  assert.equal(linux.split('\n').find(v=>v.startsWith('MimeType=')).slice(9),fileTypes.map(f=>f.mime).join(';')+';');
  assert.match(mimePackage(),/pattern="\*\.oex"/);assert.match(mimePackage(),/application\/x-office-ex/);
  for(const f of fileTypes){
-  assert.ok(windows.includes('ValueName: "'+progId(f.extension)+'"'));
+  assert.ok(windows.includes('ValueName: "'+progId(f.extension)+'"'));assert.ok(windows.includes('ValueData: """{app}\\'+windowsDocumentExecutable(f.extension)+'"" ""%1"""'));
   assert.ok(windows.includes('Subkey: "Software\\Classes\\.'+f.extension+'\\OpenWithProgids"'));
   assert.ok(windows.includes('ValueName: ".'+f.extension+'"; ValueData: "'+progId(f.extension)+'"'));
   assert.ok(mac.CFBundleDocumentTypes.includes('<string>'+f.uti+'</string>'));

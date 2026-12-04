@@ -106,6 +106,7 @@ export class FileAuthority {
   // One local commit queue also covers case/alias spellings of the same inode
   // on macOS/Windows. Revisions stay independent; only physical commits serialize.
   private writes: Promise<void> = Promise.resolve();
+  constructor(private readonly guard:<T>(work:()=>Promise<T>)=>Promise<T> = work=>work()) {}
   /** The caller must get path from a native dialog, OS file-open event, or preload-validated File drop. */
   async authorizeOpen(path: string, windowId: number, documentId: string): Promise<OpenedFile> {
     try {
@@ -169,7 +170,7 @@ export class FileAuthority {
     if (bytes.length > MAX_FILE_BYTES) throw new OfficeError('limit', 'Save output exceeds budget');
     if (!options || typeof options.validate !== 'function') throw new OfficeError('invalid', 'Save validation is required');
     const immutable = bytes.slice();
-    const result = this.writes.then(() => this.commitNow(token, windowId, documentId, immutable, options));
+    const result = this.writes.then(() => this.guard(()=>this.commitNow(token, windowId, documentId, immutable, options)));
     this.writes = result.then(() => undefined, () => undefined);
     return result;
   }

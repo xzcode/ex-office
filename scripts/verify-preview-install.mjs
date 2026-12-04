@@ -9,8 +9,9 @@ import {lstat,mkdir,mkdtemp,readFile,readlink,realpath,rm,stat,writeFile} from '
 import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {_electron as electron} from 'playwright-core';
-import {fileTypes,desktopEntry,mimePackage,progId,documentBrand,windowsCapabilities,applicationName,registeredApplicationName} from './file-associations.mjs';
-import {editorLaunchers,editorArgument,linuxEditorEntry,linuxEditorFile} from './editor-launchers.mjs';
+import {fileTypes,desktopEntry,mimePackage,progId,documentBrand,windowsDocumentExecutable,windowsCapabilities,applicationName,registeredApplicationName} from './file-associations.mjs';
+import {editorLaunchers,editorExecutable,linuxEditorEntry,linuxEditorFile} from './editor-launchers.mjs';
+import {verifyNativeMainProcess} from './native-process-evidence.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true','Installer smoke is restricted to disposable Actions runners');
 assert.equal(process.env.OFFICE_EX_INSTALL_TEST,'1','Explicit installer-test opt-in is required');
@@ -29,6 +30,9 @@ const checks=[],report={scope:'Disposable CI native installer installation, mani
 const run=(program,args,options={})=>execFileSync(program,args,{stdio:'inherit',timeout:180000,...options});
 const exists=async path=>{try{await lstat(path);return true;}catch(error){if(error.code==='ENOENT')return false;throw error;}};
 let app,installed,attempted=false,mounted=false;
+const editorApps=new Map();
+const installRoot=()=>platform==='darwin'?dirname(installed):installed;
+const editorPath=editor=>join(installRoot(),...editorExecutable(editor,platform).split('/'));
 const regQuery=(key,name)=>{const result=spawnSync('reg.exe',['query','HKCU\\'+key,...(name===undefined?['/ve']:['/v',name])],{encoding:'utf8',windowsHide:true});return result.status===0?result.stdout.trim():null;};
 const winDefaultSnapshot=()=>JSON.parse(execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command',[
  '$ErrorActionPreference="Stop";',
@@ -52,10 +56,11 @@ async function verifyAssociations(){
   }
   assert(plist.UTExportedTypeDeclarations.some(v=>v.UTTypeIdentifier==='com.officex.preview.draft'));
   for(const editor of editorLaunchers){
-   const bundle=join(installed,'Contents','Helpers',editor.name+'.app');
+   const bundle=join(dirname(installed),editor.name+'.app');
    const info=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',join(bundle,'Contents','Info.plist')],{encoding:'utf8'}));
-   assert.equal(info.CFBundleIdentifier,editor.appId);assert.equal(info.EXEditorKind,editor.kind);assert.equal(info.CFBundleIconFile,editor.brandKey+'.icns');
-   run('codesign',['--verify','--strict',bundle]);
+   assert.equal(info.CFBundleIdentifier,editor.appId);assert.equal(info.CFBundleExecutable,editor.name);assert.equal(info.CFBundleIconFile,editor.brandKey+'.icns');
+   assert.notEqual(info.LSUIElement,true);assert.deepEqual(info.CFBundleDocumentTypes.flatMap(t=>t.CFBundleTypeExtensions),editor.extensions);
+   run('codesign',['--verify','--deep','--strict',bundle]);
   }
  }else{
   const exe=join(installed,'Office EX.exe');
@@ -63,7 +68,7 @@ async function verifyAssociations(){
   for(const f of fileTypes){
    assert.ok(regQuery('Software\\Classes\\.'+f.extension+'\\OpenWithProgids',progId(f.extension)),f.extension);
    assert.ok(regQuery(windowsCapabilities+'\\FileAssociations','.'+f.extension)?.includes(progId(f.extension)),f.extension);
-   assert.ok(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command')?.includes('"'+exe+'" "%1"'),f.extension);
+   assert.ok(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command')?.includes('"'+join(installed,windowsDocumentExecutable(f.extension))+'" "%1"'),f.extension);
    const icon=regQuery('Software\\Classes\\'+progId(f.extension)+'\\DefaultIcon');
    assert(icon?.includes(documentBrand(f.extension)==='office-ex'?'Office EX.exe,0':documentBrand(f.extension)+'.ico,0'),f.extension+' icon');
   }
@@ -75,8 +80,8 @@ async function verifyAssociations(){
   // than text spelling, while still requiring the exact installed target.
   const sameFile=async(a,b)=>{const [x,y]=await Promise.all([realpath(a),realpath(b)]);if(x.toLowerCase()===y.toLowerCase())return true;const [sa,sb]=await Promise.all([stat(a,{bigint:true}),stat(b,{bigint:true})]);return sa.ino!==0n&&sa.ino===sb.ino&&sa.dev===sb.dev;};
   for(const editor of editorLaunchers){
-   const shortcut=shortcuts.find(s=>s.name===editor.name);assert(shortcut&&await sameFile(shortcut.target,exe),editor.name+' shortcut target');
-   assert.equal(shortcut.arguments,editorArgument(editor));
+   const shortcut=shortcuts.find(s=>s.name===editor.name);assert(shortcut&&await sameFile(shortcut.target,editorPath(editor)),editor.name+' shortcut target');
+   assert.equal(shortcut.arguments,'');
    const icon=shortcut.icon.replace(/,0$/,'').replace(/^"|"$/g,'');
    assert(await sameFile(icon,join(installed,'resources','app','dist','desktop','branding',editor.brandKey+'.ico')),editor.name+' shortcut icon');
   }
@@ -126,18 +131,16 @@ try{
  }else{
   await mkdir(mount);run('hdiutil',['attach','-readonly','-nobrowse','-mountpoint',mount,installer]);mounted=true;
   installed=join(work,'Applications','Office EX.app');await mkdir(dirname(installed),{recursive:true});
-  attempted=true;run('ditto',[join(mount,manifest.appFolder),installed]);run('codesign',['--verify','--deep','--strict',installed]);
+  attempted=true;run('ditto',[join(mount,'Office EX.app'),installed]);run('codesign',['--verify','--deep','--strict',installed]);
   for(const editor of editorLaunchers){
-   const path=join(dirname(installed),editor.name+'.app');run('ditto',[join(mount,editor.name+'.app'),path]);run('codesign',['--verify','--strict',path]);
-   for(const part of ['Contents/Info.plist','Contents/MacOS/editor-launcher','Contents/Resources/'+editor.brandKey+'.icns']){
-    assert.equal(await hash(join(path,part)),await hash(join(installed,'Contents','Helpers',editor.name+'.app',part)));
-   }
+   const path=join(dirname(installed),editor.name+'.app');run('ditto',[join(mount,editor.name+'.app'),path]);run('codesign',['--verify','--deep','--strict',path]);
+   assert.equal(await hash(join(path,'Contents','Resources',editor.brandKey+'.icns')),await hash(join(installed,'Contents','Resources',editor.brandKey+'.icns')));
   }
   run('hdiutil',['detach',mount]);mounted=false;
  }
  record('Native installer creates a fresh installation');
  assert.deepEqual(manifest.fileAssociations,fileTypes.map(f=>f.extension));await verifyAssociations();
- await verifyFiles(installed);record('Installed application files match the source-correlated content manifest');
+ await verifyFiles(installRoot());record('Installed application files match the source-correlated content manifest');
  if(platform==='linux'){
   const desktop=await readFile('/usr/share/applications/office-ex-preview.desktop','utf8');assert.match(desktop,/^Icon=office-ex-preview$/m);
   for(const size of [16,24,32,48,64,128,256,512]){
@@ -152,49 +155,74 @@ try{
 
  await mkdir(profile);const env={...process.env,OFFICE_EX_PROFILE_DIR:profile};delete env.ELECTRON_RUN_AS_NODE;
  const start=performance.now();
- app=await electron.launch({executablePath:join(installed,...manifest.executable.split('/')),chromiumSandbox:true,env,timeout:30000});
+ app=await electron.launch({executablePath:join(installRoot(),...manifest.executable.split('/')),chromiumSandbox:true,env,timeout:30000});
  const page=await app.firstWindow();await page.waitForSelector('body[data-ready=true]',{timeout:30000});
  report.startupMs=performance.now()-start;
  const runtime=await app.evaluate(({app,BrowserWindow})=>{const prefs=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {packaged:app.isPackaged,version:app.getVersion(),sandbox:prefs.sandbox,contextIsolation:prefs.contextIsolation,nodeIntegration:prefs.nodeIntegration,webSecurity:prefs.webSecurity,noSandbox:app.commandLine.hasSwitch('no-sandbox')||app.commandLine.hasSwitch('disable-setuid-sandbox')};});
  assert.deepEqual(runtime,{packaged:true,version:manifest.version,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,noSandbox:false});report.runtime=runtime;
  await page.locator('#settings').click();await page.locator('#language').selectOption('en-US');await page.locator('#settings-dialog button[value=close]').click();
  await page.waitForFunction(()=>{const icon=document.querySelector('.brand-icon');return icon?.complete&&icon.naturalWidth===128;});assert.equal(await page.locator('#product-version').textContent(),manifest.version);record('Installed product identity and icon assets verified');
- // Exercise all three installed entry points, not only declarations.
+ // Keep all three editors and the suite alive concurrently. Native
+ // executable names, profiles and PIDs are independently checked.
+ const suite=await app.evaluate(({app})=>({pid:process.pid,execPath:process.execPath,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData')}));
+ assert.equal(suite.name,'EX Office');assert.equal(suite.path,profile);assert.equal(suite.session,suite.path);
+ const suiteProcess=await verifyNativeMainProcess(suite,app.process().pid,join(installRoot(),...manifest.executable.split('/')));
+ const pids=new Set([suite.pid]),profiles=new Set([suite.path]);
+ const nativeProcesses=[{name:suite.name,profile:'suite',...suiteProcess}];
  for(const editor of editorLaunchers){
-  const opening=app.waitForEvent('window',{timeout:30000});
-  if(platform==='linux')run('gio',['launch','/usr/share/applications/'+linuxEditorFile(editor)],{env,timeout:30000});
-  else if(platform==='darwin')run(join(dirname(installed),editor.name+'.app','Contents','MacOS','editor-launcher'),[],{env,timeout:30000});
-  else run(join(installed,...manifest.executable.split('/')),[editorArgument(editor)],{env,timeout:30000});
-  const child=await opening;await child.waitForSelector('body[data-ready=true]');
+  const editorApp=await electron.launch({executablePath:editorPath(editor),chromiumSandbox:true,env,timeout:30000});
+  editorApps.set(editor.kind,editorApp);
+  const child=await editorApp.firstWindow();await child.waitForSelector('body[data-ready=true]');
   await child.waitForFunction(kind=>document.documentElement.dataset.editorIdentity===kind,editor.kind);
   assert.equal(await child.locator('html').getAttribute('data-window-role'),'document');
   assert.ok((await child.title()).endsWith(' — '+editor.name));
   await child.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
-  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
-  const closed=child.waitForEvent('close',{timeout:30000});await child.locator('.tab-close').click();await closed;
+  const native=await editorApp.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+  assert.equal(native.name,editor.name);assert.equal(native.path,join(profile,'editors',editor.kind));assert.equal(native.path,native.session);
+  const nativeProcess=await verifyNativeMainProcess(native,editorApp.process().pid,editorPath(editor));
+  assert(!pids.has(native.pid)&&!profiles.has(native.path),'Editors must not share main processes or profiles');pids.add(native.pid);profiles.add(native.path);
+  nativeProcesses.push({name:native.name,profile:editor.kind,...nativeProcess});
+  assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
  }
- record('All three installed editor launch targets reach their own native editor through the shared instance');
- const created=app.waitForEvent('window',{timeout:30000});await page.locator('#new-xlsx').click();const document=await created;
+ assert.equal(pids.size,4);assert.equal(profiles.size,4);
+ // Re-read all four sessions simultaneously before continuing, not merely four
+ // distinct PIDs obtained at different times.
+ const livePids=await Promise.all([app,...editorApps.values()].map(instance=>instance.evaluate(()=>process.pid)));
+ assert.deepEqual(livePids,nativeProcesses.map(p=>p.pid));
+ report.nativeProcesses=nativeProcesses;console.log('Verified main processes '+JSON.stringify(nativeProcesses));
+ record('Suite and all three installed editors run concurrently as independent native processes and profiles');
+ const sheets=editorApps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
+ const created=sheets.waitForEvent('window',{timeout:30000});await page.locator('#new-xlsx').click();const document=await created;
  await document.waitForSelector('#sheets-scroll [role=gridcell]');assert.equal(await document.locator('html').getAttribute('data-window-role'),'document');assert.equal(await page.locator('.tab').count(),0);
  record('Installed executable launches with sandbox and opens an editable native worksheet');
+ record('Suite default native launch opens the separate editor process');
  const fixture=join(work,'Native association test.xlsx');
  await document.locator('#sheets-formula').fill('42');await document.locator('#sheets-formula').press('Enter');
- await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},fixture);
+ await sheets.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},fixture);
  await document.locator('#save').click();await document.waitForFunction(name=>document.title.startsWith(name),basename(fixture));
  const closed=document.waitForEvent('close',{timeout:30000});await document.locator('.tab-close').click();await closed;
- const opening=app.waitForEvent('window',{timeout:30000});
- // Invoke the installed handler's actual executable (the Linux wrapper
- // uses the registered desktop entry). This is not a forced OS default.
- if(platform==='linux')run('gio',['launch','/usr/share/applications/office-ex-preview.desktop',fixture],{env,timeout:30000});
- else run(join(installed,...manifest.executable.split('/')),[fixture],{env,timeout:30000});
+ const opening=sheets.waitForEvent('window',{timeout:30000});
+ // Invoke the actual registered independent Sheets handler. Never force
+ // the OS default. A secondary process must exit after forwarding to Sheets.
+ if(platform==='linux')run('gio',['launch','/usr/share/applications/'+linuxEditorFile(sheetEditor),fixture],{env,timeout:30000});
+ else run(editorPath(sheetEditor),[fixture],{env,timeout:30000});
  const reopened=await opening;await reopened.waitForSelector('#sheets-scroll [role=gridcell]');await reopened.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await reopened.locator('html').getAttribute('data-window-role'),'document');assert.equal(await page.locator('.tab').count(),0);
  record('Installed handler accepts a real filename with spaces into a separate window and reopens the saved value');
+ const windowCount=sheets.windows().length;
+ if(platform==='linux')run('gio',['launch','/usr/share/applications/'+linuxEditorFile(sheetEditor),fixture],{env,timeout:30000});
+ else run(editorPath(sheetEditor),[fixture],{env,timeout:30000});
+ await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,windowCount);
+ const writer=editorApps.get('writer');await writer.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await writer.close();editorApps.delete('writer');
+ const survivors=await Promise.all([app,sheets,editorApps.get('slides')].map(instance=>instance.evaluate(({app})=>({name:app.getName(),pid:process.pid}))));
+ assert.deepEqual(survivors,nativeProcesses.filter(p=>p.name!=='EX Writer').map(({name,pid})=>({name,pid})));
+ record('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running');
+ for(const [kind,child] of editorApps){await child.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await child.close();editorApps.delete(kind);}
  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
  let timer;try{await Promise.race([app.close(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Installed application Quit timed out')),20000);})]);}finally{clearTimeout(timer);}app=undefined;record('Installed application exits normally');
  await uninstall();report.completedAt=new Date().toISOString();
 }catch(error){
- report.failure=String(error);if(app){const child=app.process();const exited=new Promise(resolve=>child.once('exit',resolve));await app.evaluate(({app})=>app.exit(1)).catch(()=>{});if(child.exitCode===null)await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,3000))]);}
+ report.failure=String(error);for(const child of editorApps.values())await child.evaluate(({app})=>app.exit(1)).catch(()=>{});if(app){const child=app.process();const exited=new Promise(resolve=>child.once('exit',resolve));await app.evaluate(({app})=>app.exit(1)).catch(()=>{});if(child.exitCode===null)await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,3000))]);}
  // Remove only the installation created by this disposable CI test.
  if(attempted)try{await uninstall();}catch(cleanup){report.cleanupFailure=String(cleanup);}
  throw error;

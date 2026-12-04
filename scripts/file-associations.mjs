@@ -9,6 +9,7 @@ export const registeredApplicationName='Office EX Preview';
 export const windowsCapabilities='Software\\OfficeEXPreview\\Capabilities';
 const q=s=>'"'+s.replaceAll('"','""')+'"';
 export const progId=extension=>'OfficeEXPreview.'+extension;
+export const windowsDocumentExecutable=extension=>['doc','docx'].includes(extension)?'EX Writer.exe':['xls','xlsx'].includes(extension)?'EX Sheets.exe':['ppt','pptx'].includes(extension)?'EX Slides.exe':'Office EX.exe';
 export const documentBrand=extension=>['doc','docx'].includes(extension)?'word-ex':['xls','xlsx'].includes(extension)?'excel-ex':['ppt','pptx'].includes(extension)?'powerpoint-ex':'office-ex';
 export const desktopEntry=()=>['[Desktop Entry]','Type=Application','Name='+applicationName,'Exec=office-ex-preview %F','Terminal=false','Icon=office-ex-preview','StartupWMClass=EX Office','Categories=Office;','MimeType='+fileTypes.map(f=>f.mime).join(';')+';',''].join('\n');
 export const mimePackage=()=> '<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info"><mime-type type="application/x-office-ex"><comment>EX Office draft</comment><glob pattern="*.oex"/></mime-type></mime-info>\n';
@@ -26,7 +27,7 @@ export function windowsRegistry(){
   const ext='.'+f.extension,prog=progId(f.extension);
   add(classes+prog,'',f.name,owned);
   add(classes+prog+'\\DefaultIcon','',documentBrand(f.extension)==='office-ex'?'{app}\\Office EX.exe,0':'{app}\\resources\\app\\dist\\desktop\\branding\\'+documentBrand(f.extension)+'.ico,0',owned);
-  add(classes+prog+'\\shell\\open\\command','','"{app}\\Office EX.exe" "%1"',owned);
+  add(classes+prog+'\\shell\\open\\command','','"{app}\\'+windowsDocumentExecutable(f.extension)+'" "%1"',owned);
   add(classes+ext+'\\OpenWithProgids',prog,'','uninsdeletevalue uninsdeletekeyifempty');
   add(classes+exe+'\\SupportedTypes',ext,'',owned);
   add(windowsCapabilities+'\\FileAssociations',ext,prog,owned);
@@ -38,8 +39,8 @@ export function windowsRegistry(){
 }
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const str=s=>'<string>'+escape(s)+'</string>',kv=(key,v)=>'<key>'+key+'</key>'+v,arr=a=>'<array>'+a.join('')+'</array>',dict=a=>'<dict>'+a.join('')+'</dict>';
-export function macDocumentDeclarations(){
- const types=fileTypes.map(f=>dict([kv('CFBundleTypeName',str(f.name)),kv('CFBundleTypeRole',str(f.role)),kv('LSHandlerRank',str(f.extension==='oex'?'Owner':'Alternate')),kv('LSItemContentTypes',arr([str(f.uti)])),kv('CFBundleTypeExtensions',arr([str(f.extension)])),kv('CFBundleTypeIconFile',str(documentBrand(f.extension)+'.icns'))]));
+export function macDocumentDeclarations(extensions=fileTypes.map(f=>f.extension)){
+ const types=fileTypes.filter(f=>extensions.includes(f.extension)).map(f=>dict([kv('CFBundleTypeName',str(f.name)),kv('CFBundleTypeRole',str(f.role)),kv('LSHandlerRank',str(f.extension==='oex'?'Owner':'Alternate')),kv('LSItemContentTypes',arr([str(f.uti)])),kv('CFBundleTypeExtensions',arr([str(f.extension)])),kv('CFBundleTypeIconFile',str(documentBrand(f.extension)+'.icns'))]));
  const own=fileTypes.find(f=>f.extension==='oex');
  return {CFBundleDocumentTypes:arr(types),UTExportedTypeDeclarations:arr([dict([kv('UTTypeIdentifier',str(own.uti)),kv('UTTypeDescription',str(own.name)),kv('UTTypeConformsTo',arr([str('public.data'),str('public.content')])),kv('UTTypeTagSpecification',dict([kv('public.filename-extension',arr([str(own.extension)])),kv('public.mime-type',str(own.mime))]))])])};
 }
