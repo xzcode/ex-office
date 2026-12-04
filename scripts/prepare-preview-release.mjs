@@ -20,7 +20,7 @@ export async function preparePreviewRelease(artifacts,target,version,tag,source,
  const dir=resolve(target);await mkdir(dir,{recursive:true});assert((await readdir(dir)).length===0,'Release assembly output must be empty');
  const output=[],summaries=[];let brandingDigest;
  for(const [platform,arch,archiveExt,installerExt]of platforms){
-  const stem='Office-EX-'+version+'-'+platform+'-'+arch,artifact=join(artifacts,'office-ex-preview-'+platform+'-'+arch);
+  const stem='EX-Office-'+version+'-'+platform+'-'+arch,artifact=join(artifacts,'office-ex-preview-'+platform+'-'+arch);
   const expected=[stem+archiveExt,stem+installerExt,stem+'.manifest.json',stem+'.SHA256SUMS',stem+'.verification.json',stem+'.installation.json'];
   assert.deepEqual((await readdir(artifact)).sort(),[...expected].sort(),'Incomplete or unexpected native artifact set');
   for(const name of expected)assert((await lstat(join(artifact,name))).isFile(),'Expected regular release artifact');
@@ -42,11 +42,12 @@ export async function preparePreviewRelease(artifacts,target,version,tag,source,
   assert(verification.sourceClean===true&&verification.archive===stem+archiveExt&&verification.archiveSha256===sums.get(stem+archiveExt)&&verification.checks.length>=11,'Archive evidence mismatch');
   for(const format of ['DOC','DOCX','XLS','XLSX','PPT','PPTX'])assert(verification.checks.includes('Packaged create, native save, parse and reopen '+format),'Missing native format check '+format);
   assert(verification.checks.includes('Product branding, native icon assets, real version, About and native-format home verified'),'Missing product identity check');
+  assert(verification.checks.includes('Sheets headers stay fixed before and after scroll repaint')&&install.checks.includes('Independent Sheets headers stay fixed before and after scroll repaint'),'Missing Sheets scroll geometry evidence');
   assert(install.installer===stem+installerExt&&install.sha256===sums.get(stem+installerExt)&&install.checks.includes('Native uninstall / removal completes')&&install.checks.includes('Installed product identity and icon assets verified'),'Installer evidence mismatch');
   assert(install.checks.includes('Suite and all three installed editors run concurrently as independent native processes and profiles')&&install.checks.includes('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running')&&install.checks.includes('Suite default native launch opens the separate editor process'),'Independent application evidence missing');
   const processes=install.nativeProcesses;
   assert(Array.isArray(processes)&&processes.length===4,'Missing actual native main-process evidence');
-  const identities=[{name:'EX Office',profile:'suite',executable:platform==='win32'?'Office EX.exe':platform==='linux'?'office-ex':'Office EX'},...editorLaunchers.map(e=>({name:e.name,profile:e.kind,executable:editorExecutable(e,platform).split('/').at(-1)}))];
+  const identities=[{name:'EX Office',profile:'suite',executable:platform==='win32'?'EX Office.exe':platform==='linux'?'office-ex':'EX Office'},...editorLaunchers.map(e=>({name:e.name,profile:e.kind,executable:editorExecutable(e,platform).split('/').at(-1)}))];
   assert.deepEqual(processes.map(({name,profile,executable})=>({name,profile,executable})),identities,'Native application identities mismatch');
   assert(processes.every(p=>Number.isSafeInteger(p.pid)&&p.pid>0&&Number.isSafeInteger(p.launcherPid)&&p.launcherPid>0&&(platform==='win32'||p.pid===p.launcherPid))&&new Set(processes.map(p=>p.pid)).size===4,'Native main processes are not independent');
   for(const name of expected){await copyFile(join(artifact,name),join(dir,name));output.push(name);}

@@ -16,7 +16,7 @@ test('M7.5 all eight types have consistent alternative native handler declaratio
   assert.ok(mac.CFBundleDocumentTypes.includes('<string>'+f.uti+'</string>'));
   assert.ok(mac.CFBundleDocumentTypes.includes('<string>'+f.extension+'</string>'));
  }
- assert.ok(windows.includes('ValueData: """{app}\\Office EX.exe"" ""%1"""'));
+ assert.ok(windows.includes('ValueData: """{app}\\EX Office.exe"" ""%1"""'));
  assert.doesNotMatch(windows,/UserChoice|Subkey: "Software\\Classes\\\.[^"\\]+";|Flags: uninsdeletekey(?:;|\r|$)/);
  assert.match(mac.CFBundleDocumentTypes,/<string>Viewer<\/string><key>LSHandlerRank<\/key><string>Alternate<\/string><key>LSItemContentTypes<\/key><array><string>com.adobe.pdf/);
  assert.match(mac.UTExportedTypeDeclarations,/<string>com.officex.preview.draft<\/string>/);

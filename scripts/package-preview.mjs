@@ -20,8 +20,8 @@ assert(/^\d+\.\d+\.\d+-dev\.\d+$/.test(version),'This packager is limited to dev
 const source=process.env.OFFICE_EX_SOURCE_SHA??process.env.GITHUB_SHA??'';
 assert(/^[a-f0-9]{40}$/.test(source),'Set OFFICE_EX_SOURCE_SHA to the source commit (or use CI)');
 const sourceClean=process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_SHA===source&&spawnSync('git',['diff','--quiet','HEAD','--'],{cwd:root}).status===0&&spawnSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:root,encoding:'utf8'}).stdout?.trim()==='';
-const slug='Office-EX-'+version+'-'+platform+'-'+arch;
-const executableName=platform==='win32'?'Office EX.exe':platform==='linux'?'office-ex':'Office EX';
+const slug='EX-Office-'+version+'-'+platform+'-'+arch;
+const executableName=platform==='win32'?'EX Office.exe':platform==='linux'?'office-ex':'EX Office';
 const hash=async file=>{const h=createHash('sha256');for await(const b of createReadStream(file))h.update(b);return h.digest('hex');};
 const run=(program,args,opts={})=>execFileSync(program,args,{stdio:'inherit',...opts});
 async function files(dir){
@@ -38,7 +38,7 @@ async function files(dir){
  await visit(dir);return result;
 }
 await mkdir(out,{recursive:true});
-const work=await mkdtemp(join(out,'.stage-')),folder=slug,manifestRoot=join(work,folder),stage=platform==='darwin'?join(manifestRoot,'Office EX.app'):manifestRoot;
+const work=await mkdtemp(join(out,'.stage-')),folder=slug,manifestRoot=join(work,folder),stage=platform==='darwin'?join(manifestRoot,'EX Office.app'):manifestRoot;
 let success=false;
 try{
  const electronRoot=await realpath('node_modules/electron/dist');
@@ -119,7 +119,7 @@ try{
   run('codesign',['--verify','--deep','--strict',stage]);
  }
  const entries=await files(manifestRoot);
- const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'Office EX.app/Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4',executable:editorExecutable(e,platform),independentProcess:true})),appFolder:folder,executable:platform==='darwin'?'Office EX.app/Contents/MacOS/'+executableName:executableName,files:entries};
+ const manifest={schema:1,product:'EX Office',channel:'development-preview',formalRelease:false,version,sourceRevision:source,sourceClean,platform,arch,electron:actualElectron,signing:platform==='darwin'?'ad-hoc':'unsigned',branding:{sha256:await hash(join('dist/desktop/branding','manifest.json')),icon:platform==='darwin'?'EX Office.app/Contents/Resources/office-ex.icns':platform==='win32'?executableName:'resources/app/dist/desktop/branding/office-ex-512.png'},fileAssociations:fileTypes.map(f=>f.extension),editorLaunchers:editorLaunchers.map(e=>({kind:e.kind,name:e.name,appId:e.appId,brandKey:e.brandKey,iconStatus:'approved-v2.4',executable:editorExecutable(e,platform),independentProcess:true})),appFolder:folder,executable:platform==='darwin'?'EX Office.app/Contents/MacOS/'+executableName:executableName,files:entries};
  const manifestPath=join(out,slug+'.manifest.json');await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
  const archive=join(out,slug+(platform==='linux'?'.tar.gz':'.zip'));
  await rm(archive,{force:true});
@@ -158,7 +158,7 @@ try{
    // Inno Setup is a native build-time compiler, never bundled in the app.
    const compiler=process.env.OFFICE_EX_ISCC??join(process.env['ProgramFiles(x86)']??'C:\\Program Files (x86)','Inno Setup 6','ISCC.exe');
    const iss=join(work,'preview.iss'),safe=value=>{assert(!/["\r\n]/.test(value),'Invalid installer path');return value;};
-   await writeFile(iss,`[Setup]\r\nAppId=OfficeEXPreview\r\nAppName=EX Office Preview\r\nAppVersion=${version}\r\nDefaultDirName={localappdata}\\Programs\\Office EX Preview\r\nDisableDirPage=yes\r\nDisableProgramGroupPage=yes\r\nUsePreviousAppDir=no\r\nCloseApplications=no\r\nRestartApplications=no\r\nPrivilegesRequired=lowest\r\nChangesAssociations=yes\r\nArchitecturesAllowed=x64compatible\r\nArchitecturesInstallIn64BitMode=x64compatible\r\nOutputDir=${safe(out)}\r\nOutputBaseFilename=${slug}-setup\r\nCompression=lzma2\r\nSolidCompression=yes\r\nSetupIconFile=${safe(resolve('dist/desktop/branding/office-ex.ico'))}\r\nUninstallDisplayIcon={app}\\Office EX.exe\r\n[Files]\r\nSource: "${safe(stage)}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs\r\n[Icons]\r\nName: "{autoprograms}\\Office EX Preview"; Filename: "{app}\\Office EX.exe"\r\n${windowsEditorShortcuts()}${windowsRegistry()}`);
+   await writeFile(iss,`[Setup]\r\nAppId=OfficeEXPreview\r\nAppName=EX Office Preview\r\nAppVersion=${version}\r\nDefaultDirName={localappdata}\\Programs\\Office EX Preview\r\nDisableDirPage=yes\r\nDisableProgramGroupPage=yes\r\nUsePreviousAppDir=no\r\nCloseApplications=no\r\nRestartApplications=no\r\nPrivilegesRequired=lowest\r\nChangesAssociations=yes\r\nArchitecturesAllowed=x64compatible\r\nArchitecturesInstallIn64BitMode=x64compatible\r\nOutputDir=${safe(out)}\r\nOutputBaseFilename=${slug}-setup\r\nCompression=lzma2\r\nSolidCompression=yes\r\nSetupIconFile=${safe(resolve('dist/desktop/branding/office-ex.ico'))}\r\nUninstallDisplayIcon={app}\\EX Office.exe\r\n[Files]\r\nSource: "${safe(stage)}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs\r\n[Icons]\r\nName: "{autoprograms}\\EX Office Preview"; Filename: "{app}\\EX Office.exe"\r\n${windowsEditorShortcuts()}${windowsRegistry()}`);
    run(compiler,[iss]);outputs.push(join(out,slug+'-setup.exe'));
   }
  }

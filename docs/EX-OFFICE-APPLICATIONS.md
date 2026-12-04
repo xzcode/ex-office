@@ -19,10 +19,14 @@
 
 ## Native distribution
 
-- macOS: four complete sibling .app bundles in the DMG and portable ZIP. Each dedicated editor has its own actual Electron main executable, CFBundleIdentifier, helper bundle identifiers, icons and document declarations. The old native forwarding stub is removed. Each app can be copied independently into Applications, including without the suite. The bundle is ad-hoc signed, not notarized. Complete runtimes increase the package size.
+- macOS: four complete sibling .app bundles in the DMG and portable ZIP. Each dedicated editor has its own actual Electron main executable, CFBundleIdentifier, helper bundle identifiers, icons and document declarations. The old native forwarding stub is removed. Each app can be copied independently into Applications, including without the suite. The suite is optional for the three editors; it remains useful for its PDF viewer and suite-owned OEX/recovery. The bundle is ad-hoc signed, not notarized. Complete runtimes increase the package size.
 - Windows: one suite installer with four actual executables; EX Writer.exe, EX Sheets.exe and EX Slides.exe carry independent native icons, taskbar AppUserModelIDs and Start-menu shortcuts. The six existing native document ProgIDs point directly to the proper editor. All four executables share installed immutable runtime resources; separate standalone MSI/EXE installers and independent uninstall entries are not part of this change.
 - Linux: distinct native executable paths and WM/desktop identities with shared immutable runtime resources and an independent desktop entry and wrapper per editor. Hard links avoid duplicate runtime binary storage. The DEB remains a suite package with shared installation/uninstallation.
 - No sandbox relaxation, new dependency, source-brand redraw or old release asset changes.
+
+## Distribution naming and scroll correction
+
+The next preview uses EX-Office-* public artifact names and EX Office.app / EX Office.exe suite executable names. Existing application IDs, format identifiers, profile paths, Windows install root, license file and approved artwork are retained. Previously published dev.7 filenames remain unchanged. Sheets now uses a sticky native viewport rather than offsetting the entire rendered layer asynchronously; the column headers, row headers and corner stay fixed before and after repaint. Native preview and installer verification require scroll geometry evidence.
 
 ## Verification and promotion gate
 

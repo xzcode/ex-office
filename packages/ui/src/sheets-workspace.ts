@@ -417,12 +417,15 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   plane.style.width = totalWidth + "px";
   const displayRowScale = (rows.total + headerHeight) / totalHeight, displayColScale = (columns.total + headerWidth) / totalWidth;
   const layer = make("div", "", "sheets-cell-layer");
-  // The scroll plane establishes the logical scrollbar range; the painted
-  // surface itself is bounded to the actual viewport. Keep editor coordinates
-  // on the plane and translate only the recycled drawing layer.
-  Object.assign(layer.style,{inset:"auto",overflow:"hidden",contain:"layout style paint"});
+  // The plane supplies the logical scroll range. Native CSS sticky keeps the
+  // bounded viewport layer anchored even during compositor-only scrolling,
+  // before a scroll event or JavaScript repaint can run.
   plane.append(layer);
-  const chartLayer=make('div','','sheets-chart-layer');Object.assign(chartLayer.style,{position:'absolute',left:'0',top:'0',pointerEvents:'none',overflow:'hidden',zIndex:'3'});plane.append(chartLayer);
+  const chartLayer=make('div','','sheets-chart-layer');Object.assign(chartLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'3'});layer.append(chartLayer);
+  const columnBand=make('div','','sheets-header-band sheets-column-band'),rowBand=make('div','','sheets-header-band sheets-row-band');
+  columnBand.style.height=headerHeight+'px';rowBand.style.width=headerWidth+'px';
+  columnBand.setAttribute('aria-hidden','true');rowBand.setAttribute('aria-hidden','true');
+  layer.append(columnBand,rowBand);
   let chartRevision:string|undefined;
   const chartNodes=new Map<number,HTMLDivElement>();
   const svgNS='http://www.w3.org/2000/svg';
@@ -491,7 +494,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   editor.dir = "auto";
   editor.spellcheck = false;
   editor.autocomplete = "off";
-  plane.append(editor);
+  layer.append(editor);
   const bottom = make("div", "", "sheets-bottom");
   const sheetTabs = make("div", "", "sheet-tabs");
   sheetTabs.setAttribute("role", "tablist");
@@ -610,7 +613,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   function positionEditor() {
     const merge = activeMerge(), row = merge?.row ?? state2.row, col = merge?.column ?? state2.column;
-    const x = screenX(col), y = screenY(row);
+    const x = screenX(col)-scroll.scrollLeft, y = screenY(row)-scroll.scrollTop;
     editor.style.left = x + "px";
     editor.style.top = y + "px";
     editor.style.width = Math.max(80, columns.start(col + (merge?.columnCount ?? 1)) - columns.start(col)) + "px";
@@ -699,7 +702,6 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if (!root2.isConnected) return;
     const scrollTop = scroll.scrollTop, scrollLeft = scroll.scrollLeft, height = scroll.clientHeight, width = scroll.clientWidth;
     if(sheet.charts?.length){
-      Object.assign(chartLayer.style,{left:scrollLeft+'px',top:scrollTop+'px',width:width+'px',height:height+'px'});
       const signature=String(state2.calculatedRevision)+':'+String(state2.calculation?.size);
       if(signature!==chartRevision){chartLayer.replaceChildren();chartNodes.clear();chartRevision=signature;}
       for(const [i,chart]of sheet.charts.entries()){
@@ -711,9 +713,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       }
     }
     const y = scrollTop * displayRowScale, x = scrollLeft * displayColScale;
-    const layerLeft=scrollLeft+"px",layerTop=scrollTop+"px",layerWidth=width+"px",layerHeight=height+"px";
-    if(layer.style.left!==layerLeft)layer.style.left=layerLeft;
-    if(layer.style.top!==layerTop)layer.style.top=layerTop;
+    const layerWidth=width+"px",layerHeight=height+"px";
     if(layer.style.width!==layerWidth)layer.style.width=layerWidth;
     if(layer.style.height!==layerHeight)layer.style.height=layerHeight;
     const frozenRows = sheet.view?.frozenRows ?? 0, frozenColumns = sheet.view?.frozenColumns ?? 0;

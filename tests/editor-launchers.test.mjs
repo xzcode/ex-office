@@ -28,6 +28,6 @@ test('Windows icon writer admits exactly the suite and dedicated executable/icon
  const source=readFileSync(new URL('../scripts/set-windows-icon.ps1',import.meta.url),'utf8');
  const block=source.match(/\$expectedIcons = @\{([\s\S]*?)\}/)?.[1];assert.ok(block);
  const pairs=Object.fromEntries([...block.matchAll(/'([^']+)'\s*=\s*'([^']+)'/g)].map(m=>[m[1],m[2]]));
- assert.deepEqual(pairs,{'Office EX.exe':'office-ex.ico',...Object.fromEntries(editorLaunchers.map(e=>[editorExecutable(e,'win32'),e.brandKey+'.ico']))});
+ assert.deepEqual(pairs,{'EX Office.exe':'office-ex.ico',...Object.fromEntries(editorLaunchers.map(e=>[editorExecutable(e,'win32'),e.brandKey+'.ico']))});
  assert.ok(source.includes('$expectedIcons.ContainsKey($exeName)')&&source.includes('$expectedIcons[$exeName] -ne $icoName'));
 });
