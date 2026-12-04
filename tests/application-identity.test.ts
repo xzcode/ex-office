@@ -8,7 +8,7 @@ import { applicationIdentity,applicationProfile,applicationAcceptsPath,nativeEdi
 import { withProfileWriteLock } from '../apps/desktop/src/profile-write-lock.js';
 
 test('Native executable identity cannot be changed by a command line selector',()=>{
- for(const [exe,kind,name,ext] of [['EX Writer.exe','writer','EX Writer','DOCX'],['EX Sheets','sheets','EX Sheets','xlsx'],['ex-slides','slides','EX Slides','ppt']] as const){
+ for(const [exe,kind,name,ext] of [['EX DOC.exe','writer','EX DOC','DOCX'],['EX XLS','sheets','EX XLS','xlsx'],['ex-ppt','slides','EX PPT','ppt']] as const){
   const identity=applicationIdentity(join('root',exe),[exe,'--ex-editor=writer'],false);
   assert.equal(identity.kind,kind);assert.equal(identity.name,name);assert.equal(identity.appId,'com.officex.preview.'+kind);
   assert.equal(applicationProfile('root',kind),join('root','editors',kind));
@@ -17,11 +17,11 @@ test('Native executable identity cannot be changed by a command line selector',(
  assert.equal(applicationIdentity('EX Office.exe',['EX Office.exe','--ex-editor=writer'],false).kind,undefined);
  assert.equal(applicationIdentity('electron',['electron','apps/desktop','--ex-editor=sheets'],true).kind,'sheets');
  assert.equal(applicationProfile('root'),'root');
- assert.equal(nativeEditorExecutable(join('root','EX Office.exe'),'sheets','win32'),join('root','EX Sheets.exe'));
- assert.equal(nativeEditorExecutable(join('root','EX Office.app','Contents','MacOS','EX Office'),'writer','darwin'),join('root','EX Writer.app','Contents','MacOS','EX Writer'));
- assert.equal(nativeEditorExecutable(join('root','office-ex'),'slides','linux'),join('root','ex-slides'));
- assert.deepEqual(commandLineNewDocument(['ex-writer','--ex-new-format=doc'],false,'writer'),{kind:'writer',format:'doc'});
- assert.throws(()=>commandLineNewDocument(['ex-writer','--ex-new-format=xlsx'],false,'writer'));
+ assert.equal(nativeEditorExecutable(join('root','EX Office.exe'),'sheets','win32'),join('root','EX XLS.exe'));
+ assert.equal(nativeEditorExecutable(join('root','EX Office.app','Contents','MacOS','EX Office'),'writer','darwin'),join('root','EX DOC.app','Contents','MacOS','EX DOC'));
+ assert.equal(nativeEditorExecutable(join('root','office-ex'),'slides','linux'),join('root','ex-ppt'));
+ assert.deepEqual(commandLineNewDocument(['ex-doc','--ex-new-format=doc'],false,'writer'),{kind:'writer',format:'doc'});
+ assert.throws(()=>commandLineNewDocument(['ex-doc','--ex-new-format=xlsx'],false,'writer'));
 
 });
 test('Separate applications serialize saves and release the lock on errors',async()=>{

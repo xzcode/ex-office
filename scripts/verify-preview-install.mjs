@@ -217,7 +217,7 @@ try{
  await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,windowCount);
  const writer=editorApps.get('writer');await writer.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await writer.close();editorApps.delete('writer');
  const survivors=await Promise.all([app,sheets,editorApps.get('slides')].map(instance=>instance.evaluate(({app})=>({name:app.getName(),pid:process.pid}))));
- assert.deepEqual(survivors,nativeProcesses.filter(p=>p.name!=='EX Writer').map(({name,pid})=>({name,pid})));
+ assert.deepEqual(survivors,nativeProcesses.filter(p=>p.name!=='EX DOC').map(({name,pid})=>({name,pid})));
  record('Second launch reuses only its own editor; closing Writer leaves Sheets, Slides and suite running');
  for(const [kind,child] of editorApps){await child.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await child.close();editorApps.delete(kind);}
  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});

@@ -2,8 +2,8 @@
 export type DocumentKind = 'writer' | 'sheets' | 'slides';
 /** Public product names; internal and persisted format/application IDs are stable. */
 export const OFFICE_PRODUCT_NAME = 'EX Office';
-export const OFFICE_EDITOR_NAMES:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'EX Writer',sheets:'EX Sheets',slides:'EX Slides'});
-export const OFFICE_EDITOR_BRANDS:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'word-ex',sheets:'excel-ex',slides:'powerpoint-ex'});
+export const OFFICE_EDITOR_NAMES:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'EX DOC',sheets:'EX XLS',slides:'EX PPT'});
+export const OFFICE_EDITOR_BRANDS:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'doc-ex',sheets:'xls-ex',slides:'ppt-ex'});
 export const OFFICE_EDITOR_FORMATS = Object.freeze({writer:'docx',sheets:'xlsx',slides:'pptx'} as const);
 export const OFFICE_EDITOR_APP_IDS:Readonly<Record<DocumentKind,string>> = Object.freeze({writer:'com.officex.preview.writer',sheets:'com.officex.preview.sheets',slides:'com.officex.preview.slides'});
 export function isOfficeEditorKind(value:unknown):value is DocumentKind{return value==='writer'||value==='sheets'||value==='slides';}

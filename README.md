@@ -24,7 +24,7 @@ This is a development preview, not a production release. The Windows installer i
 
 ## Applications
 
-EX Office is the suite and launcher for **EX Writer**, **EX Sheets**, and **EX Slides**. The published preview provides distinct native application executables, processes, application IDs, profiles, file associations and icons. The default installed suite routes native documents to the corresponding editor; explicit tabbed mode remains available. On macOS, copy only the editors you need into Applications; the suite launcher is optional. Keep the suite if you need its PDF viewer or suite-owned OEX/recovery. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for platform-specific packaging and verification status. Approved EX Brand V2.4 artwork is retained.
+EX Office is the suite and launcher for **EX DOC**, **EX XLS**, and **EX PPT**. The next preview uses the new editor names and V2.5 component icons. The published dev.7 preview already provides distinct native application executables, processes, application IDs, profiles, file associations and icons. The default installed suite routes native documents to the corresponding editor; explicit tabbed mode remains available. On macOS, copy only the editors you need into Applications; the suite launcher is optional. Keep the suite if you need its PDF viewer or suite-owned OEX/recovery. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for platform-specific packaging and verification status. Approved EX Brand V2.5 component icons and the existing suite mark are retained.
 
 ## Features
 

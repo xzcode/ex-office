@@ -7,7 +7,7 @@ import { commandLineEditor, parseNewWindow } from './ipc-policy.js';
 
 export function nativeEditorIdentity(executable:string):DocumentKind|undefined {
  const name=basename(executable).toLowerCase().replace(/\.exe$/,'');
- return name==='ex writer'||name==='ex-writer'?'writer':name==='ex sheets'||name==='ex-sheets'?'sheets':name==='ex slides'||name==='ex-slides'?'slides':undefined;
+ return name==='ex doc'||name==='ex-doc'?'writer':name==='ex xls'||name==='ex-xls'?'sheets':name==='ex ppt'||name==='ex-ppt'?'slides':undefined;
 }
 export function applicationIdentity(executable:string,argv:readonly string[],defaultApp:boolean){
  const kind=nativeEditorIdentity(executable)??(defaultApp?commandLineEditor(argv,true):undefined);

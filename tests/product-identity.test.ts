@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import {OFFICE_PRODUCT_NAME,officeEditorKind,officeEditorName,isOfficeEditorKind,OFFICE_EDITOR_FORMATS,OFFICE_EDITOR_APP_IDS,OFFICE_EDITOR_BRANDS} from '@office-ex/contracts';
 test('EX Office public identity distinguishes the six native formats without renaming internal format IDs',()=>{
  assert.equal(OFFICE_PRODUCT_NAME,'EX Office');
- for(const [ext,kind,name] of [['DOC','writer','EX Writer'],['docx','writer','EX Writer'],['xls','sheets','EX Sheets'],['XLSX','sheets','EX Sheets'],['ppt','slides','EX Slides'],['PPTX','slides','EX Slides']] as const){
+ for(const [ext,kind,name] of [['DOC','writer','EX DOC'],['docx','writer','EX DOC'],['xls','sheets','EX XLS'],['XLSX','sheets','EX XLS'],['ppt','slides','EX PPT'],['PPTX','slides','EX PPT']] as const){
   assert.equal(officeEditorKind('文件.'+ext),kind);assert.equal(officeEditorName(kind),name);assert.equal(isOfficeEditorKind(kind),true);
  }
  for(const name of ['Draft.oex','Preview.pdf','unknown','docx.exe'])assert.equal(officeEditorKind(name),undefined);
- assert.deepEqual(OFFICE_EDITOR_BRANDS,{writer:'word-ex',sheets:'excel-ex',slides:'powerpoint-ex'});
+ assert.deepEqual(OFFICE_EDITOR_BRANDS,{writer:'doc-ex',sheets:'xls-ex',slides:'ppt-ex'});
  assert.equal(officeEditorName(),'EX Office');assert.equal(isOfficeEditorKind('pdf'),false);
 });
 
