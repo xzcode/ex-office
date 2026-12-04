@@ -14,11 +14,11 @@ test('Native executable identity cannot be changed by a command line selector',(
   assert.equal(applicationProfile('root',kind),join('root','editors',kind));
   assert(applicationAcceptsPath('test.'+ext,kind));assert(!applicationAcceptsPath('test.pdf',kind));
  }
- assert.equal(applicationIdentity('Office EX.exe',['Office EX.exe','--ex-editor=writer'],false).kind,undefined);
+ assert.equal(applicationIdentity('EX Office.exe',['EX Office.exe','--ex-editor=writer'],false).kind,undefined);
  assert.equal(applicationIdentity('electron',['electron','apps/desktop','--ex-editor=sheets'],true).kind,'sheets');
  assert.equal(applicationProfile('root'),'root');
- assert.equal(nativeEditorExecutable(join('root','Office EX.exe'),'sheets','win32'),join('root','EX XLS.exe'));
- assert.equal(nativeEditorExecutable(join('root','Office EX.app','Contents','MacOS','Office EX'),'writer','darwin'),join('root','EX DOC.app','Contents','MacOS','EX DOC'));
+ assert.equal(nativeEditorExecutable(join('root','EX Office.exe'),'sheets','win32'),join('root','EX XLS.exe'));
+ assert.equal(nativeEditorExecutable(join('root','EX Office.app','Contents','MacOS','EX Office'),'writer','darwin'),join('root','EX DOC.app','Contents','MacOS','EX DOC'));
  assert.equal(nativeEditorExecutable(join('root','office-ex'),'slides','linux'),join('root','ex-ppt'));
  assert.deepEqual(commandLineNewDocument(['ex-doc','--ex-new-format=doc'],false,'writer'),{kind:'writer',format:'doc'});
  assert.throws(()=>commandLineNewDocument(['ex-doc','--ex-new-format=xlsx'],false,'writer'));

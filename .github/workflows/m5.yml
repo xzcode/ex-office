@@ -105,7 +105,7 @@ jobs:
         if: success()
         with:
           name: office-ex-preview-${{ matrix.platform }}-${{ matrix.arch }}
-          path: out/m5-preview/Office-EX-*
+          path: out/m5-preview/EX-Office-*
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
@@ -147,4 +147,4 @@ jobs:
             echo "A release already exists for this tag; refusing to overwrite it."
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" out/release-draft/Office-EX-* out/release-draft/SHA256SUMS out/release-draft/preview-release-evidence.json --draft --prerelease --latest=false --verify-tag --target "$GITHUB_SHA" --title "Office EX ${GITHUB_REF_NAME#v} Development Preview" --notes-file out/release-draft/RELEASE-NOTES.md
+          gh release create "$GITHUB_REF_NAME" out/release-draft/EX-Office-* out/release-draft/SHA256SUMS out/release-draft/preview-release-evidence.json --draft --prerelease --latest=false --verify-tag --target "$GITHUB_SHA" --title "EX Office ${GITHUB_REF_NAME#v} Development Preview" --notes-file out/release-draft/RELEASE-NOTES.md

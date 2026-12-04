@@ -1,3 +1,4 @@
+import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
 // SPDX-License-Identifier: MIT
 /** Real simultaneous sandboxed processes and per-app singleton/profile checks. */
 import {_electron as electron} from 'playwright-core';
@@ -22,7 +23,7 @@ const installed=process.env.OFFICE_EX_NATIVE_ROOT?resolve(process.env.OFFICE_EX_
 const apps=new Map();
 function launchConfig(editor){
  if(installed){
-  const path=editor?editorExecutable(editor,process.platform):process.platform==='darwin'?'Office EX.app/Contents/MacOS/Office EX':process.platform==='win32'?'Office EX.exe':'office-ex';
+  const path=editor?editorExecutable(editor,process.platform):process.platform==='darwin'?'EX Office.app/Contents/MacOS/EX Office':process.platform==='win32'?'EX Office.exe':'office-ex';
   return {executablePath:join(installed,...path.split('/')),args:headless};
  }
  return {args:[...headless,entry,...(editor?[editorArgument(editor)]:[])]};
@@ -54,6 +55,7 @@ try{
  assert.equal(new Set(evidence.map(e=>e.pid)).size,4);assert.equal(new Set(evidence.map(e=>e.profile)).size,4);
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
+ await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');

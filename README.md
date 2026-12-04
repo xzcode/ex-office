@@ -10,25 +10,25 @@ EX Office is written in TypeScript and runs as a desktop application. Its origin
 
 ## Download
 
-The latest published development preview (released under the former Office EX display name) is **[v0.1.0-dev.6](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.6)**.
+The latest published development preview is **[v0.1.0-dev.7](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.7)**.
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-win32-x64-setup.exe) |
-| macOS Apple Silicon | [Download DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-darwin-arm64.dmg) |
-| Linux x64 | [Download DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/Office-EX-0.1.0-dev.6-linux-x64.deb) |
+| Windows x64 | [Download EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-win32-x64-setup.exe) |
+| macOS Apple Silicon | [Download DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-darwin-arm64.dmg) |
+| Linux x64 | [Download DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-linux-x64.deb) |
 
-See [all releases](https://github.com/xzcode/ex-office/releases), [SHA-256 checksums](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.6/SHA256SUMS), and the [release acceptance record](https://github.com/xzcode/ex-office/actions/runs/46422891006).
+See [all releases](https://github.com/xzcode/ex-office/releases), [SHA-256 checksums](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/SHA256SUMS), and the [released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.7).
 
 This is a development preview, not a production release. The Windows installer is unsigned; the macOS application uses ad-hoc signing and is not notarized. Keep system security protections enabled and back up important documents.
 
 ## Applications
 
-EX Office is the suite and launcher for **EX DOC**, **EX XLS**, and **EX PPT**. The development candidate provides distinct native application executables, processes, application IDs, profiles, file associations and icons. The default installed suite routes native documents to the corresponding editor; explicit tabbed mode remains available. Published dev.6 does not yet include this separation. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for platform-specific packaging and verification status. Approved EX Brand V2.4 artwork is retained.
+EX Office is the suite and launcher for **EX DOC**, **EX XLS**, and **EX PPT**. The next preview uses the new editor names and V2.5 component icons. The published dev.7 preview already provides distinct native application executables, processes, application IDs, profiles, file associations and icons. The default installed suite routes native documents to the corresponding editor; explicit tabbed mode remains available. On macOS, copy only the editors you need into Applications; the suite launcher is optional. Keep the suite if you need its PDF viewer or suite-owned OEX/recovery. See [application identity and distribution](docs/EX-OFFICE-APPLICATIONS.md) for platform-specific packaging and verification status. Approved EX Brand V2.5 component icons and the existing suite mark are retained.
 
 ## Features
 
-The published dev.6 preview implements a bounded, tested subset of the following features.
+The published dev.7 preview implements a bounded, tested subset of the following features.
 
 | Module | Capabilities |
 | --- | --- |
@@ -46,7 +46,7 @@ EX Office uses editable-first import for eligible modern DOCX/XLSX/PPTX document
 - **M8:** editable-first import and source-overlay compatibility preview delivered in dev.6. The exact published source passed 352 core tests, 20 independent interoperability scripts, license audit and Windows, macOS and Linux native package/installer verification. Further compatibility work remains open.
 - **Formal release:** not yet certified; advanced Office structures, broader legacy-format coverage, reference Office fidelity, performance, signing, printing, physical IME and human localization review remain open.
 
-See the [M7 exit report](docs/M7-EXIT.md), [M8 editable import](docs/M8-EDITABLE-IMPORT.md), [M8 source overlay](docs/M8-SOURCE-OVERLAY.md) and [exact released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.6). The current master documentation may be newer than the published installer source.
+See the [M7 exit report](docs/M7-EXIT.md), [M8 editable import](docs/M8-EDITABLE-IMPORT.md), [M8 source overlay](docs/M8-SOURCE-OVERLAY.md) and [exact released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.7). The current master documentation may be newer than the published installer source.
 
 ## Build from source
 

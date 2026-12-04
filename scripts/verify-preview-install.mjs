@@ -1,3 +1,4 @@
+import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
 // SPDX-License-Identifier: MIT
 /** Install and remove our own trusted native installer on a disposable CI host.
  * Linux DEB is a system install: never run this on an ordinary workstation. */
@@ -20,7 +21,7 @@ assert(process.argv[2]?.endsWith('.manifest.json'),'Pass the generated manifest'
 const manifest=JSON.parse(await readFile(manifestPath,'utf8')),prefix=manifestPath.slice(0,-'.manifest.json'.length);
 assert(manifest.schema===1&&manifest.channel==='development-preview'&&!manifest.formalRelease&&manifest.sourceClean&&manifest.sourceRevision===process.env.GITHUB_SHA,'Expected a clean source-correlated development preview');
 assert(manifest.platform===process.platform&&manifest.arch===process.arch,'Installer platform mismatch');
-assert(/^Office-EX-\d+\.\d+\.\d+-dev\.\d+-[a-z0-9]+-[a-z0-9]+$/.test(basename(prefix)),'Unexpected installer name');
+assert(/^EX-Office-\d+\.\d+\.\d+-dev\.\d+-[a-z0-9]+-[a-z0-9]+$/.test(basename(prefix)),'Unexpected installer name');
 const platform=process.platform,installer=prefix+(platform==='linux'?'.deb':platform==='darwin'?'.dmg':'-setup.exe');
 const hash=async path=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
 const sums=await readFile(prefix+'.SHA256SUMS','utf8'),sha=await hash(installer),manifestSha=await hash(manifestPath);
@@ -63,14 +64,14 @@ async function verifyAssociations(){
    run('codesign',['--verify','--deep','--strict',bundle]);
   }
  }else{
-  const exe=join(installed,'Office EX.exe');
+  const exe=join(installed,'EX Office.exe');
   assert.ok(regQuery('Software\\RegisteredApplications',registeredApplicationName)?.includes(windowsCapabilities));
   for(const f of fileTypes){
    assert.ok(regQuery('Software\\Classes\\.'+f.extension+'\\OpenWithProgids',progId(f.extension)),f.extension);
    assert.ok(regQuery(windowsCapabilities+'\\FileAssociations','.'+f.extension)?.includes(progId(f.extension)),f.extension);
    assert.ok(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command')?.includes('"'+join(installed,windowsDocumentExecutable(f.extension))+'" "%1"'),f.extension);
    const icon=regQuery('Software\\Classes\\'+progId(f.extension)+'\\DefaultIcon');
-   assert(icon?.includes(documentBrand(f.extension)==='office-ex'?'Office EX.exe,0':documentBrand(f.extension)+'.ico,0'),f.extension+' icon');
+   assert(icon?.includes(documentBrand(f.extension)==='office-ex'?'EX Office.exe,0':documentBrand(f.extension)+'.ico,0'),f.extension+' icon');
   }
   assert.deepEqual(winDefaultSnapshot(),priorDefaults,'Installer changed user default associations');
   const shortcuts=JSON.parse(execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command',
@@ -130,8 +131,8 @@ try{
   run(installer,['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/CURRENTUSER','/DIR='+installed]);
  }else{
   await mkdir(mount);run('hdiutil',['attach','-readonly','-nobrowse','-mountpoint',mount,installer]);mounted=true;
-  installed=join(work,'Applications','Office EX.app');await mkdir(dirname(installed),{recursive:true});
-  attempted=true;run('ditto',[join(mount,'Office EX.app'),installed]);run('codesign',['--verify','--deep','--strict',installed]);
+  installed=join(work,'Applications','EX Office.app');await mkdir(dirname(installed),{recursive:true});
+  attempted=true;run('ditto',[join(mount,'EX Office.app'),installed]);run('codesign',['--verify','--deep','--strict',installed]);
   for(const editor of editorLaunchers){
    const path=join(dirname(installed),editor.name+'.app');run('ditto',[join(mount,editor.name+'.app'),path]);run('codesign',['--verify','--deep','--strict',path]);
    assert.equal(await hash(join(path,'Contents','Resources',editor.brandKey+'.icns')),await hash(join(installed,'Contents','Resources',editor.brandKey+'.icns')));
@@ -196,6 +197,7 @@ try{
  await document.waitForSelector('#sheets-scroll [role=gridcell]');assert.equal(await document.locator('html').getAttribute('data-window-role'),'document');assert.equal(await page.locator('.tab').count(),0);
  record('Installed executable launches with sandbox and opens an editable native worksheet');
  record('Suite default native launch opens the separate editor process');
+ await verifySheetsScrollHeaders(document);record('Independent Sheets headers stay fixed before and after scroll repaint');
  const fixture=join(work,'Native association test.xlsx');
  await document.locator('#sheets-formula').fill('42');await document.locator('#sheets-formula').press('Enter');
  await sheets.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},fixture);
