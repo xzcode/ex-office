@@ -5,6 +5,7 @@ import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, 
 import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
+import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
 
 type CellSnapshot = WorkbookSnapshot['sheets'][number]['cells'][string];
 export interface SheetsViewState extends RibbonState {
@@ -16,6 +17,7 @@ export interface SheetsViewState extends RibbonState {
   cachedValues?:[string,CalculatedValue][]; cachedSources?:[string,string][];
   unsupportedFormulas?:string[]; flush?:()=>boolean;
   navigate?: (row:number, column:number, endRow:number, endColumn:number, focusGrid:boolean)=>void;
+  find?:SheetsFindState;
 }
 export interface SheetsHost {
   snapshot():DocumentSnapshot;
@@ -165,6 +167,21 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   const toolbar = make("div", "", "sheets-formatbar");
   toolbar.setAttribute("aria-label", t("sheetFormatting"));
+  function openFind(){
+    if(host.composing())return;
+    const state=state2.find??={open:false,query:'',replacement:'',scope:'sheet',sheetId:sheet.id,matchCase:false,wholeCell:false,searched:false,page:0};
+    if(state.open)return;
+    state.open=true;state.sheetId=state2.sheetId??sheet.id;state.selected=undefined;state.searched=false;state.feedback=undefined;state.page=0;
+    host.render();
+  }
+  toolbar.append(button('cellFindReplace','sheet-find-open',openFind,false));
+  root2.addEventListener('keydown',event=>{
+    if(event.isComposing||host.composing()||state2.find?.open)return;
+    const key=event.key.toLowerCase();
+    if((event.ctrlKey||event.metaKey)&&key==='f'||event.ctrlKey&&key==='h'||event.metaKey&&event.shiftKey&&key==='h'){
+      event.preventDefault();event.stopPropagation();if(flush())openFind();
+    }
+  },true);
   const selectionRange = () => {
     let range = rangeOf(state2), changed2 = true;
     while (changed2) {
@@ -1122,7 +1139,19 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     scroll.scrollLeft = state2.scrollLeft;
     recalculate(host, state2);
     paint();
+    const find=state2.find;
+    if(find?.navigate&&find.navigate.sheetId===sheet.id){const hit=find.navigate;delete find.navigate;select(hit.row,hit.column,false);}
+    if(find?.open&&findDialog&&!findDialog.open)findDialog.showModal();
   });
+  const findDialog=state2.find?.open?sheetsFindDialog({
+    snapshot:host.snapshot,execute:host.execute,render:()=>{state2.calculatedRevision=undefined;host.render();},readOnly:host.readOnly,t,sheetId:sheet.id,
+    navigate:hit=>{
+      if(hit.sheetId===sheet.id){select(hit.row,hit.column,false);return;}
+      state2.sheetId=hit.sheetId;state2.row=state2.anchorRow=hit.row;state2.column=state2.anchorColumn=hit.column;state2.scrollTop=state2.scrollLeft=0;
+      state2.find!.navigate=hit;host.render();
+    },close:()=>scroll.focus()
+  },state2.find):undefined;
+  if(findDialog)root2.append(findDialog);
   const pick=(...ids:string[])=>ribbonNodes(root2,...ids);
   installRibbon(root2,state2,t,[
     {id:'home',label:'ribbonHome',groups:[
@@ -1131,7 +1160,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonNumbers',rows:[pick('sheet-number-format'),pick('sheet-custom-format')]},
       {label:'ribbonStyles',rows:[pick('sheet-named-style','sheet-conditional-open')]},
       {label:'sheetCharts',rows:[pick('sheet-chart-open')]},
-      {label:'ribbonEditing',rows:[pick('sheet-clear'),pick('sheet-fill-down','sheet-fill-right')]}
+      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right')]}
     ]},
     {id:'cells',label:'ribbonCells',groups:[
       {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},
