@@ -471,3 +471,10 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-filter-status{color:var(--accent);font-weight:600}
 #sheet-data-status:empty{display:none}
 @media(max-width:520px){.sheet-data-level{grid-template-columns:70px minmax(80px,1fr);}.sheet-data-level button{justify-self:start}}
+
+/* Built-in native table metadata is preserved exactly in XLSX; the editor
+   uses a neutral, accessible header/banding preview rather than claiming
+   exact rendering of every Excel table theme. */
+.sheets-cell.sheet-native-table-header{background:var(--accent-soft);font-weight:600;border-bottom:2px solid var(--accent)}
+.sheets-cell.sheet-native-table-band{background:var(--accent-soft)}
+.sheet-table-status{color:var(--accent);font-weight:600}

@@ -7,7 +7,7 @@ import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
 import {sheetsDataDialog,type SheetsDataState} from './sheets-data-dialog.js';
-import {assertCellRange,currentDataRegion,sortDataRows,filterDataRows,type DataFilter,type FilterResult} from '@office-ex/sheets';
+import {assertCellRange,currentDataRegion,sortDataRows,filterDataRows,setNativeAutoFilter,clearNativeAutoFilter,createDataTable,removeDataTable,type DataFilter,type FilterResult} from '@office-ex/sheets';
 
 type CellSnapshot = WorkbookSnapshot['sheets'][number]['cells'][string];
 export interface SheetsViewState extends RibbonState {
@@ -129,8 +129,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   state2.column = Math.max(1, Math.min(state2.column, limits.columns));
   state2.anchorRow = Math.max(1, Math.min(state2.anchorRow, limits.rows));
   state2.anchorColumn = Math.max(1, Math.min(state2.anchorColumn, limits.columns));
+  const nativeMode=host.format!=='xls'&&!host.readOnly;
+  const effectiveFilters=new Map<string,DataFilter>(state2.filters??[]);
+  for(const target of model.sheets)if(target.autoFilter?.criteria.length)effectiveFilters.set(target.id,target.autoFilter);
   const filterResults=new Map<string,FilterResult>(),excludedRows=new Map<string,ReadonlySet<number>>();
-  for(const [id,filter] of state2.filters??[]){
+  for(const [id,filter] of effectiveFilters){
     const target=model.sheets.find(s=>s.id===id);
     if(!target){state2.filters?.delete(id);continue;}
     try{
@@ -235,7 +238,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   function dataRange():CellRange{
     const selected=selectionRange();
-    const range=selected.rowCount===1&&selected.columnCount===1?currentDataRegion(host.snapshot(),sheet.id,selected.row,selected.column):selected;
+    const table=sheet.tables?.find(t=>contains2(t.range,selected.row,selected.column));
+    const range=selected.rowCount===1&&selected.columnCount===1?(table?.range??currentDataRegion(host.snapshot(),sheet.id,selected.row,selected.column)):selected;
     assertCellRange(range,100000);
     if(range.row+range.rowCount-1>limits.rows||range.column+range.columnCount-1>limits.columns)throw new OfficeError('limit','Selection exceeds the current file format');
     return range;
@@ -243,20 +247,33 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   function openData(kind:'sort'|'filter'){
     if(host.composing()||state2.find?.open||state2.dataDialog)return;
     if(kind==='sort'&&filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
-    const range=kind==='filter'&&filterResult?state2.filters!.get(sheet.id)!.range:dataRange();
+    const range=kind==='filter'&&(filterResult||sheet.autoFilter)?(effectiveFilters.get(sheet.id)?.range??sheet.autoFilter!.range):dataRange();
     if(range.rowCount<2)throw new OfficeError('invalid','Select at least two rows including the header');
     state2.dataDialog={kind,sheetId:sheet.id,range,column:state2.column};
     host.render();
   }
   function clearFilter(){
-    if(!state2.filters?.delete(sheet.id))return;
+    if(sheet.autoFilter){
+      if(host.readOnly)return;
+      if(!host.execute(clearNativeAutoFilter(host.snapshot(),sheet.id)))return;
+    }
+    state2.filters?.delete(sheet.id);
     host.render();
+  }
+  function activeTable(){return sheet.tables?.find(t=>contains2(t.range,state2.row,state2.column));}
+  function convertTable(){
+    const table=activeTable();if(!table)throw new OfficeError('invalid',t('dataTableLabel'));
+    if(filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
+    changed(removeDataTable(host.snapshot(),sheet.id,table.id));
   }
   toolbar.append(button('dataRegion','sheet-data-region',()=>{
     const range=dataRange();
     state2.navigate?.(range.row,range.column,range.row+range.rowCount-1,range.column+range.columnCount-1,true);
   },false),button('dataSort','sheet-sort-open',()=>openData('sort'),!!host.readOnly||!!filterResult),
-  button('dataFilter','sheet-filter-open',()=>openData('filter'),false),button('dataClearFilter','sheet-filter-clear',clearFilter,!filterResult));
+  button('dataFilter','sheet-filter-open',()=>openData('filter'),!!host.readOnly&&!!sheet.autoFilter),
+  button('dataClearFilter','sheet-filter-clear',clearFilter,(!filterResult&&!sheet.autoFilter)||!!host.readOnly&&!!sheet.autoFilter),
+  button('dataTableCreate','sheet-table-create',()=>changed(createDataTable(host.snapshot(),sheet.id,dataRange())),!nativeMode||!!filterResult),
+  button('dataTableConvert','sheet-table-convert',convertTable,!nativeMode||!sheet.tables?.length||!!filterResult));
   const selected = sheet.cells[`${state2.row}:${state2.column}`];
   const currentStyle = ():CellStyle => {
     const cell = sheet.cells[`${state2.row}:${state2.column}`];
@@ -620,9 +637,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     paint();
   }, false));
   if(filterResult){
-    const filterStatus=make('span',t('dataFilterStatus',{shown:filterResult.matching,total:filterResult.total}),'sheet-filter-status');
-    filterStatus.id='sheet-filter-status';status.append(filterStatus,button('dataClearFilter','sheet-filter-clear-status',clearFilter,false));
+    const filterStatus=make('span',t(sheet.autoFilter?'dataNativeFilterStatus':'dataFilterStatus',{shown:filterResult.matching,total:filterResult.total}),'sheet-filter-status');
+    filterStatus.id='sheet-filter-status';status.append(filterStatus,button('dataClearFilter','sheet-filter-clear-status',clearFilter,!!host.readOnly&&!!sheet.autoFilter));
   }
+  if(sheet.tables?.length){const info=make('span','','sheet-table-status');info.id='sheet-table-status';status.append(info);}
   root2.append(status, make("p", t(host.readOnly ? "sheetSourceProtected" : "sheetHelp"), "muted sheets-help"));
   let editing = false, formulaDirty = false, addressDirty = false, frame = 0, dragging = false, summaryKey = "", controlsKey = "";
   const options = ():CellInputOptions => ({ mode: state2.inputMode, locale: host.locale(), dateSystem: model.dateSystem });
@@ -881,6 +899,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       if(current.style.top!==top)current.style.top=top;
       if(current.getAttribute("aria-selected")!==selected2)current.setAttribute("aria-selected",selected2);
       current.classList.toggle("active",row===state2.row&&column===state2.column);
+      const table=sheet.tables?.find(t=>contains2(t.range,row,column)),header=!!table&&row===table.range.row;
+      current.classList.toggle('sheet-native-table-header',header);
+      current.classList.toggle('sheet-native-table-band',!!table&&!header&&!!table.style?.rowStripes&&(row-table.range.row)%2===1);
+      current.classList.toggle('sheet-native-table-cell',!!table);
       if(rebound||rendered.result!==result||(needsFormula||isOpaque)&&rendered.revision!==currentRevision){
         if(current.title)current.title="";if(current.dataset.calculationState!==undefined)delete current.dataset.calculationState;
         let text:string;
@@ -944,6 +966,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const displayedRange=rangeAddress();
     if(!addressDirty&&address.value!==displayedRange)address.value=displayedRange;
     if(!formulaDirty&&!editing){const source=cellSource();if(formula.value!==source)formula.value=source;}
+    const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
+    if(tableStatus){const table=activeTable();tableStatus.textContent=table?t('dataTableLabel')+' · '+table.name:'';tableStatus.hidden=!table;}
     const selectionKey = state2.row + ":" + state2.column;
     if (controlsKey !== selectionKey) {
       controlsKey = selectionKey;
@@ -1229,7 +1253,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   if(findDialog)root2.append(findDialog);
   const data=state2.dataDialog?.sheetId===sheet.id?state2.dataDialog:undefined;
   const dataDialog=data?sheetsDataDialog({
-    t,existing:state2.filters?.get(sheet.id),
+    t,existing:effectiveFilters.get(sheet.id)??sheet.autoFilter,nativeFilter:nativeMode,
     sort:(keys,header,matchCase)=>{
       const current=host.snapshot();
       const command=sortDataRows(current,sheet.id,{range:data.range,keys,header,matchCase,locale:host.locale(),calculation:state2.calculatedRevision===current.revision?state2.calculation:undefined});
@@ -1237,8 +1261,13 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     },
     filter:criteria=>{
       const filter={range:data.range,criteria};
-      filterDataRows(host.snapshot(),sheet.id,filter); // Validate before changing the view.
-      (state2.filters??=new Map()).set(sheet.id,filter);
+      if(nativeMode){
+        const ok=host.execute(setNativeAutoFilter(host.snapshot(),sheet.id,data.range,criteria));
+        if(ok)state2.filters?.delete(sheet.id);
+        return ok;
+      }
+      filterDataRows(host.snapshot(),sheet.id,filter);
+      (state2.filters??=new Map()).set(sheet.id,filter);return true;
     },
     close:()=>{state2.dataDialog=undefined;host.render();queueMicrotask(()=>{if(host.isCurrent())document.querySelector<HTMLElement>('#sheets-scroll')?.focus();});}
   },data):undefined;
@@ -1259,7 +1288,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right')]}
     ]},
     {id:'data',label:'ribbonData',groups:[
-      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear')]}
+      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear')]},
+      {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},

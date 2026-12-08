@@ -7,9 +7,9 @@ import {cellLabel,columnLabel} from './sheets-geometry.js';
 export interface SheetsDataState {kind:'sort'|'filter';sheetId:string;range:CellRange;column:number}
 interface DataHost {
  t(key:MessageKey,args?:Readonly<Record<string,string|number>>):string;
- existing?:DataFilter;
+ existing?:DataFilter;nativeFilter?:boolean;
  sort(keys:SortKey[],header:boolean,matchCase:boolean):boolean;
- filter(criteria:FilterCriterion[]):void;
+ filter(criteria:FilterCriterion[]):boolean;
  close():void;
 }
 interface Level {column:string;direction:string;value:string}
@@ -27,7 +27,7 @@ export function sheetsDataDialog(host:DataHost,state:SheetsDataState):HTMLDialog
  const matchCase=el('input');matchCase.type='checkbox';matchCase.id='sheet-sort-case';
  const label=(text:MessageKey,input:HTMLElement)=>{const n=el('label');n.append(input,el('span',t(text)));return n;};
  if(sorting)flags.append(label('dataHeaders',header),label('cellMatchCase',matchCase));
- const help=el('p',sorting?'':t('dataFilterHelp'));help.className='muted';help.hidden=sorting;
+ const help=el('p',sorting?'':t(host.nativeFilter?'dataNativeFilterHelp':'dataFilterHelp'));help.className='muted';help.hidden=sorting;
  const status=el('p');status.setAttribute('role','status');status.id='sheet-data-status';
  const initial=columnLabel(Math.min(range.column+range.columnCount-1,Math.max(range.column,state.column)));
  const levels:Level[]=!sorting&&host.existing?host.existing.criteria.map(c=>({column:columnLabel(c.column),direction:c.operator,value:c.value})):[{column:initial,direction:sorting?'asc':'equal',value:''}];
@@ -64,7 +64,7 @@ export function sheetsDataDialog(host:DataHost,state:SheetsDataState):HTMLDialog
  const apply=button('dataApply','sheet-data-apply',()=>{
   try{
    if(sorting){if(!host.sort(levels.map(l=>({column:column(l.column),descending:l.direction==='desc'})),header.checked,matchCase.checked))return;}
-   else host.filter(levels.map(l=>({column:column(l.column),operator:l.direction as FilterOperator,value:l.value})));
+   else if(!host.filter(levels.map(l=>({column:column(l.column),operator:l.direction as FilterOperator,value:l.value}))))return;
    dialog.close();host.close();
   }catch(error){status.textContent=t(errorKey(error instanceof OfficeError?error.code:'internal'))+(error instanceof Error?' · '+error.message:'');}
  });

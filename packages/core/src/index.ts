@@ -13,3 +13,5 @@ export * from './slide-paragraphs.js';
 export * from './slide-graphics.js';
 
 export * from './writer-numbering.js';
+
+export * from './text-search.js';

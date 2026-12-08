@@ -5,10 +5,12 @@ import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateSh
 import { buildSlideScene, walkSlideScene, hitTest, shapeTransform, inverse, transform, multiply, IDENTITY, groupChildTransform, slideShapeParentTransform, type Matrix, type SlideScene, type Point } from '@office-ex/render';
 import type { MessageKey } from '@office-ex/i18n';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
+import {findPresentationText,replacePresentationText} from '@office-ex/slides';
+import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 import {createPanelSplitter,panelWidth,panelCollapsed,persistPanelCollapsed} from './panel-splitter.js';
 import { createSlideSceneElement, slideCssColor, applySlideTextStyle, overflowingSlideText, measureSlideTextFit, measureSlideShapeGrowth, updateSlideShapeGeometry } from './slides-scene-dom.js';
 
-export interface SlidesViewState extends RibbonState {inspectorMode?:'object'|'text'|'slide';inspectorCollapsed?:boolean;slideId?:string;groupId?:string;selectedIds:string[];zoom:number;lockAspect?:boolean;flush?:()=>boolean;dispose?:()=>void}
+export interface SlidesViewState extends RibbonState {inspectorMode?:'object'|'text'|'slide';inspectorCollapsed?:boolean;slideId?:string;groupId?:string;selectedIds:string[];zoom:number;lockAspect?:boolean;flush?:()=>boolean;dispose?:()=>void;find?:DocumentFindState}
 export interface SlidesHost {
   snapshot():DocumentSnapshot;execute(command:DocumentCommand):boolean;render():void;error(error:unknown):void;
   composing():boolean;setComposing(value:boolean):void;t(key:MessageKey,args?:Readonly<Record<string,string|number>>):string;number(value:number):string;
@@ -54,17 +56,17 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     if(host.legacyPresentation||command.type!=='model.patch'||!state.slideId)return command;
     const ops=command.payload.operations.filter(op=>op.op==='set'&&['runs','geometry','textStyle','textFrame'].includes(String(op.path.at(-1))));
     if(!ops.length)return command;
-    const snapshot=snap(),slide=locateSlide(snapshot,state.slideId),affected=[...walkSlideShapes(slide.slide.shapes)].filter(shape=>{
+    const snapshot=snap(),affected=presentation(snapshot).slides.flatMap(slide=>[...walkSlideShapes(slide.shapes)].filter(shape=>{
       if(shape.type!=='text'||!shape.textFrame?.autofit||shape.textFrame.autofit.mode==='none')return false;
-      const path=locateShape(snapshot,slide.slide.id,shape.id).path;
+      const path=locateShape(snapshot,slide.id,shape.id).path;
       return ops.some(op=>op.path.length===path.length+1&&path.every((v,i)=>op.path[i]===v));
-    });
+    }).map(old=>({slideId:slide.id,old})));
     if(!affected.length)return command;
     if(affected.length>32)throw new OfficeError('limit','Too many fitted text boxes in one edit');
-    const candidate=previewModelPatch(snapshot,command),projected=new Map([...walkSlideScene(buildSlideScene(candidate,slide.slide.id).shapes)].map(shape=>[shape.id,shape])),extra:PatchOperation[]=[];
-    for(const old of affected){
+    const candidate=previewModelPatch(snapshot,command),projected=new Map(affected.map(({slideId})=>[slideId,[...walkSlideScene(buildSlideScene(candidate,slideId).shapes)]])),extra:PatchOperation[]=[];
+    for(const {old,slideId} of affected){
       if(old.type!=='text')continue;
-      const location=locateShape(candidate,slide.slide.id,old.id),model=location.shape,shape=projected.get(old.id);
+      const location=locateShape(candidate,slideId,old.id),model=location.shape,shape=projected.get(slideId)?.find(s=>s.id===old.id);
       if(model.type!=='text'||!model.textFrame?.autofit||model.textFrame.autofit.mode==='none'||shape?.type!=='text')continue;
       const newFit=model.textFrame.autofit;
       if(newFit.mode==='shape'){
@@ -592,6 +594,29 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     const close=()=>{closePresentation=undefined;if(document.fullscreenElement===dialog)void document.exitFullscreen().catch(()=>{});dialog.close();dialog.remove();presentationDialog=undefined;window.removeEventListener('resize',resizePresentation);stage.focus();};closePresentation=close;previous.onclick=()=>{page=Math.max(0,page-1);paint();};next.onclick=()=>{page=Math.min(m.slides.length-1,page+1);paint();};exit.onclick=close;dialog.oncancel=event=>{event.preventDefault();close();};dialog.onkeydown=event=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(event.key)){event.preventDefault();page=Math.min(m.slides.length-1,page+1);paint();}else if(['ArrowLeft','ArrowUp','PageUp'].includes(event.key)){event.preventDefault();page=Math.max(0,page-1);paint();}else if(event.key==='Home'){event.preventDefault();page=0;paint();}else if(event.key==='End'){event.preventDefault();page=m.slides.length-1;paint();}else if(event.key==='Escape'){event.preventDefault();close();}};dialog.showModal();dialog.focus();paint();window.addEventListener('resize',resizePresentation);if(dialog.requestFullscreen)void dialog.requestFullscreen().then(()=>{resizePresentation();if(dialog.isConnected)dialog.focus();}).catch(()=>{});
   }
   state.dispose=()=>{if(disposed)return;cancelGesture();disposed=true;if(textTimer!==undefined)clearTimeout(textTimer);observer?.disconnect();thumbObserver?.disconnect();thumbnails.clear();thumbnailSnapshot=undefined;thumbnailGlobals=undefined;closePresentation?.();presentationDialog?.close();presentationDialog?.remove();};
+  function openFind(){
+    if(state.find?.open||!flush()||tableDialog.open||presentationDialog?.open)return;
+    const find=state.find??={open:false,query:'',replacement:'',matchCase:false,searched:false,page:0};
+    find.open=true;find.selected=undefined;find.searched=false;find.changed=undefined;find.page=0;host.render();
+  }
+  root.addEventListener('keydown',event=>{if(!state.find?.open&&!host.composing()&&documentFindShortcut(event)&&!tableDialog.open&&!presentationDialog?.open){event.preventDefault();event.stopPropagation();openFind();}},true);
+  const findButton=element('button',t('cellFindReplace'));findButton.id='slides-find-open';findButton.type='button';findButton.onclick=openFind;
+  if(state.find?.open){
+    const dialog=documentFindDialog({
+      t,number:host.number,readOnly:host.readOnly,find:options=>findPresentationText(snap(),options),
+      replace:(options,replacement,key)=>replacePresentationText(snap(),options,replacement,id,key),
+      commit:plan=>{if(!plan.command||!apply(plan.command,false))return false;textDirty=false;editingId=undefined;host.render();return true;},
+      navigate:(hit,focus)=>{
+        if(!hit.slideId)return;
+        state.slideId=hit.slideId;state.groupId=undefined;state.selectedIds=[];editingId=undefined;textDirty=false;refresh();
+        choose([hit.ownerId]);
+        if(hit.tableRow===undefined){state.inspectorMode='text';state.inspectorCollapsed=false;showInspector();resize();textEditor.setSelectionRange(hit.start,hit.end);if(focus)textEditor.focus();}
+        else if(focus)stage.focus({preventScroll:true});
+      },
+      location:hit=>t('slidePageNumber',{current:host.number(hit.location),total:host.number(doc().slides.length)})+(hit.tableRow!==undefined?' · '+t('slideTable')+' '+host.number(hit.tableRow+1)+':'+host.number(hit.tableColumn!+1):''),
+      close:()=>{}
+    },state.find);root.append(dialog);queueMicrotask(()=>{if(root.isConnected&&!dialog.open)dialog.showModal();});
+  }
   const pick=(...ids:string[])=>ribbonNodes(root,...ids);
   installRibbon(root,state,t,[
     {id:'home',label:'ribbonHome',groups:[
@@ -599,7 +624,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       {label:'ribbonFont',rows:[pick('slide-font-family','slide-font-size'),pick('slide-text-bold','slide-text-italic','slide-text-underline','slide-font-color')]},
       {label:'ribbonParagraph',rows:[pick('slide-text-start','slide-text-center','slide-text-end')]},
       {label:'ribbonInsert',rows:[pick('slide-insert-text','slide-insert-image')]},
-      {label:'ribbonPresentation',rows:[pick('slide-present')]}
+      {label:'ribbonEditing',rows:[[findButton]]},{label:'ribbonPresentation',rows:[pick('slide-present')]}
     ]},
     {id:'insert',label:'ribbonInsert',groups:[
       {label:'slideTable',rows:[pick('slide-insert-table','slide-edit-table')]},

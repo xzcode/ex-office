@@ -84,6 +84,10 @@ export interface SheetNamedStyle {name:string;style?:CellStyle;numberFormat?:str
  * Named style association is independent of materialized effective cell style. */
 export interface Cell { value: CellValue; styleId?: string; numberFormat?: string; style?: CellStyle; richText?:readonly SheetRichRun[];namedStyle?:string }
 export interface SheetRange {row:number;column:number;rowCount:number;columnCount:number}
+export type SheetFilterOperator='equal'|'contains'|'greater'|'less'|'blank'|'notBlank';
+export interface SheetFilterCriterion {column:number;operator:SheetFilterOperator;value:string}
+export interface SheetAutoFilter {range:SheetRange;criteria:SheetFilterCriterion[];tableId?:number}
+export interface SheetTable {id:number;name:string;range:SheetRange;columns:{id:number;name:string}[];filterEnabled:boolean;style?:{name:string;firstColumn:boolean;lastColumn:boolean;rowStripes:boolean;columnStripes:boolean}}
 export type ConditionalOperator='equal'|'notEqual'|'lessThan'|'lessThanOrEqual'|'greaterThan'|'greaterThanOrEqual'|'between'|'notBetween';
 export interface ConditionalCellStyle {fill?:Color;color?:Color;bold?:boolean;italic?:boolean;underline?:boolean}
 export interface SheetConditionalRule {ranges:SheetRange[];priority:number;operator:ConditionalOperator;values:number[];style:ConditionalCellStyle;stopIfTrue?:boolean}
@@ -98,6 +102,8 @@ export interface Sheet {
   defaultGeometry?:{rowHeight:number;columnWidth?:number};
   conditionalRules?:SheetConditionalRule[];
   charts?:SheetChart[];
+  autoFilter?:SheetAutoFilter;
+  tables?:SheetTable[];
 }
 export interface SheetsDocument extends DocumentBase { kind: 'sheets'; dateSystem: '1900' | '1904'; sheets: Sheet[]; namedCellStyles?:SheetNamedStyle[] }
 
@@ -541,9 +547,9 @@ export function validateDocument(value: unknown): OfficeDocument {
       }
     }
     let richRuns=0;
-    const names = new Set<string>();
+    const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     list(model.sheets, 1).forEach((candidate) => {
-      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','charts']); id(sheet.id); text(sheet.name, 31, false);
+      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','charts','autoFilter','tables']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}
       if(sheet.defaultGeometry!==undefined){const g=object(sheet.defaultGeometry,['rowHeight','columnWidth']);integer(g.rowHeight,1,409*12700);if(g.columnWidth!==undefined)integer(g.columnWidth,1,255*9525*7);}
       assert(!/[\[\]:*?/\\\x00-\x1f]/.test(sheet.name) && !sheet.name.startsWith("'") && !sheet.name.endsWith("'"), 'invalid', 'Invalid sheet name');
@@ -606,6 +612,54 @@ export function validateDocument(value: unknown): OfficeDocument {
         active = active.filter((previous) => previous.row + previous.rowCount > merge.row);
         assert(!active.some((previous) => previous.column < merge.column + merge.columnCount && merge.column < previous.column + previous.columnCount), 'invalid', 'Overlapping merged ranges');
         active.push(merge);
+      }
+      const dataRange=(raw:unknown):SheetRange=>{
+        const r=object(raw,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,2);integer(r.columnCount,1);
+        assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);
+        assert(r.rowCount*r.columnCount<=100000,'limit','Native data range exceeds operation budget');
+        return r as unknown as SheetRange;
+      };
+      const intersects=(a:SheetRange,b:SheetRange)=>a.row<b.row+b.rowCount&&b.row<a.row+a.rowCount&&a.column<b.column+b.columnCount&&b.column<a.column+a.columnCount;
+      const tables:SheetTable[]=[],dataCells=sheet.cells as Sheet['cells'];
+      if(sheet.tables!==undefined){
+        const rawTables=list(sheet.tables,1);assert(rawTables.length<=32&&!sheet.charts,'unsupported','Table and drawing coexistence is outside the native table profile');
+        for(const raw of rawTables){
+          const t=object(raw,['id','name','range','columns','filterEnabled','style']);integer(t.id,1,2147483647);text(t.name,255,false);
+          assert(/^[A-Za-z_][A-Za-z0-9_.]*$/.test(t.name)&&!(/^[A-Za-z]{1,3}[1-9][0-9]*$|^R[1-9][0-9]*C[1-9][0-9]*$|^[RC]$/i.test(t.name)),'invalid','Invalid table name');
+          assert(!tableIds.has(t.id)&&!tableNames.has(t.name.toLowerCase()),'invalid','Duplicate workbook table identity');tableIds.add(t.id);tableNames.add(t.name.toLowerCase());
+          const r=dataRange(t.range);assert(!tables.some(x=>intersects(x.range,r))&&!validated.some(x=>intersects(x,r)),'unsupported','Table overlaps another table or merged cells');
+          const cs=list(t.columns,1),ids=new Set<number>(),headers=new Set<string>();assert(cs.length===r.columnCount,'invalid','Table column count mismatch');
+          cs.forEach((raw,i)=>{const c=object(raw,['id','name']);integer(c.id,1,2147483647);text(c.name,255,false);assert(!ids.has(c.id)&&!headers.has(c.name.toLowerCase())&&!/[\r\n\t]/.test(c.name),'invalid','Duplicate or invalid table header');ids.add(c.id);headers.add(c.name.toLowerCase());
+            const value=dataCells[r.row+':'+(r.column+i)]?.value;assert(value?.kind==='string'&&value.value===c.name,'invalid','Table header cell and column name differ');
+          });
+          bool(t.filterEnabled);
+          if(t.style!==undefined){const style=object(t.style,['name','firstColumn','lastColumn','rowStripes','columnStripes']);text(style.name,64,false);assert(/^(?:TableStyleLight(?:[1-9]|1[0-9]|2[01])|TableStyleMedium(?:[1-9]|1[0-9]|2[0-8])|TableStyleDark(?:[1-9]|1[01]))$/.test(style.name),'unsupported','Unsupported table style');for(const k of ['firstColumn','lastColumn','rowStripes','columnStripes'])bool(style[k]);}
+          tables.push(t as unknown as SheetTable);
+        }
+      }
+      if(sheet.autoFilter!==undefined){
+        const f=object(sheet.autoFilter,['range','criteria','tableId']),r=dataRange(f.range),criteria=list(f.criteria),columns=new Set<number>();
+        assert(criteria.length<=8,'limit','Filter criterion budget exceeded');
+        if(f.tableId!==undefined){assert(criteria.length>0,'invalid','Empty table filter must be represented by table metadata');integer(f.tableId,1,2147483647);const table=tables.find(t=>t.id===f.tableId);assert(table?.filterEnabled&&Object.keys(r).every(k=>r[k as keyof SheetRange]===table.range[k as keyof SheetRange]),'invalid','Invalid table filter association');}
+        else assert(!tables.some(t=>intersects(t.range,r)),'unsupported','Worksheet filter overlaps an Excel table');
+        assert(!validated.some(m=>m.row<r.row+r.rowCount&&m.row+m.rowCount>r.row+1),'unsupported','Native filter overlaps merged rows');
+        assert(!Object.entries(sheet.rows as Sheet['rows']).some(([row,d])=>d.hidden&&Number(row)>r.row&&Number(row)<r.row+r.rowCount),'unsupported','Native filter and manual hidden rows overlap');
+
+        for(const raw of criteria){
+          const c=object(raw,['column','operator','value']);integer(c.column,r.column,r.column+r.columnCount-1);assert(!columns.has(c.column),'invalid','Duplicate native filter column');columns.add(c.column);
+          assert(['equal','contains','greater','less','blank','notBlank'].includes(String(c.operator)),'unsupported','Unknown native filter criterion');text(c.value,32767);
+          if(c.operator==='greater'||c.operator==='less')assert(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(c.value.trim())&&Number.isFinite(Number(c.value)),'invalid','Invalid numeric filter criterion');
+          if(c.operator==='blank'||c.operator==='notBlank')assert(c.value==='','invalid','Unexpected blank-filter operand');
+          if(c.operator==='equal'||c.operator==='contains')assert(c.value.length>0,'invalid','Use a blank filter for empty criteria');
+
+          for(let row=r.row+1;row<r.row+r.rowCount;row++){
+            const cell=dataCells[row+':'+c.column];
+            assert(cell?.value.kind!=='formula','unsupported','Native filter formula keys require calculated-value support');
+            if(c.operator==='greater'||c.operator==='less')assert(!cell||cell.value.kind==='blank'||cell.value.kind==='number','unsupported','Native numeric filter requires a numeric data column');
+            if(c.operator==='contains')assert(!cell||cell.value.kind==='blank'||cell.value.kind==='string','unsupported','Native text filter requires a text data column');
+
+          }
+        }
       }
     });
   } else if (model.kind === 'slides') {

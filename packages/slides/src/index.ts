@@ -471,3 +471,5 @@ export function distributeSlideShapes(snapshot:DocumentSnapshot,slideId:string,i
  for(const s of sorted){values[s.id]={...s.geometry,[pos]:Math.round(cursor)};cursor+=s.geometry[size]+gap;}
  return setShapeGeometries(snapshot,slideId,values);
 }
+
+export * from './find-replace.js';

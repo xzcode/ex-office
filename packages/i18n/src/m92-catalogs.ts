@@ -22,7 +22,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filters use source values and formula text. The first row is a header. This view is temporary and is not saved to the workbook.",
     "dataFilterStatus": "{shown} of {total} data rows match · Temporary filter",
     "dataClearFirst": "Clear the filter before changing multiple cells or the worksheet structure.",
-    "dataApply": "Apply"
+    "dataApply": "Apply",
+    "documentFindMatches": "{count} matches",
+    "documentFindChanged": "Replaced {count} matches",
+    "documentFindReplaceOne": "Replace",
+    "dataNativeFilterHelp": "Native XLSX filter. Uses supported source values; formula filter keys are not yet supported. The first row is a header.",
+    "dataNativeFilterStatus": "{shown} of {total} data rows match · Saved filter",
+    "dataTableCreate": "Create Excel table",
+    "dataTableConvert": "Convert to range",
+    "dataTableLabel": "Excel table"
   },
   "zh-CN": {
     "ribbonData": "数据",
@@ -45,7 +53,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "按源值和公式文本筛选，首行为标题。此筛选视图是临时的，不写入工作簿。",
     "dataFilterStatus": "{shown} / {total} 行符合条件 · 临时筛选",
     "dataClearFirst": "修改多个单元格或工作表结构前，请先清除筛选。",
-    "dataApply": "应用"
+    "dataApply": "应用",
+    "documentFindMatches": "匹配 {count} 处",
+    "documentFindChanged": "已替换 {count} 处",
+    "documentFindReplaceOne": "替换",
+    "dataNativeFilterHelp": "原生 XLSX 筛选：按支持的源值筛选，暂不支持公式列筛选。首行为标题。",
+    "dataNativeFilterStatus": "{shown} / {total} 行符合条件 · 原生筛选",
+    "dataTableCreate": "创建 Excel 表格",
+    "dataTableConvert": "转换为区域",
+    "dataTableLabel": "Excel 表格"
   },
   "zh-TW": {
     "ribbonData": "資料",
@@ -68,7 +84,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "依來源值和公式文字篩選，首列為標題。此篩選檢視為暫時性，不會儲存至活頁簿。",
     "dataFilterStatus": "{shown} / {total} 列符合條件 · 暫時篩選",
     "dataClearFirst": "修改多個儲存格或工作表結構前，請先清除篩選。",
-    "dataApply": "套用"
+    "dataApply": "套用",
+    "documentFindMatches": "符合 {count} 處",
+    "documentFindChanged": "已取代 {count} 處",
+    "documentFindReplaceOne": "取代",
+    "dataNativeFilterHelp": "原生 XLSX 篩選：依支援的來源值篩選，暫不支援公式欄。首列為標題。",
+    "dataNativeFilterStatus": "{shown} / {total} 列符合條件 · 原生篩選",
+    "dataTableCreate": "建立 Excel 表格",
+    "dataTableConvert": "轉換為範圍",
+    "dataTableLabel": "Excel 表格"
   },
   "ja-JP": {
     "ribbonData": "データ",
@@ -91,7 +115,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "元の値と数式の文字列で絞り込みます。先頭行は見出しです。この表示は一時的で、ブックには保存されません。",
     "dataFilterStatus": "{total} 行中 {shown} 行が一致 · 一時フィルター",
     "dataClearFirst": "複数のセルやシート構造を変更する前にフィルターを解除してください。",
-    "dataApply": "適用"
+    "dataApply": "適用",
+    "documentFindMatches": "{count} 件の一致",
+    "documentFindChanged": "{count} 件を置換しました",
+    "documentFindReplaceOne": "置換",
+    "dataNativeFilterHelp": "XLSX のネイティブフィルター。対応する元の値を使用し、数式列は未対応です。先頭行は見出しです。",
+    "dataNativeFilterStatus": "{total} 行中 {shown} 行が一致 · 保存されるフィルター",
+    "dataTableCreate": "Excel テーブルを作成",
+    "dataTableConvert": "範囲に変換",
+    "dataTableLabel": "Excel テーブル"
   },
   "ko-KR": {
     "ribbonData": "데이터",
@@ -114,7 +146,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "원본 값과 수식 텍스트로 필터링합니다. 첫 행은 머리글입니다. 임시 보기이며 통합 문서에 저장되지 않습니다.",
     "dataFilterStatus": "{total}개 행 중 {shown}개 일치 · 임시 필터",
     "dataClearFirst": "여러 셀 또는 시트 구조를 변경하기 전에 필터를 해제하세요.",
-    "dataApply": "적용"
+    "dataApply": "적용",
+    "documentFindMatches": "{count}개 일치",
+    "documentFindChanged": "{count}개 바꿈",
+    "documentFindReplaceOne": "바꾸기",
+    "dataNativeFilterHelp": "네이티브 XLSX 필터입니다. 지원되는 원본 값으로 필터링하며 수식 열은 아직 지원하지 않습니다. 첫 행은 머리글입니다.",
+    "dataNativeFilterStatus": "{total}개 행 중 {shown}개 일치 · 저장 필터",
+    "dataTableCreate": "Excel 표 만들기",
+    "dataTableConvert": "범위로 변환",
+    "dataTableLabel": "Excel 표"
   },
   "fr-FR": {
     "ribbonData": "Données",
@@ -137,7 +177,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Le filtre utilise les valeurs sources et le texte des formules. La première ligne est un en-tête. Cette vue temporaire n’est pas enregistrée dans le classeur.",
     "dataFilterStatus": "{shown} lignes sur {total} correspondent · Filtre temporaire",
     "dataClearFirst": "Effacez le filtre avant de modifier plusieurs cellules ou la structure de la feuille.",
-    "dataApply": "Appliquer"
+    "dataApply": "Appliquer",
+    "documentFindMatches": "{count} occurrences",
+    "documentFindChanged": "{count} occurrences remplacées",
+    "documentFindReplaceOne": "Remplacer",
+    "dataNativeFilterHelp": "Filtre XLSX natif sur les valeurs prises en charge. Les colonnes de formules ne sont pas encore prises en charge. La première ligne est un en-tête.",
+    "dataNativeFilterStatus": "{shown} lignes sur {total} correspondent · Filtre enregistré",
+    "dataTableCreate": "Créer un tableau Excel",
+    "dataTableConvert": "Convertir en plage",
+    "dataTableLabel": "Tableau Excel"
   },
   "de-DE": {
     "ribbonData": "Daten",
@@ -160,7 +208,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filter verwenden Quellwerte und Formeltext. Die erste Zeile ist eine Überschrift. Diese temporäre Ansicht wird nicht in der Arbeitsmappe gespeichert.",
     "dataFilterStatus": "{shown} von {total} Datenzeilen entsprechen · Temporärer Filter",
     "dataClearFirst": "Löschen Sie den Filter vor Änderungen mehrerer Zellen oder der Tabellenstruktur.",
-    "dataApply": "Anwenden"
+    "dataApply": "Anwenden",
+    "documentFindMatches": "{count} Treffer",
+    "documentFindChanged": "{count} Treffer ersetzt",
+    "documentFindReplaceOne": "Ersetzen",
+    "dataNativeFilterHelp": "Nativer XLSX-Filter für unterstützte Quellwerte. Formelspalten werden noch nicht unterstützt. Die erste Zeile ist die Überschrift.",
+    "dataNativeFilterStatus": "{shown} von {total} Zeilen entsprechen · Gespeicherter Filter",
+    "dataTableCreate": "Excel-Tabelle erstellen",
+    "dataTableConvert": "In Bereich konvertieren",
+    "dataTableLabel": "Excel-Tabelle"
   },
   "es-ES": {
     "ribbonData": "Datos",
@@ -183,7 +239,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Los filtros usan valores de origen y texto de fórmulas. La primera fila es un encabezado. Esta vista temporal no se guarda en el libro.",
     "dataFilterStatus": "{shown} de {total} filas coinciden · Filtro temporal",
     "dataClearFirst": "Borre el filtro antes de cambiar varias celdas o la estructura de la hoja.",
-    "dataApply": "Aplicar"
+    "dataApply": "Aplicar",
+    "documentFindMatches": "{count} coincidencias",
+    "documentFindChanged": "{count} coincidencias reemplazadas",
+    "documentFindReplaceOne": "Reemplazar",
+    "dataNativeFilterHelp": "Filtro XLSX nativo con valores de origen compatibles. Las columnas de fórmulas aún no son compatibles. La primera fila es el encabezado.",
+    "dataNativeFilterStatus": "{shown} de {total} filas coinciden · Filtro guardado",
+    "dataTableCreate": "Crear tabla de Excel",
+    "dataTableConvert": "Convertir en rango",
+    "dataTableLabel": "Tabla de Excel"
   },
   "pt-BR": {
     "ribbonData": "Dados",
@@ -206,7 +270,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Os filtros usam valores de origem e texto de fórmulas. A primeira linha é um cabeçalho. Esta exibição temporária não é salva na pasta de trabalho.",
     "dataFilterStatus": "{shown} de {total} linhas correspondem · Filtro temporário",
     "dataClearFirst": "Limpe o filtro antes de alterar várias células ou a estrutura da planilha.",
-    "dataApply": "Aplicar"
+    "dataApply": "Aplicar",
+    "documentFindMatches": "{count} ocorrências",
+    "documentFindChanged": "{count} ocorrências substituídas",
+    "documentFindReplaceOne": "Substituir",
+    "dataNativeFilterHelp": "Filtro XLSX nativo com valores de origem compatíveis. Colunas de fórmulas ainda não são compatíveis. A primeira linha é o cabeçalho.",
+    "dataNativeFilterStatus": "{shown} de {total} linhas correspondem · Filtro salvo",
+    "dataTableCreate": "Criar tabela do Excel",
+    "dataTableConvert": "Converter em intervalo",
+    "dataTableLabel": "Tabela do Excel"
   },
   "ru-RU": {
     "ribbonData": "Данные",
@@ -229,7 +301,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Фильтр использует исходные значения и текст формул. Первая строка — заголовок. Временное представление не сохраняется в книге.",
     "dataFilterStatus": "{shown} из {total} строк подходят · Временный фильтр",
     "dataClearFirst": "Очистите фильтр перед изменением нескольких ячеек или структуры листа.",
-    "dataApply": "Применить"
+    "dataApply": "Применить",
+    "documentFindMatches": "Совпадений: {count}",
+    "documentFindChanged": "Заменено: {count}",
+    "documentFindReplaceOne": "Заменить",
+    "dataNativeFilterHelp": "Нативный фильтр XLSX по поддерживаемым исходным значениям. Столбцы формул пока не поддерживаются. Первая строка — заголовок.",
+    "dataNativeFilterStatus": "{shown} из {total} строк подходят · Сохраняемый фильтр",
+    "dataTableCreate": "Создать таблицу Excel",
+    "dataTableConvert": "Преобразовать в диапазон",
+    "dataTableLabel": "Таблица Excel"
   },
   "it-IT": {
     "ribbonData": "Dati",
@@ -252,7 +332,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "I filtri usano i valori di origine e il testo delle formule. La prima riga è un’intestazione. Questa vista temporanea non viene salvata nella cartella di lavoro.",
     "dataFilterStatus": "{shown} righe su {total} corrispondono · Filtro temporaneo",
     "dataClearFirst": "Cancella il filtro prima di modificare più celle o la struttura del foglio.",
-    "dataApply": "Applica"
+    "dataApply": "Applica",
+    "documentFindMatches": "{count} corrispondenze",
+    "documentFindChanged": "{count} corrispondenze sostituite",
+    "documentFindReplaceOne": "Sostituisci",
+    "dataNativeFilterHelp": "Filtro XLSX nativo sui valori di origine supportati. Le colonne di formule non sono ancora supportate. La prima riga è l’intestazione.",
+    "dataNativeFilterStatus": "{shown} righe su {total} corrispondono · Filtro salvato",
+    "dataTableCreate": "Crea tabella Excel",
+    "dataTableConvert": "Converti in intervallo",
+    "dataTableLabel": "Tabella Excel"
   },
   "ar": {
     "ribbonData": "البيانات",
@@ -275,7 +363,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "تستخدم التصفية القيم المصدرية ونصوص الصيغ. الصف الأول عنوان. هذا العرض مؤقت ولا يُحفظ في المصنف.",
     "dataFilterStatus": "{shown} من {total} صفوف مطابقة · تصفية مؤقتة",
     "dataClearFirst": "امسح التصفية قبل تغيير خلايا متعددة أو بنية الورقة.",
-    "dataApply": "تطبيق"
+    "dataApply": "تطبيق",
+    "documentFindMatches": "{count} من التطابقات",
+    "documentFindChanged": "تم استبدال {count} من التطابقات",
+    "documentFindReplaceOne": "استبدال",
+    "dataNativeFilterHelp": "تصفية XLSX أصلية للقيم المصدرية المدعومة. أعمدة الصيغ غير مدعومة بعد. الصف الأول عنوان.",
+    "dataNativeFilterStatus": "{shown} من {total} صفوف مطابقة · تصفية محفوظة",
+    "dataTableCreate": "إنشاء جدول Excel",
+    "dataTableConvert": "تحويل إلى نطاق",
+    "dataTableLabel": "جدول Excel"
   },
   "he-IL": {
     "ribbonData": "נתונים",
@@ -298,7 +394,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "הסינון משתמש בערכי המקור ובטקסט של נוסחאות. השורה הראשונה היא כותרת. התצוגה זמנית ואינה נשמרת בחוברת העבודה.",
     "dataFilterStatus": "{shown} מתוך {total} שורות מתאימות · מסנן זמני",
     "dataClearFirst": "יש לנקות את המסנן לפני שינוי תאים מרובים או מבנה הגיליון.",
-    "dataApply": "החל"
+    "dataApply": "החל",
+    "documentFindMatches": "{count} התאמות",
+    "documentFindChanged": "הוחלפו {count} התאמות",
+    "documentFindReplaceOne": "החלף",
+    "dataNativeFilterHelp": "מסנן XLSX מובנה לערכי המקור הנתמכים. עמודות נוסחאות עדיין אינן נתמכות. השורה הראשונה היא כותרת.",
+    "dataNativeFilterStatus": "{shown} מתוך {total} שורות תואמות · מסנן נשמר",
+    "dataTableCreate": "צור טבלת Excel",
+    "dataTableConvert": "המר לטווח",
+    "dataTableLabel": "טבלת Excel"
   },
   "hi-IN": {
     "ribbonData": "डेटा",
@@ -321,7 +425,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "फ़िल्टर मूल मानों और सूत्र के पाठ का उपयोग करते हैं। पहली पंक्ति शीर्षलेख है। यह अस्थायी दृश्य कार्यपुस्तिका में सहेजा नहीं जाता।",
     "dataFilterStatus": "{total} में से {shown} पंक्तियाँ मेल खाती हैं · अस्थायी फ़िल्टर",
     "dataClearFirst": "कई कक्षों या शीट की संरचना को बदलने से पहले फ़िल्टर हटाएँ।",
-    "dataApply": "लागू करें"
+    "dataApply": "लागू करें",
+    "documentFindMatches": "{count} मिलान",
+    "documentFindChanged": "{count} मिलान बदले गए",
+    "documentFindReplaceOne": "बदलें",
+    "dataNativeFilterHelp": "मूल XLSX फ़िल्टर समर्थित स्रोत मानों का उपयोग करता है। सूत्र स्तंभ अभी समर्थित नहीं हैं। पहली पंक्ति शीर्षलेख है।",
+    "dataNativeFilterStatus": "{total} में से {shown} पंक्तियाँ मेल खाती हैं · सहेजा गया फ़िल्टर",
+    "dataTableCreate": "Excel तालिका बनाएँ",
+    "dataTableConvert": "श्रेणी में बदलें",
+    "dataTableLabel": "Excel तालिका"
   },
   "th-TH": {
     "ribbonData": "ข้อมูล",
@@ -344,7 +456,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "ตัวกรองใช้ค่าต้นฉบับและข้อความสูตร แถวแรกเป็นส่วนหัว มุมมองนี้เป็นแบบชั่วคราวและไม่บันทึกลงในสมุดงาน",
     "dataFilterStatus": "ตรงกัน {shown} จาก {total} แถว · ตัวกรองชั่วคราว",
     "dataClearFirst": "ล้างตัวกรองก่อนเปลี่ยนหลายเซลล์หรือโครงสร้างแผ่นงาน",
-    "dataApply": "นำไปใช้"
+    "dataApply": "นำไปใช้",
+    "documentFindMatches": "ตรงกัน {count} รายการ",
+    "documentFindChanged": "แทนที่ {count} รายการ",
+    "documentFindReplaceOne": "แทนที่",
+    "dataNativeFilterHelp": "ตัวกรอง XLSX แบบเนทีฟใช้ค่าต้นฉบับที่รองรับ ยังไม่รองรับคอลัมน์สูตร แถวแรกเป็นส่วนหัว",
+    "dataNativeFilterStatus": "ตรงกัน {shown} จาก {total} แถว · ตัวกรองที่บันทึก",
+    "dataTableCreate": "สร้างตาราง Excel",
+    "dataTableConvert": "แปลงเป็นช่วง",
+    "dataTableLabel": "ตาราง Excel"
   },
   "vi-VN": {
     "ribbonData": "Dữ liệu",
@@ -367,7 +487,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Bộ lọc dùng giá trị nguồn và văn bản công thức. Hàng đầu là tiêu đề. Chế độ xem tạm thời này không được lưu vào sổ làm việc.",
     "dataFilterStatus": "{shown} / {total} hàng khớp · Bộ lọc tạm thời",
     "dataClearFirst": "Xóa bộ lọc trước khi thay đổi nhiều ô hoặc cấu trúc trang tính.",
-    "dataApply": "Áp dụng"
+    "dataApply": "Áp dụng",
+    "documentFindMatches": "{count} kết quả",
+    "documentFindChanged": "Đã thay thế {count} kết quả",
+    "documentFindReplaceOne": "Thay thế",
+    "dataNativeFilterHelp": "Bộ lọc XLSX gốc dùng giá trị nguồn được hỗ trợ. Chưa hỗ trợ cột công thức. Hàng đầu là tiêu đề.",
+    "dataNativeFilterStatus": "{shown} / {total} hàng khớp · Bộ lọc được lưu",
+    "dataTableCreate": "Tạo bảng Excel",
+    "dataTableConvert": "Chuyển thành vùng",
+    "dataTableLabel": "Bảng Excel"
   },
   "id-ID": {
     "ribbonData": "Data",
@@ -390,7 +518,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filter menggunakan nilai sumber dan teks rumus. Baris pertama adalah header. Tampilan sementara ini tidak disimpan ke buku kerja.",
     "dataFilterStatus": "{shown} dari {total} baris cocok · Filter sementara",
     "dataClearFirst": "Hapus filter sebelum mengubah beberapa sel atau struktur lembar.",
-    "dataApply": "Terapkan"
+    "dataApply": "Terapkan",
+    "documentFindMatches": "{count} kecocokan",
+    "documentFindChanged": "{count} kecocokan diganti",
+    "documentFindReplaceOne": "Ganti",
+    "dataNativeFilterHelp": "Filter XLSX asli memakai nilai sumber yang didukung. Kolom rumus belum didukung. Baris pertama adalah header.",
+    "dataNativeFilterStatus": "{shown} dari {total} baris cocok · Filter tersimpan",
+    "dataTableCreate": "Buat tabel Excel",
+    "dataTableConvert": "Konversi ke rentang",
+    "dataTableLabel": "Tabel Excel"
   },
   "ms-MY": {
     "ribbonData": "Data",
@@ -413,7 +549,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Penapis menggunakan nilai sumber dan teks formula. Baris pertama ialah pengepala. Paparan sementara ini tidak disimpan dalam buku kerja.",
     "dataFilterStatus": "{shown} daripada {total} baris sepadan · Penapis sementara",
     "dataClearFirst": "Kosongkan penapis sebelum mengubah beberapa sel atau struktur helaian.",
-    "dataApply": "Guna"
+    "dataApply": "Guna",
+    "documentFindMatches": "{count} padanan",
+    "documentFindChanged": "{count} padanan diganti",
+    "documentFindReplaceOne": "Ganti",
+    "dataNativeFilterHelp": "Penapis XLSX asli menggunakan nilai sumber yang disokong. Lajur formula belum disokong. Baris pertama ialah pengepala.",
+    "dataNativeFilterStatus": "{shown} daripada {total} baris sepadan · Penapis disimpan",
+    "dataTableCreate": "Cipta jadual Excel",
+    "dataTableConvert": "Tukar kepada julat",
+    "dataTableLabel": "Jadual Excel"
   },
   "tr-TR": {
     "ribbonData": "Veri",
@@ -436,7 +580,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filtreler kaynak değerleri ve formül metnini kullanır. İlk satır başlıktır. Bu geçici görünüm çalışma kitabına kaydedilmez.",
     "dataFilterStatus": "{total} satırdan {shown} eşleşiyor · Geçici filtre",
     "dataClearFirst": "Birden çok hücreyi veya sayfa yapısını değiştirmeden önce filtreyi temizleyin.",
-    "dataApply": "Uygula"
+    "dataApply": "Uygula",
+    "documentFindMatches": "{count} eşleşme",
+    "documentFindChanged": "{count} eşleşme değiştirildi",
+    "documentFindReplaceOne": "Değiştir",
+    "dataNativeFilterHelp": "Yerel XLSX filtresi desteklenen kaynak değerlerini kullanır. Formül sütunları henüz desteklenmez. İlk satır başlıktır.",
+    "dataNativeFilterStatus": "{total} satırdan {shown} eşleşiyor · Kayıtlı filtre",
+    "dataTableCreate": "Excel tablosu oluştur",
+    "dataTableConvert": "Aralığa dönüştür",
+    "dataTableLabel": "Excel tablosu"
   },
   "nl-NL": {
     "ribbonData": "Gegevens",
@@ -459,7 +611,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filters gebruiken bronwaarden en formuletekst. De eerste rij is een koptekst. Deze tijdelijke weergave wordt niet opgeslagen in de werkmap.",
     "dataFilterStatus": "{shown} van {total} rijen komen overeen · Tijdelijk filter",
     "dataClearFirst": "Wis het filter voordat u meerdere cellen of de bladstructuur wijzigt.",
-    "dataApply": "Toepassen"
+    "dataApply": "Toepassen",
+    "documentFindMatches": "{count} treffers",
+    "documentFindChanged": "{count} treffers vervangen",
+    "documentFindReplaceOne": "Vervangen",
+    "dataNativeFilterHelp": "Native XLSX-filter gebruikt ondersteunde bronwaarden. Formulekolommen worden nog niet ondersteund. De eerste rij is de koptekst.",
+    "dataNativeFilterStatus": "{shown} van {total} rijen komen overeen · Opgeslagen filter",
+    "dataTableCreate": "Excel-tabel maken",
+    "dataTableConvert": "Converteren naar bereik",
+    "dataTableLabel": "Excel-tabel"
   },
   "pl-PL": {
     "ribbonData": "Dane",
@@ -482,7 +642,15 @@ export const m92Catalogs = {
     "dataFilterHelp": "Filtry używają wartości źródłowych i tekstu formuł. Pierwszy wiersz to nagłówek. Ten tymczasowy widok nie jest zapisywany w skoroszycie.",
     "dataFilterStatus": "{shown} z {total} wierszy pasuje · Filtr tymczasowy",
     "dataClearFirst": "Wyczyść filtr przed zmianą wielu komórek lub struktury arkusza.",
-    "dataApply": "Zastosuj"
+    "dataApply": "Zastosuj",
+    "documentFindMatches": "{count} dopasowań",
+    "documentFindChanged": "Zastąpiono {count} dopasowań",
+    "documentFindReplaceOne": "Zamień",
+    "dataNativeFilterHelp": "Natywny filtr XLSX używa obsługiwanych wartości źródłowych. Kolumny formuł nie są jeszcze obsługiwane. Pierwszy wiersz to nagłówek.",
+    "dataNativeFilterStatus": "{shown} z {total} wierszy pasuje · Zapisany filtr",
+    "dataTableCreate": "Utwórz tabelę Excel",
+    "dataTableConvert": "Konwertuj na zakres",
+    "dataTableLabel": "Tabela Excel"
   },
   "uk-UA": {
     "ribbonData": "Дані",
@@ -505,6 +673,14 @@ export const m92Catalogs = {
     "dataFilterHelp": "Фільтри використовують вихідні значення й текст формул. Перший рядок — заголовок. Тимчасове подання не зберігається в книзі.",
     "dataFilterStatus": "{shown} з {total} рядків відповідають · Тимчасовий фільтр",
     "dataClearFirst": "Очистьте фільтр перед зміною кількох клітинок або структури аркуша.",
-    "dataApply": "Застосувати"
+    "dataApply": "Застосувати",
+    "documentFindMatches": "{count} збігів",
+    "documentFindChanged": "Замінено {count} збігів",
+    "documentFindReplaceOne": "Замінити",
+    "dataNativeFilterHelp": "Нативний фільтр XLSX використовує підтримувані вихідні значення. Стовпці формул ще не підтримуються. Перший рядок — заголовок.",
+    "dataNativeFilterStatus": "{shown} з {total} рядків відповідають · Збережений фільтр",
+    "dataTableCreate": "Створити таблицю Excel",
+    "dataTableConvert": "Перетворити на діапазон",
+    "dataTableLabel": "Таблиця Excel"
   }
 } as const;
