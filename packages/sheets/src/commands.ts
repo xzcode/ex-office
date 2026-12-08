@@ -422,13 +422,14 @@ export function pasteTsv(snapshot:DocumentSnapshot, sheetId:string, row:number, 
   }
   return setCells(snapshot, sheetId, edits);
 }
-export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:CellRange, options:{formulas?:boolean;calculation?:CalculationResult} = {}):string {
+export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:CellRange, options:{formulas?:boolean;calculation?:CalculationResult;excludedRows?:ReadonlySet<number>} = {}):string {
   assertCellRange(range, 1e5);
   const sheet = document2.sheets.find((s) => s.id === sheetId);
   assert(sheet, "invalid", "Sheet does not exist");
   const rows = [];
   const quote = (text2:string) => /[\t\r\n"]/.test(text2) ? `"${text2.replaceAll('"', '""')}"` : text2;
   for (let r = range.row; r < range.row + range.rowCount; r++) {
+    if(options.excludedRows?.has(r))continue;
     const cells = [];
     for (let c = range.column; c < range.column + range.columnCount; c++) {
       const cell = sheet.cells[cellKey(r, c)];

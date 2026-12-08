@@ -6,6 +6,8 @@ import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, 
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
+import {sheetsDataDialog,type SheetsDataState} from './sheets-data-dialog.js';
+import {assertCellRange,currentDataRegion,sortDataRows,filterDataRows,type DataFilter,type FilterResult} from '@office-ex/sheets';
 
 type CellSnapshot = WorkbookSnapshot['sheets'][number]['cells'][string];
 export interface SheetsViewState extends RibbonState {
@@ -18,6 +20,8 @@ export interface SheetsViewState extends RibbonState {
   unsupportedFormulas?:string[]; flush?:()=>boolean;
   navigate?: (row:number, column:number, endRow:number, endColumn:number, focusGrid:boolean)=>void;
   find?:SheetsFindState;
+  dataDialog?:SheetsDataState;
+  filters?:Map<string,DataFilter>;
 }
 export interface SheetsHost {
   snapshot():DocumentSnapshot;
@@ -125,6 +129,31 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   state2.column = Math.max(1, Math.min(state2.column, limits.columns));
   state2.anchorRow = Math.max(1, Math.min(state2.anchorRow, limits.rows));
   state2.anchorColumn = Math.max(1, Math.min(state2.anchorColumn, limits.columns));
+  const filterResults=new Map<string,FilterResult>(),excludedRows=new Map<string,ReadonlySet<number>>();
+  for(const [id,filter] of state2.filters??[]){
+    const target=model.sheets.find(s=>s.id===id);
+    if(!target){state2.filters?.delete(id);continue;}
+    try{
+      const result=filterDataRows(snapshot,id,filter);
+      filterResults.set(id,result);
+      const hidden=new Set(result.hidden);
+      for(const [row,dimension]of Object.entries(target.rows))if(dimension.hidden)hidden.add(Number(row));
+      excludedRows.set(id,hidden);
+    }catch{state2.filters?.delete(id);} // A structural undo may invalidate a temporary filter.
+  }
+  const filterResult=filterResults.get(sheet.id),filteredRows=excludedRows.get(sheet.id);
+  function visibleRow(row:number,direction=1):number{
+    row=Math.max(1,Math.min(row,limits.rows));
+    if(!filteredRows?.has(row))return row;
+    const start=row;
+    while(row>=1&&row<=limits.rows&&filteredRows.has(row))row+=direction;
+    if(row>=1&&row<=limits.rows)return row;
+    row=start;
+    while(row>=1&&row<=limits.rows&&filteredRows.has(row))row-=direction;
+    return row>=1&&row<=limits.rows?row:start;
+  }
+  if(filteredRows?.has(state2.row)){state2.row=visibleRow(state2.row);state2.anchorRow=state2.row;}
+  if(filteredRows?.has(state2.anchorRow))state2.anchorRow=visibleRow(state2.anchorRow);
   const t = host.t, root2 = document.createElement("section");
   root2.className = "sheets-workspace";
   root2.id = "sheets-workspace";
@@ -144,6 +173,13 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   const changed = (command:DocumentCommand):boolean => {
     if (host.readOnly) return false;
+    if(filterResult){
+      // Do not change hidden cells accidentally. Ordinary one-cell operations
+      // remain available; bulk operations require explicitly clearing the view.
+      const index=model.sheets.findIndex(s=>s.id===sheet.id);
+      const safe=command.type==='model.patch'&&command.payload.operations.every(op=>op.path.length===4&&op.path[0]==='sheets'&&op.path[1]===index&&op.path[2]==='cells'&&op.path[3]===state2.row+':'+state2.column&&!filteredRows?.has(state2.row));
+      if(!safe)throw new OfficeError('unsupported',t('dataClearFirst'));
+    }
     const ok = host.execute(command);
     if (ok) {
       state2.calculatedRevision = void 0;
@@ -168,7 +204,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const toolbar = make("div", "", "sheets-formatbar");
   toolbar.setAttribute("aria-label", t("sheetFormatting"));
   function openFind(){
-    if(host.composing())return;
+    if(host.composing()||state2.dataDialog)return;
     const state=state2.find??={open:false,query:'',replacement:'',scope:'sheet',sheetId:sheet.id,matchCase:false,wholeCell:false,searched:false,page:0};
     if(state.open)return;
     state.open=true;state.sheetId=state2.sheetId??sheet.id;state.selected=undefined;state.searched=false;state.feedback=undefined;state.page=0;
@@ -176,7 +212,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   toolbar.append(button('cellFindReplace','sheet-find-open',openFind,false));
   root2.addEventListener('keydown',event=>{
-    if(event.isComposing||host.composing()||state2.find?.open)return;
+    if(event.isComposing||host.composing()||state2.find?.open||state2.dataDialog)return;
     const key=event.key.toLowerCase();
     if((event.ctrlKey||event.metaKey)&&key==='f'||event.ctrlKey&&key==='h'||event.metaKey&&event.shiftKey&&key==='h'){
       event.preventDefault();event.stopPropagation();if(flush())openFind();
@@ -197,6 +233,30 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     }
     return range;
   };
+  function dataRange():CellRange{
+    const selected=selectionRange();
+    const range=selected.rowCount===1&&selected.columnCount===1?currentDataRegion(host.snapshot(),sheet.id,selected.row,selected.column):selected;
+    assertCellRange(range,100000);
+    if(range.row+range.rowCount-1>limits.rows||range.column+range.columnCount-1>limits.columns)throw new OfficeError('limit','Selection exceeds the current file format');
+    return range;
+  }
+  function openData(kind:'sort'|'filter'){
+    if(host.composing()||state2.find?.open||state2.dataDialog)return;
+    if(kind==='sort'&&filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
+    const range=kind==='filter'&&filterResult?state2.filters!.get(sheet.id)!.range:dataRange();
+    if(range.rowCount<2)throw new OfficeError('invalid','Select at least two rows including the header');
+    state2.dataDialog={kind,sheetId:sheet.id,range,column:state2.column};
+    host.render();
+  }
+  function clearFilter(){
+    if(!state2.filters?.delete(sheet.id))return;
+    host.render();
+  }
+  toolbar.append(button('dataRegion','sheet-data-region',()=>{
+    const range=dataRange();
+    state2.navigate?.(range.row,range.column,range.row+range.rowCount-1,range.column+range.columnCount-1,true);
+  },false),button('dataSort','sheet-sort-open',()=>openData('sort'),!!host.readOnly||!!filterResult),
+  button('dataFilter','sheet-filter-open',()=>openData('filter'),false),button('dataClearFilter','sheet-filter-clear',clearFilter,!filterResult));
   const selected = sheet.cells[`${state2.row}:${state2.column}`];
   const currentStyle = ():CellStyle => {
     const cell = sheet.cells[`${state2.row}:${state2.column}`];
@@ -355,6 +415,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   sheetName.disabled = Boolean(host.readOnly);
   management.append(label("sheetName", sheetName));
   management.append(button("sheetRename", "sheet-rename", () => changed(renameSheet(host.snapshot(), sheet.id, sheetName.value))), button("sheetDelete", "sheet-delete", () => {
+    if(filterResult)throw new OfficeError("unsupported",t("dataClearFirst"));
     state2.row = state2.anchorRow = state2.column = state2.anchorColumn = 1;
     changed(deleteSheet(host.snapshot(), sheet.id));
   }), button("sheetMoveLeft", "sheet-move-left", () => changed(moveSheet(host.snapshot(), sheet.id, Math.max(0, model.sheets.findIndex((s) => s.id === sheet.id) - 1)))), button("sheetMoveRight", "sheet-move-right", () => changed(moveSheet(host.snapshot(), sheet.id, Math.min(model.sheets.length - 1, model.sheets.findIndex((s) => s.id === sheet.id) + 1)))));
@@ -427,7 +488,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const plane = make("div", "", "sheets-plane");
   scroll.append(plane);
   root2.append(scroll);
-  const rows = new GridAxis(limits.rows, (sheet.defaultGeometry?.rowHeight??24*9525)/9525, sheet.rows, "height"), columns = new GridAxis(limits.columns, (sheet.defaultGeometry?.columnWidth??104*9525)/9525, sheet.columns, "width");
+  const rowOverrides={...sheet.rows};
+  if(filteredRows)for(const row of filteredRows)rowOverrides[row]={...rowOverrides[row],hidden:true};
+  const rows = new GridAxis(limits.rows, (sheet.defaultGeometry?.rowHeight??24*9525)/9525, rowOverrides, "height"), columns = new GridAxis(limits.columns, (sheet.defaultGeometry?.columnWidth??104*9525)/9525, sheet.columns, "width");
   const headerWidth = 46, headerHeight = 26;
   const totalHeight = Math.min(3e7, rows.total + headerHeight), totalWidth = Math.min(3e7, columns.total + headerWidth);
   plane.style.height = totalHeight + "px";
@@ -531,6 +594,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     sheetTabs.append(b);
   }
   const add = button("sheetAdd", "sheet-add", () => {
+    if(filterResult)throw new OfficeError("unsupported",t("dataClearFirst"));
     let number = model.sheets.length + 1;
     let name = "Sheet" + number;
     while (model.sheets.some((x) => x.name.toLowerCase() === name.toLowerCase())) name = "Sheet" + ++number;
@@ -555,6 +619,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.calculationError = true;
     paint();
   }, false));
+  if(filterResult){
+    const filterStatus=make('span',t('dataFilterStatus',{shown:filterResult.matching,total:filterResult.total}),'sheet-filter-status');
+    filterStatus.id='sheet-filter-status';status.append(filterStatus,button('dataClearFilter','sheet-filter-clear-status',clearFilter,false));
+  }
   root2.append(status, make("p", t(host.readOnly ? "sheetSourceProtected" : "sheetHelp"), "muted sheets-help"));
   let editing = false, formulaDirty = false, addressDirty = false, frame = 0, dragging = false, summaryKey = "", controlsKey = "";
   const options = ():CellInputOptions => ({ mode: state2.inputMode, locale: host.locale(), dateSystem: model.dateSystem });
@@ -583,6 +651,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   function applyInput(value:string, advance?:string):boolean {
     if (host.readOnly) return true;
     try {
+      if(filteredRows?.has(state2.row))throw new OfficeError('unsupported',t('dataClearFirst'));
       const old = sheet.cells[`${state2.row}:${state2.column}`], isDate = Boolean(old?.numberFormat && /[ymd]/i.test(old.numberFormat) && /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
       const unchanged = value === cellSource();
       const cell = unchanged ? void 0 : cellFromInput(value, { ...options(), ...isDate ? { type: "date" } : {} }, old);
@@ -592,7 +661,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       editor.hidden = true;
       if (!unchanged) state2.calculatedRevision = void 0;
       if (advance) {
-        if (advance === "Enter") state2.row = Math.min(limits.rows, state2.row + (activeMerge()?.rowCount ?? 1));
+        if (advance === "Enter") state2.row = visibleRow(state2.row + (activeMerge()?.rowCount ?? 1));
         else state2.column = Math.max(1, Math.min(limits.columns, state2.column + (advance === "BackTab" ? -1 : activeMerge()?.columnCount ?? 1)));
         state2.anchorRow = state2.row;
         state2.anchorColumn = state2.column;
@@ -617,7 +686,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   state2.flush = flush;
   function beginEdit(initial?:string):void {
-    if (host.readOnly) return;
+    if (host.readOnly||filteredRows?.has(state2.row)) return;
     editing = true;
     formulaDirty = false;
     editor.value = initial ?? cellSource();
@@ -647,7 +716,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.scrollLeft = scroll.scrollLeft;
   }
   function select(row:number, col:number, extend = false, ensure = true):void {
-    state2.row = Math.max(1, Math.min(row, limits.rows));
+    state2.row = visibleRow(row,row<state2.row?-1:1);
     state2.column = Math.max(1, Math.min(col, limits.columns));
     const merged = sheet.merges.find((m) => contains2(m, state2.row, state2.column));
     if (merged) {
@@ -900,7 +969,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const summarySignature = displayedRange + ":" + state2.calculatedRevision;
     if (summarySignature !== summaryKey) {
       const aggregate = (row:number, column:number, cell:CellSnapshot|undefined) => {
-        if (!cell) return;
+        if (!cell||filteredRows?.has(row)) return;
         const result = state2.calculation?.get(calculationKey(sheet.id, row, column)), value = cell.value.kind === "formula" ? state2.calculatedRevision === snapshot.revision && result?.state === "valid" ? result.value : void 0 : cell.value;
         if (value?.kind === "number") {
           count++;
@@ -1054,6 +1123,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   // repaints must not replace it before the user confirms navigation.
   state2.navigate = (row, column, endRow, endColumn, focusGrid) => {
     if (!root2.isConnected || !host.isCurrent()) return;
+    if(row===endRow&&filteredRows?.has(row))throw new OfficeError("unsupported",t("dataClearFirst"));
     addressDirty = false;
     select(row, column, false);
     select(endRow, endColumn, true);
@@ -1102,14 +1172,17 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         }
         clipboardModel = { ...clipboardModel, sheets: clipboardModel.sheets.map((s) => s.id === sheet.id ? { ...s, cells: { ...s.cells, ...cached2 } } : s) };
       }
-      const values = exportTsv(clipboardModel, sheet.id, range, { calculation: { cells: state2.calculation ?? /* @__PURE__ */ new Map(), computedCells: 0, steps: 0, get: (sid, r, c) => {
+      const values = exportTsv(clipboardModel, sheet.id, range, { excludedRows:filteredRows, calculation: { cells: state2.calculation ?? /* @__PURE__ */ new Map(), computedCells: 0, steps: 0, get: (sid, r, c) => {
         const value = clipboardModel.sheets.find((x) => x.id === sid)?.cells[`${r}:${c}`]?.value;
         return value?.kind === "formula" ? state2.calculatedRevision === snapshot.revision ? state2.calculation?.get(calculationKey(sid, r, c)) ?? { state: "stale" } : { state: "stale" } : { state: "valid", value: value ?? { kind: "blank" } };
       } } });
       event.clipboardData!.setData("text/plain", values);
-      const nonce = crypto.randomUUID();
-      copied = { nonce, documentId: model.documentId, contentId: snapshot.contentId, sheetId: sheet.id, range };
-      event.clipboardData!.setData("application/x-office-ex-sheets-range", nonce);
+      if(filterResult)copied=undefined;
+      else{
+        const nonce = crypto.randomUUID();
+        copied = { nonce, documentId: model.documentId, contentId: snapshot.contentId, sheetId: sheet.id, range };
+        event.clipboardData!.setData("application/x-office-ex-sheets-range", nonce);
+      }
       event.preventDefault();
     });
   };
@@ -1117,6 +1190,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if (editing || host.readOnly || !event.clipboardData) return;
     event.preventDefault();
     guard(() => {
+      if(filterResult)throw new OfficeError("unsupported",t("dataClearFirst"));
       const marker = event.clipboardData!.getData("application/x-office-ex-sheets-range");
       if (copied && marker === copied.nonce && copied.documentId === model.documentId && copied.contentId === host.snapshot().contentId) changed(copyCells(host.snapshot(), copied.sheetId, copied.range, sheet.id, state2.row, state2.column));
       else changed(pasteTsv(host.snapshot(), sheet.id, state2.row, state2.column, event.clipboardData!.getData("text/plain"), options()));
@@ -1142,9 +1216,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const find=state2.find;
     if(find?.navigate&&find.navigate.sheetId===sheet.id){const hit=find.navigate;delete find.navigate;select(hit.row,hit.column,false);}
     if(find?.open&&findDialog&&!findDialog.open)findDialog.showModal();
+    if(state2.dataDialog&&dataDialog&&!dataDialog.open)dataDialog.showModal();
   });
   const findDialog=state2.find?.open?sheetsFindDialog({
-    snapshot:host.snapshot,execute:host.execute,render:()=>{state2.calculatedRevision=undefined;host.render();},readOnly:host.readOnly,t,sheetId:sheet.id,
+    snapshot:host.snapshot,execute:host.execute,render:()=>{state2.calculatedRevision=undefined;host.render();},readOnly:host.readOnly,t,sheetId:sheet.id,excludedRows,
     navigate:hit=>{
       if(hit.sheetId===sheet.id){select(hit.row,hit.column,false);return;}
       state2.sheetId=hit.sheetId;state2.row=state2.anchorRow=hit.row;state2.column=state2.anchorColumn=hit.column;state2.scrollTop=state2.scrollLeft=0;
@@ -1152,6 +1227,22 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     },close:()=>scroll.focus()
   },state2.find):undefined;
   if(findDialog)root2.append(findDialog);
+  const data=state2.dataDialog?.sheetId===sheet.id?state2.dataDialog:undefined;
+  const dataDialog=data?sheetsDataDialog({
+    t,existing:state2.filters?.get(sheet.id),
+    sort:(keys,header,matchCase)=>{
+      const current=host.snapshot();
+      const command=sortDataRows(current,sheet.id,{range:data.range,keys,header,matchCase,locale:host.locale(),calculation:state2.calculatedRevision===current.revision?state2.calculation:undefined});
+      const ok=host.execute(command);if(ok)state2.calculatedRevision=undefined;return ok;
+    },
+    filter:criteria=>{
+      const filter={range:data.range,criteria};
+      filterDataRows(host.snapshot(),sheet.id,filter); // Validate before changing the view.
+      (state2.filters??=new Map()).set(sheet.id,filter);
+    },
+    close:()=>{state2.dataDialog=undefined;host.render();queueMicrotask(()=>{if(host.isCurrent())document.querySelector<HTMLElement>('#sheets-scroll')?.focus();});}
+  },data):undefined;
+  if(dataDialog)root2.append(dataDialog);
   const pick=(...ids:string[])=>ribbonNodes(root2,...ids);
   installRibbon(root2,state2,t,[
     {id:'home',label:'ribbonHome',groups:[
@@ -1166,6 +1257,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},
       {label:'ribbonColumns',rows:[pick('sheet-insert-columns','sheet-delete-columns'),pick('sheet-column-width')]},
       {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right')]}
+    ]},
+    {id:'data',label:'ribbonData',groups:[
+      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},
