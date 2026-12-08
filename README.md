@@ -44,7 +44,8 @@ EX Office uses editable-first import for eligible modern DOCX/XLSX/PPTX document
 
 - **M0–M7:** development-preview delivery completed.
 - **M8:** editable-first import and source-overlay compatibility preview delivered in dev.6. The exact published source passed 352 core tests, 20 independent interoperability scripts, license audit and Windows, macOS and Linux native package/installer verification. Further compatibility work remains open.
-- **M9 (in development):** Office-style editing workflows, starting with EX XLS worksheet/workbook find and replace. See [M9 feature development](docs/M9-OFFICE-WORKFLOWS.md) for exact implemented scope and limitations. This work is not in the published dev.8 installers.
+- **M9 (merged):** Office-style editing workflows across EX DOC, EX XLS and EX PPT. See [M9 feature development](docs/M9-OFFICE-WORKFLOWS.md) for exact implemented scope and limitations. This work is not in the published dev.8 installers.
+- **M10 (in development):** EX DOC everyday character/paragraph formatting, case conversion and word statistics. See [M10 editing](docs/M10-WRITER-EDITING.md). Not in published dev.8.
 - **Formal release:** not yet certified; advanced Office structures, broader legacy-format coverage, reference Office fidelity, performance, signing, printing, physical IME and human localization review remain open.
 
 See the [M7 exit report](docs/M7-EXIT.md), [M8 editable import](docs/M8-EDITABLE-IMPORT.md), [M8 source overlay](docs/M8-SOURCE-OVERLAY.md) and [exact released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8). The current master documentation may be newer than the published installer source.

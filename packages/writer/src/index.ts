@@ -47,3 +47,5 @@ export * from './clipboard.js';
 export * from './numbering.js';
 
 export * from './find-replace.js';
+
+export * from './editing.js';

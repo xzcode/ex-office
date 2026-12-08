@@ -203,11 +203,10 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
       if((style.indent??0)<0)warnings.add('writer.negative-indent-limited');
       const available=g.bodyWidth;
       assert(available>0,'unsupported','Paragraph indent consumes page width');
-      if(style.alignment==='justify')warnings.add('writer.justification-pending');
       addSpace(before);
       let firstLine=true;
       const lineWidth=()=>available-(firstLine?g.first:0);
-      const emit=(tokens:Glyph[],start:number,end:number,forced:boolean)=>{
+      const emit=(tokens:Glyph[],start:number,end:number,forced:boolean,wrapped=false)=>{
         const usable=lineWidth(),lineIndent=indent+(firstLine?g.first:0);
         check();
         const width=tokens.reduce((sum,g)=>sum+g.advance,0);
@@ -222,18 +221,25 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
         if(width>usable)warnings.add('writer.line-overflow');
         if(forced)warnings.add('writer.grapheme-wrap');
         const baseline=Math.floor((height-ascent-descent)/2)+ascent;
+        const space=(g:Glyph)=>g.kind==='text'&&/^[\u0020\u2000-\u200A\u3000]+$/u.test(g.text);
+        let first=0,last=tokens.length-1;
+        while(first<tokens.length&&space(tokens[first]!))first++;
+        while(last>=0&&space(tokens[last]!))last--;
+        const gaps=style.alignment==='justify'&&wrapped&&!forced&&width<usable&&!tokens.some(g=>g.kind==='tab'||g.kind==='image')?tokens.flatMap((g,i)=>i>first&&i<last&&space(g)?[i]:[]):[];
+        const extra=usable-width,spread=new Map(gaps.map((i,j)=>[i,Math.floor(extra*(j+1)/gaps.length)-Math.floor(extra*j/gaps.length)]));
+        if(style.alignment==='justify'&&wrapped&&width<usable&&!gaps.length)warnings.add('writer.justification-limited');
         const carets:WriterCaret[]=[{offset:start,x}],fragments:WriterFragment[]=[],images:WriterImageBox[]=[];let px=x;
-        for(const g of tokens){
+        for(const [i,g] of tokens.entries()){
           if(g.image){images.push({paragraphId:block.id,imageId:g.image.id,resourceId:g.image.resourceId,x:px,y:baseline-g.image.height,width:g.image.width,height:g.image.height});}
           else if(g.kind==='text'){
             const prev=fragments.at(-1);
             if(prev&&prev.x+prev.width===px&&prev.style===g.style&&JSON.stringify(prev.request)===JSON.stringify(g.request)){prev.text+=g.text;prev.width+=g.advance;}
             else fragments.push({text:g.text,x:px,width:g.advance,request:g.request,style:g.style});
           }
-          px+=g.advance;carets.push({offset:g.end,x:px});
+          px+=g.advance+(spread.get(i)??0);carets.push({offset:g.end,x:px});
         }
         if(carets.at(-1)!.offset!==end)carets.push({offset:end,x:px});
-        emitLine({paragraphId:block.id,start,end,x,y:0,width,height,baseline,carets,fragments,images});firstLine=false;
+        emitLine({paragraphId:block.id,start,end,x,y:0,width:px-x,height,baseline,carets,fragments,images});firstLine=false;
       };
       let begin=0;let finalHard=false;
       while(begin<glyphs.length){
@@ -248,7 +254,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
         const hard=i<glyphs.length&&glyphs[i]!.kind==='break';
         const reachedEnd=i===glyphs.length;
         if(hard){const tokens=glyphs.slice(begin,i+1);emit(tokens,glyphs[begin]!.start,glyphs[i]!.end,false);begin=i+1;finalHard=begin===glyphs.length;}
-        else{const end=reachedEnd?i:lastBreak>begin?lastBreak:i;assert(end>begin,'internal','Writer layout made no progress');emit(glyphs.slice(begin,end),glyphs[begin]!.start,glyphs[end-1]!.end,!reachedEnd&&lastBreak<=begin);begin=end;finalHard=false;}
+        else{const end=reachedEnd?i:lastBreak>begin?lastBreak:i;assert(end>begin,'internal','Writer layout made no progress');emit(glyphs.slice(begin,end),glyphs[begin]!.start,glyphs[end-1]!.end,!reachedEnd&&lastBreak<=begin,!reachedEnd);begin=end;finalHard=false;}
       }
       if(!glyphs.length||finalHard){const end=glyphs.at(-1)?.end??0;emit([],end,end,false);}
       finish();

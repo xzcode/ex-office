@@ -478,3 +478,11 @@ body{-webkit-user-select:none;user-select:none}
 .sheets-cell.sheet-native-table-header{background:var(--accent-soft);font-weight:600;border-bottom:2px solid var(--accent)}
 .sheets-cell.sheet-native-table-band{background:var(--accent-soft)}
 .sheet-table-status{color:var(--accent);font-weight:600}
+
+/* M10.1 Writer statistics and everyday formatting. */
+.writer-edit-status{display:flex;justify-content:flex-start;align-items:center;border-top:1px solid var(--line);min-height:24px;padding:3px 12px;font-size:12px;color:var(--muted)}
+.writer-word-count-status{background:transparent;border:0;font-size:12px;color:inherit;padding:2px 5px;cursor:pointer}
+.writer-statistics-dialog{max-width:min(520px,90vw);border:1px solid var(--line);border-radius:8px;padding:18px;background:var(--surface);color:var(--text)}
+.writer-statistics-dialog table{width:100%;border-collapse:collapse;margin:14px 0}
+.writer-statistics-dialog th,.writer-statistics-dialog td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start}
+.writer-statistics-dialog td{text-align:end;font-variant-numeric:tabular-nums}
