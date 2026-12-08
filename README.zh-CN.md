@@ -10,25 +10,25 @@ EX Office 使用 TypeScript 开发，作为桌面应用运行。文档模型、�
 
 ## 下载
 
-当前已发布的最新开发预览版为 **[v0.1.0-dev.7](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.7)**。
+当前已发布的最新开发预览版为 **[v0.1.0-dev.8](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.8)**。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-win32-x64-setup.exe) |
-| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-darwin-arm64.dmg) |
-| Linux x64 | [下载 DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/Office-EX-0.1.0-dev.7-linux-x64.deb) |
+| Windows x64 | [下载 EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-win32-x64-setup.exe) |
+| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-darwin-arm64.dmg) |
+| Linux x64 | [下载 DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-linux-x64.deb) |
 
-查看[全部版本](https://github.com/xzcode/ex-office/releases)、[SHA-256 校验文件](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.7/SHA256SUMS)及[发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.7)。
+查看[全部版本](https://github.com/xzcode/ex-office/releases)、[SHA-256 校验文件](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/SHA256SUMS)及[发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8)。
 
 目前为开发预览版，而非正式生产版本。Windows 安装包尚未签名，macOS 应用采用临时签名且未公证。请保持系统安全保护开启，并备份重要文档。
 
 ## 套件应用
 
-EX Office 为办公套件及启动入口，包含 **EX DOC**、**EX XLS**、**EX PPT**。下一预览版采用新编辑器名称与 V2.5 图标；已发布的 dev.7 已为三个编辑器提供真正独立的原生可执行文件、进程、应用身份、配置、文件关联与图标。安装后的套件默认将原生文档交给对应编辑器，仍保留显式标签页模式。macOS 用户可仅将所需编辑器复制到“应用程序”，EX Office 套件入口为可选项；如需 PDF 查看器或套件自身的 OEX/恢复功能，则保留套件。详见[应用身份与分发规划](docs/EX-OFFICE-APPLICATIONS.md)，保留 EX Brand V2.5 已确认的组件图标与现有套件标识。
+EX Office 为办公套件及启动入口，包含 **EX DOC**、**EX XLS**、**EX PPT**。已发布的 dev.8 采用新编辑器名称与 V2.5 图标，并为三个编辑器提供真正独立的原生可执行文件、进程、应用身份、配置、文件关联与图标。安装后的套件默认将原生文档交给对应编辑器，仍保留显式标签页模式。macOS 用户可仅将所需编辑器复制到“应用程序”，EX Office 套件入口为可选项；如需 PDF 查看器或套件自身的 OEX/恢复功能，则保留套件。详见[应用身份与分发规划](docs/EX-OFFICE-APPLICATIONS.md)，保留 EX Brand V2.5 已确认的组件图标与现有套件标识。
 
 ## 功能
 
-已发布的 dev.7 预览版实现并验证了以下功能的约定子集。
+已发布的 dev.8 预览版实现并验证了以下功能的约定子集。
 
 | 模块 | 功能 |
 | --- | --- |
@@ -44,9 +44,10 @@ EX Office 为办公套件及启动入口，包含 **EX DOC**、**EX XLS**、**EX
 
 - **M0–M7：** 开发预览版交付完成。
 - **M8：** dev.6 已交付可编辑优先导入与保留原格式编辑预览。精确发布源码通过 352 项核心测试、20 组独立互操作脚本、许可证审计及 Windows、macOS、Linux 原生打包安装验收。更广泛的兼容性仍需完善。
+- **M9（开发中）：** 参考 Microsoft Office 补齐日常编辑流程，首先完善 EX XLS 工作表与工作簿查找替换。详见 [M9 功能开发](docs/M9-OFFICE-WORKFLOWS.md)，此开发内容未进入已发布 dev.8 安装包。
 - **正式生产版本：** 尚未达到完整验收门槛；高级 Office 结构、更广泛旧格式兼容、参考 Office 精度、性能、签名、打印、物理 IME 与人工语言审校仍需验证。
 
-详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.7)。主分支的说明文档可能比已发布的安装包源码更新。
+详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8)。主分支的说明文档可能比已发布的安装包源码更新。
 
 ## 从源码构建
 

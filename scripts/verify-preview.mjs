@@ -1,3 +1,4 @@
+import {verifySheetsFindReplace} from './sheets-find-check.mjs';
 import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
 import {prepareTabbedProfile} from './tabbed-test-profile.mjs';
 import {revealControl} from './ribbon-test-controls.mjs';
@@ -93,7 +94,7 @@ try{
  for(const format of ['doc','docx','xls','xlsx','ppt','pptx']){
   console.log('CHECK '+format);const name='preview-check.'+format,path=join(work,name);await (await revealControl(page,'#new-'+format)).click();
   await page.waitForSelector('.tab[aria-selected=true]');
-  if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');}
+  if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');await verifySheetsFindReplace(page);record('Sheets workbook search, cross-sheet replace and atomic undo/redo');}
   if(format==='docx'){await page.locator('#writer-page-input').waitFor();await page.locator('#writer-page-input').focus();await page.keyboard.insertText('Packaged Writer test');}
   else if(format==='ppt'||format==='pptx'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
   await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);

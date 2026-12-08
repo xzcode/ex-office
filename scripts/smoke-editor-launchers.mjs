@@ -1,3 +1,4 @@
+import {verifySheetsFindReplace} from './sheets-find-check.mjs';
 import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
 // SPDX-License-Identifier: MIT
 /** Real simultaneous sandboxed processes and per-app singleton/profile checks. */
@@ -56,6 +57,7 @@ try{
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
+ await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');

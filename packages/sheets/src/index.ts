@@ -4,3 +4,5 @@ export * from './calculation.js';
 export * from './formatting.js';
 export * from './commands.js';
 export * from './calculation-update.js';
+
+export * from './find-replace.js';
