@@ -8,8 +8,10 @@ import { CanvasFontMetrics } from './font-metrics.js';
 import {nativeWriterPage,type NativePageCache,type NativeWriterController} from './native-writer-page.js';
 import {installRibbon,ribbonNodes,type RibbonState} from './office-ribbon.js';
 import {WriterPaginationEngine} from '@office-ex/render';
+import {findWriterText,replaceWriterText} from '@office-ex/writer';
+import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 
-export interface WriterViewState extends RibbonState{pageZoom?:number;paragraphId?:string;start:number;end:number;pageIndex:number;focus?:boolean;continuous?:boolean;groupRange?:WriterRange;pageSectionId?:string;pageMode?:boolean;pageRange?:WriterRange;nativeCache?:NativePageCache;pagination?:WriterPaginationEngine}
+export interface WriterViewState extends RibbonState{pageZoom?:number;paragraphId?:string;start:number;end:number;pageIndex:number;focus?:boolean;continuous?:boolean;groupRange?:WriterRange;pageSectionId?:string;pageMode?:boolean;pageRange?:WriterRange;nativeCache?:NativePageCache;pagination?:WriterPaginationEngine;find?:DocumentFindState}
 export interface WriterHost{
   snapshot():DocumentSnapshot;
   execute(command:DocumentCommand):boolean;
@@ -786,13 +788,33 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     root.classList.add('writer-page-mode');
     root.append(nativeWriterPage(host,state,{ready(controller){native=controller;},selection(){syncControls();continuousToggle.disabled=!state.paragraphId||host.composing();}}));
   }
+  function openFind(){
+    if(host.composing()||state.find?.open)return;
+    const find=state.find??={open:false,query:'',replacement:'',matchCase:false,searched:false,page:0};
+    find.open=true;find.selected=undefined;find.searched=false;find.changed=undefined;find.page=0;
+    // Search navigation targets actual body paragraphs, including table cells.
+    if(state.continuous){state.continuous=false;state.groupRange=undefined;}
+    host.render();
+  }
+  root.addEventListener('keydown',event=>{if(!state.find?.open&&!host.composing()&&documentFindShortcut(event)){event.preventDefault();event.stopPropagation();openFind();}},true);
+  const findButton=button(t('cellFindReplace'),openFind,'writer-find-open');
+  if(state.find?.open){
+    const dialog=documentFindDialog({
+      t,number:host.number,find:options=>findWriterText(host.snapshot(),options),
+      replace:(options,replacement,key)=>replaceWriterText(host.snapshot(),options,replacement,()=>crypto.randomUUID(),key),
+      commit:plan=>{if(!plan.command||!host.execute(plan.command))return false;state.start=state.end=0;state.pageRange=undefined;host.render();return true;},
+      navigate:(hit,focus)=>{select(hit.ownerId,hit.start,hit.end,focus);if(!pageMode)inputs.get(hit.ownerId)?.scrollIntoView({block:'nearest'});},
+      location:hit=>t('writerSectionNumber',{number:host.number(hit.location)}),
+      close:()=>{}
+    },state.find);root.append(dialog);queueMicrotask(()=>{if(root.isConnected&&!dialog.open)dialog.showModal();});
+  }
   const shortcut=(key:MessageKey,id:string,tab:string)=>{const b=button(t(key),()=>root.querySelector<HTMLButtonElement>('.office-ribbon-tab[data-ribbon-tab="'+tab+'"]')?.click(),id);return b;};
   const pick=(...ids:string[])=>ribbonNodes(root,...ids);
   installRibbon(root,state,t,[
     {id:'home',label:'ribbonHome',groups:[
       {label:'ribbonFont',rows:[pick('writer-font-family','writer-font-size'),pick('writer-bold','writer-italic','writer-underline','writer-text-color')]},
       {label:'ribbonParagraph',rows:[pick('writer-align-start','writer-align-center','writer-align-end','writer-list-type'),pick('writer-list-level','writer-paragraph-direction')]},
-      {label:'ribbonStyles',rows:[pick('writer-paragraph-style'),pick('writer-character-style')]},
+      {label:'ribbonStyles',rows:[pick('writer-paragraph-style'),pick('writer-character-style')]},{label:'ribbonEditing',rows:[[findButton]]},
       {label:'ribbonInsert',rows:[[shortcut('writerTable','writer-ribbon-table','insert'),shortcut('ribbonPictures','writer-ribbon-pictures','insert')],pick('writer-page-break')]},{label:'ribbonPageSetup',rows:[[shortcut('ribbonMargins','writer-ribbon-layout','layout')],[shortcut('ribbonTypography','writer-ribbon-typography','format')]]}
     ]},
     {id:'insert',label:'ribbonInsert',groups:[

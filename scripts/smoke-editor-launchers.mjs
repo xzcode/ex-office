@@ -1,3 +1,4 @@
+import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
 import {verifySheetsDataOperations} from './sheets-data-check.mjs';
 import {verifySheetsFindReplace} from './sheets-find-check.mjs';
 import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
@@ -56,6 +57,8 @@ try{
  const evidence=[await open()];for(const editor of editorLaunchers)evidence.push(await open(editor));
  assert.equal(new Set(evidence.map(e=>e.pid)).size,4);assert.equal(new Set(evidence.map(e=>e.profile)).size,4);
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
+ await verifyWriterFind(await apps.get('writer').firstWindow());console.log('PASS Writer multi-paragraph search, replace and undo/redo');
+ await verifySlidesFind(await apps.get('slides').firstWindow());console.log('PASS Slides cross-slide search, replace and undo/redo');
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
  await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');

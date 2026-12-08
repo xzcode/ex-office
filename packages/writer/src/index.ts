@@ -45,3 +45,5 @@ export * from './ranges.js';
 export * from './clipboard.js';
 
 export * from './numbering.js';
+
+export * from './find-replace.js';

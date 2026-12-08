@@ -60,7 +60,14 @@ function assertEditableCoordinate(sheet:SheetSnapshot, row:number, column:number
 export function setCells(snapshot:DocumentSnapshot, sheetId:string, edits:readonly CellEdit[]):DocumentCommand {
   assert(edits.length <= 1e5, "limit", "Cell edit budget exceeded");
   const index = sheetIndex(snapshot, sheetId), sheet = book(snapshot).sheets[index], keys = /* @__PURE__ */ new Set();
-  if (edits.length <= 4096) return edit(snapshot, edits.map((e) => {
+  const tableUpdates=sheet.tables?cloneData(sheet.tables) as Sheet['tables']:undefined;let headerChanged=false;
+  if(tableUpdates)for(const e of edits)for(const table of tableUpdates){
+    const r=table.range;if(e.row!==r.row||e.column<r.column||e.column>=r.column+r.columnCount)continue;
+    assert(e.cell?.value.kind==='string'&&e.cell.value.value.length>0&&e.cell.value.value.length<=255,'invalid','Table header must be nonempty text');
+    const col=table.columns[e.column-r.column]!;if(col.name!==e.cell.value.value){col.name=e.cell.value.value;headerChanged=true;}
+  }
+  const finish=(operations:PatchOperation[])=>edit(snapshot,headerChanged?[...operations,{op:'set',path:['sheets',index,'tables'],value:tableUpdates!}]:operations);
+  if (edits.length <= 4096) return finish(edits.map((e) => {
     const key = cellKey(e.row, e.column);
     assert(!keys.has(key), "invalid", "Duplicate cell in edit batch");
     keys.add(key);
@@ -76,7 +83,7 @@ export function setCells(snapshot:DocumentSnapshot, sheetId:string, edits:readon
     if (e.cell === null) delete cells[key];
     else cells[key] = e.cell;
   }
-  return cellsCommand(snapshot, index, cells);
+  return finish(cellMapOperations(snapshot,index,cells));
 }
 function checkedAst(source:string):FormulaNode {
   const ast = parseFormula(source);
@@ -153,6 +160,7 @@ function shiftInterval(first:number, last:number, start:number, count:number, re
 }
 function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start:number, count:number, removing:boolean):DocumentCommand {
   const index = sheetIndex(snapshot, sheetId), target = book(snapshot).sheets[index], dimension = axis === "rows" ? "row" : "column", size = axis === "rows" ? "rowCount" : "columnCount", maximum = axis === "rows" ? 1048576 : 16384;
+  assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");
   const refers = (ref:FormulaReference, sheet2:SheetSnapshot) => ref.sheet === void 0 ? sheet2.id === sheetId : ref.sheet.toLowerCase() === target.name.toLowerCase();
   const sheets = rewrite(book(snapshot).sheets, (ast, sheet2) => transform(ast, (r) => {

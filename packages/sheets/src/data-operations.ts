@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Range-level sorting and non-destructive row filtering. */
 import {assert,assertCellAddress} from '@office-ex/contracts';
-import {cloneData,type Cell,type CellValue,type DocumentSnapshot,type DocumentCommand,type DeepReadonly} from '@office-ex/core';
-import {assertCellRange,inside,overlap,setCells,shiftFormula,type CellRange,type CellEdit} from './commands.js';
+import {cloneData,patchCommand,type Cell,type CellValue,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type SheetAutoFilter,type SheetTable,type SheetFilterCriterion,type SheetFilterOperator} from '@office-ex/core';
+import {assertCellRange,inside,overlap,contains,setCells,shiftFormula,type CellRange,type CellEdit} from './commands.js';
 import {calculationKey,type CalculationCell,type CalculatedValue} from './calculation.js';
 
 type Sheet=Extract<DocumentSnapshot['document'],{kind:'sheets'}>['sheets'][number];
@@ -72,6 +72,8 @@ export function sortDataRows(snapshot:DocumentSnapshot,sheetId:string,options:So
  const start=range.row+(options.header?1:0),end=range.row+range.rowCount;
  assert(end-start>=2,'invalid','Select at least two data rows');
  const dataRange={...range,row:start,rowCount:end-start};
+ assert(!sheet.autoFilter?.criteria.length,'unsupported','Clear the active native filter before sorting');
+ for(const table of sheet.tables??[])if(overlap(table.range,range))assert(options.header&&contains(range,table.range)&&contains(table.range,range),'unsupported','Sort the entire Excel table and retain its header');
  assert(!sheet.merges.some(m=>overlap(m,dataRange)),'unsupported','Unmerge the sort data first');
  assert(!Object.entries(sheet.rows).some(([r,d])=>d.hidden&&Number(r)>=start&&Number(r)<end),'unsupported','Unhide manually hidden rows before sorting');
  const collator=new Intl.Collator(options.locale??'en-US',{sensitivity:options.matchCase?'variant':'base',numeric:false});
@@ -92,8 +94,8 @@ export function sortDataRows(snapshot:DocumentSnapshot,sheetId:string,options:So
  return setCells(snapshot,sheetId,edits);
 }
 
-export type FilterOperator='equal'|'contains'|'greater'|'less'|'blank'|'notBlank';
-export interface FilterCriterion {column:number;operator:FilterOperator;value:string}
+export type FilterOperator=SheetFilterOperator;
+export type FilterCriterion=SheetFilterCriterion;
 export interface DataFilter {range:CellRange;criteria:readonly FilterCriterion[]}
 export interface FilterResult {hidden:Set<number>;matching:number;total:number}
 function filterValue(value:DeepReadonly<CellValue>|undefined):string {
@@ -106,7 +108,7 @@ function filterValue(value:DeepReadonly<CellValue>|undefined):string {
  * mutate cell data or make claims about Excel AutoFilter serialization. */
 export function filterDataRows(snapshot:DocumentSnapshot,sheetId:string,filter:DataFilter):FilterResult {
  const sheet=sheetOf(snapshot,sheetId),range=filter.range;assertCellRange(range,MAX_AREA);
- assert(range.rowCount>=2&&filter.criteria.length>0&&filter.criteria.length<=8,'invalid','Choose data and filter criteria');
+ assert(range.rowCount>=2&&filter.criteria.length<=8,'invalid','Choose data and filter criteria');
  const start=range.row+1,end=range.row+range.rowCount,seen=new Set<number>();
  assert(!sheet.merges.some(m=>m.row<end&&m.row+m.rowCount>start),'unsupported','Filtering through merged rows is not supported');
  const checks=filter.criteria.map(criterion=>{
@@ -129,4 +131,46 @@ export function filterDataRows(snapshot:DocumentSnapshot,sheetId:string,filter:D
  const hidden=new Set<number>();let matching=0;
  for(let r=start;r<end;r++){if(checks.every(check=>check(r)))matching++;else hidden.add(r);}
  return {hidden,matching,total:end-start};
+}
+
+/** Native XLSX model operations. The view-only filter remains available for XLS. */
+export function setNativeAutoFilter(snapshot:DocumentSnapshot,sheetId:string,range:CellRange,criteria:readonly FilterCriterion[]):DocumentCommand {
+ const sheet=sheetOf(snapshot,sheetId);assertCellRange(range,MAX_AREA);
+ const table=sheet.tables?.find(t=>contains(t.range,range)&&contains(range,t.range));
+ assert(!sheet.tables?.some(t=>overlap(t.range,range)&&t!==table),'unsupported','Use the entire Excel table as the filter range');
+ assert(!table||table.filterEnabled,'unsupported','This table has no native filter');
+ const normalized=criteria.map(c=>({...c,operator:c.operator==='equal'&&c.value===''?'blank' as const:c.operator,value:c.operator==='blank'||c.operator==='notBlank'?'':c.value}));
+ const filter:SheetAutoFilter={range:{...range},criteria:normalized,...(table?{tableId:table.id}:{})};
+ filterDataRows(snapshot,sheetId,filter);
+ const index=(snapshot.document as Extract<DocumentSnapshot['document'],{kind:'sheets'}>).sheets.findIndex(s=>s.id===sheetId);
+ return patchCommand(snapshot,'SHT-02',[{op:'set',path:['sheets',index,'autoFilter'],value:filter}]);
+}
+export function clearNativeAutoFilter(snapshot:DocumentSnapshot,sheetId:string):DocumentCommand{
+ const sheet=sheetOf(snapshot,sheetId),index=(snapshot.document as Extract<DocumentSnapshot['document'],{kind:'sheets'}>).sheets.findIndex(s=>s.id===sheetId);
+ return patchCommand(snapshot,'SHT-02',sheet.autoFilter?[{op:'delete',path:['sheets',index,'autoFilter']}]:[]);
+}
+export function createDataTable(snapshot:DocumentSnapshot,sheetId:string,range:CellRange):DocumentCommand {
+ const sheet=sheetOf(snapshot,sheetId);assertCellRange(range,MAX_AREA);
+ assert(range.rowCount>=2&&!sheet.charts?.length,'unsupported','Select table headers and data on a sheet without drawings');
+ assert(!sheet.merges.some(m=>overlap(m,range))&&!sheet.tables?.some(t=>overlap(t.range,range))&&!sheet.autoFilter,'unsupported','Clear intersecting filters/merges before creating a table');
+ assert(snapshot.document.kind==='sheets','invalid','Expected workbook');
+ const ids=new Set(snapshot.document.sheets.flatMap(s=>(s.tables??[]).map(t=>t.id))),names=new Set(snapshot.document.sheets.flatMap(s=>(s.tables??[]).map(t=>t.name.toLowerCase())));
+ let id=1;while(ids.has(id)||names.has(('Table'+id).toLowerCase()))id++;
+ const headers=new Set<string>(),columns:SheetTable['columns']=[];
+ for(let c=range.column;c<range.column+range.columnCount;c++){
+  const value=sheet.cells[range.row+':'+c]?.value;
+  assert(value?.kind==='string'&&value.value.length>0&&value.value.length<=255&&!headers.has(value.value.toLowerCase()),'invalid','Use unique nonempty text headers for the table');
+  headers.add(value.value.toLowerCase());columns.push({id:c-range.column+1,name:value.value});
+ }
+ const table:SheetTable={id,name:'Table'+id,range:{...range},columns,filterEnabled:true,style:{name:'TableStyleMedium2',firstColumn:false,lastColumn:false,rowStripes:true,columnStripes:false}};
+ const index=snapshot.document.sheets.findIndex(s=>s.id===sheetId);
+ return patchCommand(snapshot,'SHT-02',[{op:'set',path:['sheets',index,'tables'],value:[...sheet.tables??[],table]}]);
+}
+export function removeDataTable(snapshot:DocumentSnapshot,sheetId:string,tableId:number):DocumentCommand {
+ const sheet=sheetOf(snapshot,sheetId);assert(snapshot.document.kind==='sheets','invalid','Expected workbook');
+ const remaining=(sheet.tables??[]).filter(t=>t.id!==tableId);assert(remaining.length!==(sheet.tables??[]).length,'invalid','Table not found');
+ const index=snapshot.document.sheets.findIndex(s=>s.id===sheetId),path=['sheets',index,'tables'];
+ const operations:import('@office-ex/core').PatchOperation[]=remaining.length?[{op:'set',path,value:remaining}]:[{op:'delete',path}];
+ if(sheet.autoFilter?.tableId===tableId)operations.push({op:'delete',path:['sheets',index,'autoFilter']});
+ return patchCommand(snapshot,'SHT-02',operations);
 }

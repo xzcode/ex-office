@@ -5,8 +5,8 @@
  */
 import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
-import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle } from '@office-ex/core';
-import { columnName, columnNumber, parseFormula, formulaIsSupported, WorkbookCalculator, calculationKey, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
+import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
+import { columnName, columnNumber, parseFormula, formulaIsSupported, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
 import { writeZip } from './zip.js';
@@ -55,6 +55,104 @@ function plain(e:Element,allowed:readonly string[]=[]):void{requireProfile(leaf(
 function coordinate(s:string|undefined):[number,number]{const m=/^([A-Z]{1,3})([1-9]\d*)$/.exec(s??'');requireProfile(m,'Invalid cell address');const row=Number(m[2]),col=columnNumber(m[1]);assertCellAddress(row,col);return [row,col];}
 function range(s:string|undefined){const [a,b,...rest]=(s??'').split(':');requireProfile(a&&b&&!rest.length,'Invalid range');const [r,c]=coordinate(a),[rr,cc]=coordinate(b);requireProfile(rr>=r&&cc>=c,'Invalid range order');return {row:r,column:c,rowCount:rr-r+1,columnCount:cc-c+1};}
 function address(row:number,col:number){return columnName(col)+row;}
+const rangeRef=(r:DeepReadonly<SheetRange>)=>address(r.row,r.column)+':'+address(r.row+r.rowCount-1,r.column+r.columnCount-1);
+const filterDbRef=(name:string,r:DeepReadonly<SheetRange>)=>"'"+name.replaceAll("'","''")+"'!$"+columnName(r.column)+"$"+r.row+":$"+columnName(r.column+r.columnCount-1)+"$"+(r.row+r.rowCount-1);
+const nativeWildcardEscape=(s:string)=>s.replace(/[~*?]/g,c=>'~'+c);
+function nativeWildcardLiteral(s:string):string{
+ let out='';
+ for(let i=0;i<s.length;i++){
+  const c=s[i]!;
+  if(c==='~'){const next=s[++i];requireProfile(next&&['~','*','?'].includes(next),'Unsupported filter wildcard escape');out+=next;}
+  else {requireProfile(c!=='*'&&c!=='?','Unsupported filter wildcard pattern');out+=c;}
+ }
+ return out;
+}
+function autoFilterXml(filter:DeepReadonly<SheetAutoFilter>):string{
+ const children=filter.criteria.map(c=>{
+  let xml='';
+  if(c.operator==='blank')xml='<filters blank="1"/>';
+  else if(c.operator==='equal')xml='<filters><filter val="'+encodeText(c.value)+'"/></filters>';
+  else{
+   const operator=c.operator==='contains'?'equal':c.operator==='notBlank'?'notEqual':c.operator==='greater'?'greaterThan':'lessThan';
+   const value=c.operator==='contains'?'*'+nativeWildcardEscape(c.value)+'*':c.operator==='notBlank'?'':c.value;
+   xml='<customFilters><customFilter operator="'+operator+'" val="'+encodeText(value)+'"/></customFilters>';
+  }
+  return '<filterColumn colId="'+(c.column-filter.range.column)+'">'+xml+'</filterColumn>';
+ }).join('');
+ return '<autoFilter ref="'+rangeRef(filter.range)+'">'+children+'</autoFilter>';
+}
+function readAutoFilter(el:Element,tableId?:number):SheetAutoFilter{
+ attrs(el,['ref']);const r=range(get(el,'ref')),criteria:SheetAutoFilter['criteria']=[];
+ for(const col of nodes(el,['filterColumn'])){
+  attrs(col,['colId','hiddenButton','showButton']);
+  requireProfile(!flag(get(col,'hiddenButton'))&&flag(get(col,'showButton'),true),'Custom hidden filter button');
+  const column=r.column+integer(get(col,'colId'),0,r.columnCount-1),children=nodes(col,['filters','customFilters']);
+  if(!children.length)continue;
+  requireProfile(children.length===1,'Multiple filter modes');
+  const e=children[0]!;
+  if(e.localName==='filters'){
+   attrs(e,['blank']);const values=nodes(e,['filter']),blank=flag(get(e,'blank'));
+   requireProfile(blank?values.length===0:values.length===1,'Multiple filter values are outside the initial native profile');
+   if(blank)criteria.push({column,operator:'blank',value:''});
+   else{plain(values[0]!,['val']);const value=get(values[0]!,'val');requireProfile(value!==undefined&&value!=='','Empty native filter list value');criteria.push({column,operator:'equal',value:decodeText(value)});}
+  }else{
+   attrs(e,['and']);const values=nodes(e,['customFilter']);requireProfile(values.length===1,'Multiple custom predicates per column are outside the profile');
+   const raw=values[0]!;plain(raw,['operator','val']);const op=get(raw,'operator')??'equal',v=get(raw,'val');requireProfile(v!==undefined,'Missing native filter operand');const value=decodeText(v);
+   if(op==='equal'){
+    if(value.startsWith('*')&&value.endsWith('*')&&value.length>2)criteria.push({column,operator:'contains',value:nativeWildcardLiteral(value.slice(1,-1))});
+    else if(value==='')criteria.push({column,operator:'blank',value:''});
+    else criteria.push({column,operator:'equal',value:nativeWildcardLiteral(value)});
+   }else if(op==='notEqual'&&value==='')criteria.push({column,operator:'notBlank',value:''});
+   else{requireProfile(op==='greaterThan'||op==='lessThan','Unsupported custom filter operator');decimal(value);criteria.push({column,operator:op==='greaterThan'?'greater':'less',value});}
+  }
+ }
+ return {range:r,criteria,...(tableId!==undefined?{tableId}:{})};
+}
+interface TableGraph {tables:SheetTable[];filter?:SheetAutoFilter;parts:string[];typedParts:string[]}
+function readTableGraph(opc:OpcPackage,worksheet:string,el:Element,options:ContainerOptions,expected:Set<string>):TableGraph{
+ attrs(el,['count']);const refs=nodes(el,['tablePart']),rels=opc.relationships.get(worksheet)??[];
+ requireProfile(refs.length>0&&refs.length<=32&&refs.length===rels.length&&integer(get(el,'count'),1,32)===refs.length,'Invalid table relationship count');
+ const parts=[relationFile(worksheet)],typedParts:string[]=[],tables:SheetTable[]=[];let filter:SheetAutoFilter|undefined;
+ requireProfile(!expected.has(parts[0]!)&&opc.parts.has(parts[0]!),'Missing table relationships');expected.add(parts[0]!);
+ for(const ref of refs){
+  plain(ref,['r:id']);const id=ref.getAttributeNS(REL,'id'),rel=rels.find(r=>r.id===id);
+  requireProfile(rel?.type===REL+'/table'&&rel.mode==='Internal'&&rel.targetPart&&!rel.fragment,'Invalid worksheet table relationship');
+  const path=rel.targetPart;requireProfile(!expected.has(path)&&opc.parts.has(path)&&opc.contentTypes.get(path)===CT+'table+xml'&&!(opc.relationships.get(path)??[]).length,'Missing or aliased table part');expected.add(path);parts.push(path);typedParts.push(path);
+  const top=root(opc.parts.get(path)!,'table',options);attrs(top,['id','name','displayName','ref','headerRowCount','totalsRowCount','totalsRowShown','tableType']);
+  requireProfile((get(top,'headerRowCount')??'1')==='1'&&(get(top,'totalsRowCount')??'0')==='0'&&!flag(get(top,'totalsRowShown'))&&(get(top,'tableType')??'worksheet')==='worksheet','Unsupported table totals, header or type');
+  const name=get(top,'displayName');requireProfile(name&&(!get(top,'name')||get(top,'name')===name),'Invalid table name');
+  const tableId=integer(get(top,'id'),1,2147483647),r=range(get(top,'ref')),children=nodes(top,['autoFilter','tableColumns','tableStyleInfo']);
+  const af=one(children,'autoFilter',false),cols=one(children,'tableColumns')!;attrs(cols,['count']);
+  const columns=nodes(cols,['tableColumn']).map(c=>{plain(c,['id','name']);const n=get(c,'name');requireProfile(n,'Missing table column name');return {id:integer(get(c,'id'),1,2147483647),name:decodeText(n)};});
+  requireProfile(integer(get(cols,'count'),1,16384)===columns.length&&r.columnCount===columns.length,'Table column count mismatch');
+  const table:SheetTable={id:tableId,name,range:r,columns,filterEnabled:!!af};
+  const style=one(children,'tableStyleInfo',false);
+  if(style){plain(style,['name','showFirstColumn','showLastColumn','showRowStripes','showColumnStripes']);const name=get(style,'name');requireProfile(name,'Missing built-in table style name');table.style={name,firstColumn:flag(get(style,'showFirstColumn')),lastColumn:flag(get(style,'showLastColumn')),rowStripes:flag(get(style,'showRowStripes')),columnStripes:flag(get(style,'showColumnStripes'))};}
+  if(af){const f=readAutoFilter(af,tableId);requireProfile(same(f.range,r),'Table filter range mismatch');if(f.criteria.length){requireProfile(!filter,'Multiple active table filters outside profile');filter=f;}}
+  tables.push(table);
+ }
+ return {tables,filter,parts,typedParts};
+}
+function createTableGraph(worksheet:string,tables:readonly DeepReadonly<SheetTable>[],filter:DeepReadonly<SheetAutoFilter>|undefined,parts:Map<string,Uint8Array>,allocate:(prefix:string)=>string):{tableParts:string;types:{path:string;type:string}[]}{
+ if(!tables.length)return {tableParts:'',types:[]};
+ const types:{path:string;type:string}[]=[],rels:string[]=[],refs:string[]=[];
+ for(const [i,table]of tables.entries()){
+  const path=allocate('xl/tables/oex-table-'),rid='rIdOexTable'+(i+1);
+  types.push({path,type:CT+'table+xml'});rels.push('<Relationship Id="'+rid+'" Type="'+REL+'/table" Target="/'+path+'"/>');refs.push('<tablePart r:id="'+rid+'"/>');
+  const af=table.filterEnabled?autoFilterXml(filter?.tableId===table.id?filter:{range:table.range,criteria:[]}):'';
+  const style=table.style?'<tableStyleInfo name="'+esc(table.style.name)+'" showFirstColumn="'+Number(table.style.firstColumn)+'" showLastColumn="'+Number(table.style.lastColumn)+'" showRowStripes="'+Number(table.style.rowStripes)+'" showColumnStripes="'+Number(table.style.columnStripes)+'"/>':'';
+  parts.set(path,encoder.encode(DECL+'<table xmlns="'+NS+'" id="'+table.id+'" name="'+esc(table.name)+'" displayName="'+esc(table.name)+'" ref="'+rangeRef(table.range)+'" totalsRowShown="0">'+af+'<tableColumns count="'+table.columns.length+'">'+table.columns.map(c=>'<tableColumn id="'+c.id+'" name="'+encodeText(c.name)+'"/>').join('')+'</tableColumns>'+style+'</table>'));
+ }
+ parts.set(relationFile(worksheet),encoder.encode(DECL+'<Relationships xmlns="'+PKG+'/relationships">'+rels.join('')+'</Relationships>'));
+ return {tableParts:'<tableParts xmlns:r="'+REL+'" count="'+tables.length+'">'+refs.join('')+'</tableParts>',types};
+}
+function filterHidden(document:WorkbookSnapshot,sheet:WorkbookSnapshot['sheets'][number]):Set<number>{
+ return sheet.autoFilter?filterDataRows({document,revision:0,contentId:''},sheet.id,sheet.autoFilter).hidden:new Set();
+}
+function filterNames(document:WorkbookSnapshot):string{
+ const defs=document.sheets.map((s,i)=>s.autoFilter&&s.autoFilter.tableId===undefined?'<definedName name="_xlnm._FilterDatabase" localSheetId="'+i+'" hidden="1">'+esc(filterDbRef(s.name,s.autoFilter.range))+'</definedName>':'').join('');
+ return defs?'<definedNames>'+defs+'</definedNames>':'';
+}
 function rgb(c:Color):string{requireProfile(c.kind==='rgba'&&c.alpha===255,'Only opaque RGB cell colors supported');return 'FF'+[c.red,c.green,c.blue].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();}
 type Rgba=Extract<Color,{kind:'rgba'}>;
 interface ColorContext {palette?:Rgba[];indexed?:Rgba[];majorFont?:string;minorFont?:string}
@@ -317,7 +415,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
   const style=styleWriter(document),calculation=new WorkbookCalculator().calculate(document,{maxSteps:5_000_000});
   const parts:Record<string,Uint8Array>={},encoder=new TextEncoder(),put=(path:string,value:string)=>{parts[path]=encoder.encode(value);};
   const sheets:string[]=[],rels:string[]=[],types:string[]=[],chartParts=new Map<string,Uint8Array>();
-  let chartIndex=0;
+  let chartIndex=0,tableIndex=0;
   for(const [i,sheet] of document.sheets.entries()){
     const id=i+1,path='xl/worksheets/sheet'+id+'.xml';sheets.push('<sheet name="'+esc(sheet.name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>');rels.push('<Relationship Id="rId'+id+'" Type="'+REL+'/worksheet" Target="worksheets/sheet'+id+'.xml"/>');types.push('<Override PartName="/'+path+'" ContentType="'+CT+'worksheet+xml"/>');
     const rows=new Map<number,{col:number;xml:string}[]>();
@@ -328,19 +426,22 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
       else v=cell.richText?{type:' t="inlineStr"',body:richXml(cell.richText)}:scalarXml(cell.value);
       const row=rows.get(r)??[];row.push({col:c,xml:'<c r="'+address(r,c)+'"'+styleAttr+v.type+'>'+v.body+'</c>'});rows.set(r,row);
     }
-    for(const r of Object.keys(sheet.rows).map(Number))if(!rows.has(r))rows.set(r,[]);
-    const rowXml=[...rows].sort((a,b)=>a[0]-b[0]).map(([r,c])=>{const d=sheet.rows[String(r)];return '<row r="'+r+'"'+(d?.height!==undefined?' ht="'+d.height/12700+'" customHeight="1"':'')+(d?.hidden?' hidden="1"':'')+'>'+c.sort((a,b)=>a.col-b.col).map(x=>x.xml).join('')+'</row>';}).join('');
+    const hidden=filterHidden(document,sheet);
+    for(const r of [...Object.keys(sheet.rows).map(Number),...hidden])if(!rows.has(r))rows.set(r,[]);
+    const rowXml=[...rows].sort((a,b)=>a[0]-b[0]).map(([r,c])=>{const d=sheet.rows[String(r)];return '<row r="'+r+'"'+(d?.height!==undefined?' ht="'+d.height/12700+'" customHeight="1"':'')+(d?.hidden||hidden.has(r)?' hidden="1"':'')+'>'+c.sort((a,b)=>a.col-b.col).map(x=>x.xml).join('')+'</row>';}).join('');
     const colXml=Object.entries(sheet.columns).sort((a,b)=>Number(a[0])-Number(b[0])).map(([c,d])=>'<col min="'+c+'" max="'+c+'"'+(d.width!==undefined?' width="'+d.width/(9525*7)+'" customWidth="1"':'')+(d.hidden?' hidden="1"':'')+'/>').join('');
     const fr=sheet.view?.frozenRows??0,fc=sheet.view?.frozenColumns??0;
     const view='<sheetViews><sheetView workbookViewId="0"'+(sheet.view?.rightToLeft?' rightToLeft="1"':'')+(sheet.view?.showGridLines===false?' showGridLines="0"':'')+'>'+((fr||fc)?'<pane'+(fc?' xSplit="'+fc+'"':'')+(fr?' ySplit="'+fr+'"':'')+' topLeftCell="'+address(fr+1,fc+1)+'" activePane="'+(fr&&fc?'bottomRight':fr?'bottomLeft':'topRight')+'" state="frozen"/>':'')+'</sheetView></sheetViews>';
     const merge=sheet.merges.length?'<mergeCells count="'+sheet.merges.length+'">'+sheet.merges.map(m=>'<mergeCell ref="'+address(m.row,m.column)+':'+address(m.row+m.rowCount-1,m.column+m.columnCount-1)+'"/>').join('')+'</mergeCells>':'';
     const geometry=sheet.defaultGeometry,format=geometry?'<sheetFormatPr baseColWidth="8" defaultRowHeight="'+geometry.rowHeight/12700+'"'+(geometry.columnWidth!==undefined?' defaultColWidth="'+geometry.columnWidth/(9525*7)+'"':'')+' customHeight="1"/>':'';
     const graph=createChartGraph(path,sheet.name,sheet.charts??[],chartParts,prefix=>prefix+(++chartIndex)+'.xml');
-    for(const t of graph.types)types.push('<Override PartName="/'+t.path+'" ContentType="'+t.type+'"/>');
-    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId(r.style))).join('')+graph.drawing+'</worksheet>');
+    const tableGraph=createTableGraph(path,sheet.tables??[],sheet.autoFilter,chartParts,prefix=>prefix+(++tableIndex)+'.xml');
+    for(const t of [...graph.types,...tableGraph.types])types.push('<Override PartName="/'+t.path+'" ContentType="'+t.type+'"/>');
+    const filter=sheet.autoFilter&&sheet.autoFilter.tableId===undefined?autoFilterXml(sheet.autoFilter):'';
+    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId(r.style))).join('')+graph.drawing+tableGraph.tableParts+'</worksheet>');
   }
   rels.push('<Relationship Id="rIdStyles" Type="'+REL+'/styles" Target="styles.xml"/>');
-  put('xl/styles.xml',style.xml());put('xl/workbook.xml',DECL+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><workbookPr date1904="'+Number(document.dateSystem==='1904')+'"/><sheets>'+sheets.join('')+'</sheets><calcPr fullCalcOnLoad="1"/></workbook>');
+  put('xl/styles.xml',style.xml());put('xl/workbook.xml',DECL+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><workbookPr date1904="'+Number(document.dateSystem==='1904')+'"/><sheets>'+sheets.join('')+'</sheets>'+filterNames(document)+'<calcPr fullCalcOnLoad="1"/></workbook>');
   put('xl/_rels/workbook.xml.rels',DECL+'<Relationships xmlns="'+PKG+'/relationships">'+rels.join('')+'</Relationships>');
   put('_rels/.rels',DECL+'<Relationships xmlns="'+PKG+'/relationships"><Relationship Id="rId1" Type="'+REL+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
   put('[Content_Types].xml',DECL+'<Types xmlns="'+PKG+'/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+CT+'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="'+CT+'styles+xml"/>'+types.join('')+'</Types>');
@@ -348,7 +449,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
   return writeZip(parts);
 }
 interface NativeSheet {id:string;path:string;relId:string;numericId:number}
-export interface SheetsXlsxSource {document:SheetsDocument;cachedValues:[string,CalculatedValue][];native:{opc:OpcPackage;sheetParts:NativeSheet[];stylesPath?:string;sharedPath?:string;metadataPaths:string[];themePath?:string;chartGraphs:Map<string,SheetChartGraph>;conversionBlocked:boolean}}
+export interface SheetsXlsxSource {document:SheetsDocument;cachedValues:[string,CalculatedValue][];native:{opc:OpcPackage;sheetParts:NativeSheet[];stylesPath?:string;sharedPath?:string;metadataPaths:string[];themePath?:string;chartGraphs:Map<string,SheetChartGraph>;tableGraphs:Map<string,TableGraph>;conversionBlocked:boolean}}
 /** Common Excel extended-properties sheet-name vector. Accept only one
  * worksheet category, exact counts and the actual workbook title sequence. */
 function sheetTitleMetadata(element:Element,names?:readonly string[]):{count:Element;vector:Element;titles:Element[]}|undefined{
@@ -421,11 +522,11 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   const targets=wrels.map(r=>r.targetPart!);requireProfile(new Set(targets).size===targets.length,'Aliased workbook dependency');
   for(const rel of wrels){const type=rel.type.slice(REL.length+1),mime=type==='theme'?'application/vnd.openxmlformats-officedocument.theme+xml':CT+type+'+xml';requireProfile(opc.contentTypes.get(rel.targetPart!)===mime,'Unexpected workbook part content type');}
   const expected=new Set(['[Content_Types].xml','_rels/.rels',main,relationFile(main),...metadataPaths,...targets]);
-  const chartGraphs=new Map<string,SheetChartGraph>();
+  const chartGraphs=new Map<string,SheetChartGraph>(),tableGraphs=new Map<string,TableGraph>();
   const wb=root(opc.parts.get(main)!,'workbook',options);attrs(wb,[]);const children=nodes(wb,['fileVersion','workbookPr','workbookProtection','bookViews','sheets','definedNames','calcPr']);
   const fileVersion=one(children,'fileVersion',false);if(fileVersion)plain(fileVersion,['appName','lastEdited','lowestEdited','rupBuild']);
   const protection=one(children,'workbookProtection',false);if(protection)plain(protection);
-  const defined=one(children,'definedNames',false);if(defined){attrs(defined,[]);nodes(defined,[]);}
+  const defined=one(children,'definedNames',false);if(defined)attrs(defined,[]);
   const bookViews=one(children,'bookViews',false);if(bookViews){attrs(bookViews,[]);const view=one(nodes(bookViews,['workbookView']),'workbookView')!;plain(view,['visibility','minimized','showHorizontalScroll','showVerticalScroll','showSheetTabs','xWindow','yWindow','windowWidth','windowHeight','tabRatio','firstSheet','activeTab','autoFilterDateGrouping']);requireProfile((get(view,'visibility')??'visible')==='visible'&&!flag(get(view,'minimized'))&&flag(get(view,'showHorizontalScroll'),true)&&flag(get(view,'showVerticalScroll'),true)&&flag(get(view,'showSheetTabs'),true),'Hidden/minimized workbook view');for(const key of ['firstSheet','activeTab'])if(get(view,key)!==undefined)integer(get(view,key),0,127);}
 
   const document=createDocument('sheets',documentId,title);const pr=one(children,'workbookPr',false);if(pr){plain(pr,['date1904','defaultThemeVersion','filterPrivacy','codeName']);requireProfile(!get(pr,'codeName'),'Macro workbook codeName');document.dateSystem=flag(get(pr,'date1904'))?'1904':'1900';}
@@ -454,7 +555,12 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     const id=def.getAttributeNS(REL,'id'),rel=wrels.find(r=>r.id===id&&r.type===REL+'/worksheet');requireProfile(rel?.targetPart&&!used.has(rel.targetPart),'Missing or duplicate sheet relationship');used.add(rel.targetPart);
     const sheet:Sheet={id:'sheet-'+(i+1),name,cells:{},rows:{},columns:{},merges:[]};
     sheetParts.push({id:sheet.id,path:rel.targetPart,relId:rel.id,numericId:sheetNo});
-    const top=root(opc.parts.get(rel.targetPart)!,'worksheet',options);attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','mergeCells','conditionalFormatting','pageMargins','drawing']);const drawing=one(elements,'drawing',false);if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}else requireProfile(!(opc.relationships.get(rel.targetPart)??[]).length,'Unexpected worksheet relationship');const rules=readConditionalRules(elements,imported.dxfs);if(rules.length)sheet.conditionalRules=rules;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
+    const top=root(opc.parts.get(rel.targetPart)!,'worksheet',options);attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
+    requireProfile(!(drawing&&tables),'Combined drawing/table dependency graph outside profile');
+    if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}
+    else if(tables){const graph=readTableGraph(opc,rel.targetPart,tables,options,expected);sheet.tables=graph.tables;if(graph.filter)sheet.autoFilter=graph.filter;tableGraphs.set(sheet.id,graph);}
+    else requireProfile(!(opc.relationships.get(rel.targetPart)??[]).length,'Unexpected worksheet relationship');
+    if(filter){requireProfile(!sheet.autoFilter,'Multiple active filters outside profile');sheet.autoFilter=readAutoFilter(filter);}const rules=readConditionalRules(elements,imported.dxfs);if(rules.length)sheet.conditionalRules=rules;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
     const views=one(elements,'sheetViews',false);if(views){attrs(views,[]);const view=one(nodes(views,['sheetView']),'sheetView')!;attrs(view,['workbookViewId','rightToLeft','showGridLines','tabSelected','zoomScale','zoomScaleNormal','zoomScaleSheetLayoutView','zoomScalePageLayoutView','topLeftCell','showZeros','showOutlineSymbols','showRowColHeaders','view']);requireProfile((get(view,'view')??'normal')==='normal'&&flag(get(view,'showZeros'),true)&&flag(get(view,'showOutlineSymbols'),true)&&flag(get(view,'showRowColHeaders'),true),'Unsupported worksheet view mode');if(get(view,'topLeftCell'))coordinate(get(view,'topLeftCell'));requireProfile(get(view,'workbookViewId')==='0','Unsupported workbook view');sheet.view={};if(get(view,'rightToLeft')!==undefined)sheet.view.rightToLeft=flag(get(view,'rightToLeft'));if(get(view,'showGridLines')!==undefined)sheet.view.showGridLines=flag(get(view,'showGridLines'));const viewNodes=nodes(view,['pane','selection']);for(const sel of viewNodes.filter(x=>x.localName==='selection'))verifySelection(sel);const pane=one(viewNodes,'pane',false);if(pane){plain(pane,['xSplit','ySplit','topLeftCell','activePane','state']);requireProfile(get(pane,'state')==='frozen','Unsupported split pane');const fc=integer(get(pane,'xSplit')??'0',0,16383),fr=integer(get(pane,'ySplit')??'0',0,1048575);requireProfile(fr||fc,'Empty frozen pane');requireProfile(get(pane,'topLeftCell')===address(fr+1,fc+1),'Noncanonical frozen pane origin');requireProfile(get(pane,'activePane')===(fr&&fc?'bottomRight':fr?'bottomLeft':'topRight'),'Unexpected active pane');sheet.view.frozenRows=fr;sheet.view.frozenColumns=fc;}if(!Object.keys(sheet.view).length)delete sheet.view;}
     const cols=one(elements,'cols',false);if(cols){attrs(cols,[]);for(const e of nodes(cols,['col'])){plain(e,['min','max','width','customWidth','hidden']);const start=integer(get(e,'min'),1,16384),end=integer(get(e,'max'),start,16384);const width=get(e,'width'),hidden=get(e,'hidden');for(let col=start;col<=end;col++){requireProfile(!sheet.columns[col],'Overlapping column metadata');sheet.columns[col]={...(width!==undefined?{width:Math.round(decimal(width,.00001,255)*9525*7)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};}}}
     const data=one(elements,'sheetData')!;attrs(data,[]);const rowSeen=new Set<number>();for(const row of nodes(data,['row'])){attrs(row,['r','ht','customHeight','hidden','spans']);if(get(row,'spans'))requireProfile(/^\d+:\d+$/.test(get(row,'spans')!),'Invalid row spans');const r=integer(get(row,'r'),1,1048576);requireProfile(!rowSeen.has(r),'Duplicate row');rowSeen.add(r);const ht=get(row,'ht'),hidden=get(row,'hidden');if(ht!==undefined||hidden!==undefined)sheet.rows[r]={...(ht!==undefined?{height:Math.round(decimal(ht,.00001,409)*12700)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};
@@ -468,12 +574,28 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     // Covered non-anchor values may not be discarded in a semantic editor.
     for(const [key,cell] of Object.entries(sheet.cells)){if(cell.value.kind==='blank')continue;const [r,c]=key.split(':').map(Number);requireProfile(!sheet.merges.some(m=>r>=m.row&&r<m.row+m.rowCount&&c>=m.column&&c<m.column+m.columnCount&&(r!==m.row||c!==m.column)),'Merged cell hides source content');}
     document.sheets.push(sheet);
+    // The hidden flag in SpreadsheetML is also the filter's materialized
+    // visibility. Separate the computed exclusion from manual dimensions.
+    if(sheet.autoFilter){
+     for(const row of filterHidden(document,sheet)){
+      const dim=sheet.rows[row];if(dim?.hidden){delete dim.hidden;if(!Object.keys(dim).length)delete sheet.rows[row];}
+     }
+    }
+  }
+  if(defined){
+   const seen=new Set<number>();
+   for(const e of nodes(defined,['definedName'])){
+    const value=leaf(e,['name','localSheetId','hidden']),index=integer(get(e,'localSheetId'),0,document.sheets.length-1),sheet=document.sheets[index]!;
+    requireProfile(get(e,'name')==='_xlnm._FilterDatabase'&&flag(get(e,'hidden'))&&!seen.has(index)&&sheet.autoFilter&&sheet.autoFilter.tableId===undefined,'Named formula or unsupported defined name');
+    const canonical=filterDbRef(sheet.name,sheet.autoFilter.range),unquoted=/^[A-Za-z0-9_.]+$/.test(sheet.name)?canonical.replace("'"+sheet.name+"'!",sheet.name+'!'):canonical;
+    requireProfile(value===canonical||value===unquoted,'Filter database reference mismatch');seen.add(index);
+   }
   }
   requireProfile(used.size===wrels.filter(r=>r.type===REL+'/worksheet').length,'Unreferenced worksheet dependency');
-  const chartOwners=new Set([...chartGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
+  const chartOwners=new Set([...chartGraphs.values(),...tableGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
   requireProfile(opc.parts.size===expected.size&&[...opc.parts.keys()].every(p=>expected.has(p))&&[...opc.relationships.keys()].every(p=>p===''||p===main||chartOwners.has(p)),'Unknown package parts/dependencies');
   for(const path of metadataPaths)if(opc.contentTypes.get(path)==='application/vnd.openxmlformats-officedocument.extended-properties+xml')sheetTitleMetadata(parseXml(opc.parts.get(path)!,options).documentElement!,document.sheets.map(s=>s.name));
-  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,conversionBlocked:!!(chartGraphs.size||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
+  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,conversionBlocked:!!(chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
 }
 /** Append only newly required styles; original style ids never move. */
 function mergeSourceStyles(source:SheetsXlsxSource,generated:SheetsXlsxSource):{mapping:number[];dxfMapping:number[];bytes?:Uint8Array}{
@@ -573,7 +695,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  }
  const mapRules=(root:Element)=>{for(const group of childElements(root).filter(e=>e.localName==='conditionalFormatting'))for(const rule of childElements(group))rule.setAttribute('dxfId',String(dxfs[integer(get(rule,'dxfId'),0,dxfs.length-1)]!));};
  if(!oldDoc){mapRules(next);return xmlBytes(nextDoc);}
- const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','mergeCells','conditionalFormatting','pageMargins'];
+ const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','pageMargins','drawing','tableParts'];
  const replace=(name:string,value:Element|undefined)=>{
   const existing=one(childElements(top),name,false);
   if(!value){if(existing)top.removeChild(existing);return;}
@@ -584,12 +706,13 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  // Row metadata is entirely represented by the model except the source
  // optimization hint spans, which is intentionally regenerated/omitted.
  replace('sheetData',nextData);
+ if(!same(old?.autoFilter,fresh.autoFilter))replace('autoFilter',one(childElements(next),'autoFilter',false));
  if(!same(old?.defaultGeometry,fresh.defaultGeometry))replace('sheetFormatPr',one(childElements(next),'sheetFormatPr',false));
  if(!same(old?.columns,fresh.columns))replace('cols',one(childElements(next),'cols',false));
  if(!same(old?.merges,fresh.merges))replace('mergeCells',one(childElements(next),'mergeCells',false));
  if(!same(old?.conditionalRules,fresh.conditionalRules)){
   for(const group of childElements(top).filter(e=>e.localName==='conditionalFormatting'))top.removeChild(group);
-  mapRules(next);const later=one(childElements(top),'pageMargins',false);
+  mapRules(next);const later=childElements(top).find(e=>['pageMargins','drawing','tableParts'].includes(e.localName??''));
   for(const group of childElements(next).filter(e=>e.localName==='conditionalFormatting'))top.insertBefore(doc.importNode(group,true),later??null);
  }
  if(!same(old?.view,fresh.view)){
@@ -626,7 +749,7 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  const currentIds=new Set(model.sheets.map(s=>s.id));
  for(const prior of native.sheetParts)if(!currentIds.has(prior.id)){
   parts.delete(prior.path);removeType(prior.path);
-  const charts=native.chartGraphs.get(prior.id);if(charts){for(const p of charts.parts)parts.delete(p);for(const p of charts.typedParts)removeType(p);}
+  const graph=native.chartGraphs.get(prior.id)??native.tableGraphs.get(prior.id);if(graph){for(const p of graph.parts)parts.delete(p);for(const p of graph.typedParts)removeType(p);}
   const rel=childElements(relTop).find(e=>get(e,'Id')===prior.relId)!;relTop.removeChild(rel);graphChanged=typesChanged=mainChanged=true;
  }
  const newPaths:string[]=[],newDefs:Element[]=[];
@@ -642,16 +765,19 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
    addRel(relId,'worksheet',path);addType(path,CT+'worksheet+xml');graphChanged=typesChanged=mainChanged=true;
   }
   newPaths.push(path);newDefs.push(def);parts.set(path,sheetOutput(original,prior,generated,i,stylePlan.mapping,stylePlan.dxfMapping));
-  const oldChart=prior?original.document.sheets.find(s=>s.id===prior.id):undefined;
-  if(!prior||!same(oldChart?.charts,sheet.charts)||oldChart?.name!==sheet.name){
-   const previous=prior?native.chartGraphs.get(prior.id):undefined;
+  const oldSheet=prior?original.document.sheets.find(s=>s.id===prior.id):undefined;
+  const oldFilter=oldSheet?.autoFilter?.tableId!==undefined?oldSheet.autoFilter:undefined,newFilter=sheet.autoFilter?.tableId!==undefined?sheet.autoFilter:undefined;
+  if(!prior||!same(oldSheet?.charts,sheet.charts)||oldSheet?.name!==sheet.name||!same(oldSheet?.tables,sheet.tables)||!same(oldFilter,newFilter)){
+   const previous=prior?(native.chartGraphs.get(prior.id)??native.tableGraphs.get(prior.id)):undefined;
    if(previous){for(const p of previous.parts)parts.delete(p);for(const p of previous.typedParts)removeType(p);typesChanged=true;}
-   if(previous||sheet.charts?.length){
+   if(previous||sheet.charts?.length||sheet.tables?.length){
     const graph=createChartGraph(path,sheet.name,sheet.charts??[],parts,prefix=>nextPath(prefix,'.xml'));
-    for(const t of graph.types){addType(t.path,t.type);typesChanged=true;}
-    const doc=parseXml(parts.get(path)!),root=doc.documentElement!,drawing=one(childElements(root),'drawing',false);
-    if(drawing)root.removeChild(drawing);
+    const tables=createTableGraph(path,sheet.tables??[],newFilter,parts,prefix=>nextPath(prefix,'.xml'));
+    for(const t of [...graph.types,...tables.types]){addType(t.path,t.type);typesChanged=true;}
+    const doc=parseXml(parts.get(path)!),root=doc.documentElement!;
+    for(const element of childElements(root).filter(e=>e.localName==='drawing'||e.localName==='tableParts'))root.removeChild(element);
     if(graph.drawing){const node=doc.createElementNS(NS,'drawing');node.setAttributeNS(REL,'r:id','rIdOexDrawing');root.appendChild(node);}
+    if(tables.tableParts){const node=parseXml(encoder.encode('<worksheet xmlns="'+NS+'">'+tables.tableParts+'</worksheet>')).documentElement!;root.appendChild(doc.importNode(childElements(node)[0]!,true));}
     parts.set(path,xmlBytes(doc));
    }
   }
@@ -667,6 +793,15 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  if(original.document.dateSystem!==model.dateSystem){
   let pr=one(childElements(top),'workbookPr',false);if(!pr){pr=mainDoc.createElementNS(NS,'workbookPr');top.insertBefore(pr,one(childElements(top),'workbookProtection',false)??one(childElements(top),'bookViews',false)??sheetList);}
   pr.setAttribute('date1904',model.dateSystem==='1904'?'1':'0');mainChanged=true;
+ }
+ if(filterNames(original.document)!==filterNames(model)){
+  const existing=one(childElements(top),'definedNames',false);if(existing)top.removeChild(existing);
+  const xml=filterNames(model);
+  if(xml){
+   const doc=parseXml(encoder.encode('<workbook xmlns="'+NS+'">'+xml+'</workbook>'));
+   top.insertBefore(mainDoc.importNode(childElements(doc.documentElement!)[0]!,true),one(childElements(top),'calcPr',false)??null);
+  }
+  mainChanged=true;
  }
  if(stylePlan.bytes){
   let path=native.stylesPath;

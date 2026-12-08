@@ -1,3 +1,4 @@
+import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
 import {verifySheetsDataOperations} from './sheets-data-check.mjs';
 import {verifySheetsFindReplace} from './sheets-find-check.mjs';
 import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
@@ -96,12 +97,19 @@ try{
   console.log('CHECK '+format);const name='preview-check.'+format,path=join(work,name);await (await revealControl(page,'#new-'+format)).click();
   await page.waitForSelector('.tab[aria-selected=true]');
   if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');await verifySheetsFindReplace(page);record('Sheets workbook search, cross-sheet replace and atomic undo/redo');await verifySheetsDataOperations(page);record('Sheets row sorting, filtering, visible copy/find and undo/redo');}
-  if(format==='docx'){await page.locator('#writer-page-input').waitFor();await page.locator('#writer-page-input').focus();await page.keyboard.insertText('Packaged Writer test');}
-  else if(format==='ppt'||format==='pptx'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
+  if(format==='docx'){await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');}
+  else if(format==='pptx'){await verifySlidesFind(page);record('Slides cross-slide search, replace and undo/redo');}
+  else if(format==='ppt'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
   await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);
   await page.locator('#save').click();try{await page.waitForFunction(name=>document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent===name,name,{timeout:30000});}catch(error){const ui=await page.evaluate(()=>({title:document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent,status:document.querySelector('#document-status')?.textContent,notice:document.querySelector('#message')?.textContent,save:document.querySelector('#save')?.disabled}));throw new Error(format+' save: '+JSON.stringify(ui)+'; '+error);}
   const bytes=await readFile(path),inspection=await inspectForEditor(bytes,name,'package-check-'+format);assert.equal(inspection.report.readOnly,false,format);
   assert.equal(inspection.editableWriterFormat??inspection.editableSheetsFormat??inspection.editableSlidesFormat,format);
+  if(format==='xlsx'){
+   const sheet=inspection.editableSheets.sheets.find(s=>s.tables?.length);
+   assert.ok(sheet?.autoFilter?.tableId&&sheet.tables.some(t=>t.id===sheet.autoFilter.tableId),'Native table and active filter must survive save');
+   assert.equal(sheet.autoFilter.criteria[0].value,'East');
+   record('Native Excel table and filter persist through save and reopen');
+  }
   await page.locator('.tab[aria-selected=true] .tab-close').click();await page.waitForFunction(()=>document.querySelectorAll('.tab').length===0);
   await page.locator('#open').click();await page.waitForFunction(name=>document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent===name,name);
   await page.waitForFunction(()=>document.querySelector('#save')&&!document.querySelector('#save').disabled);

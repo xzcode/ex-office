@@ -50,4 +50,16 @@ export async function verifySheetsDataOperations(page){
  await page.locator('#sheet-filter-clear-status').click();
  await cell('A2').waitFor();assert.equal(await cell('A2').textContent(),'West');assert.equal(await cell('B4').textContent(),'10');
  assert.equal(await page.locator('#sheet-filter-status').count(),0);
+ await address('A1:C4');await (await revealControl(page,'#sheet-table-create')).click();
+ await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.classList.contains('sheet-native-table-header'));
+ await address('A1');
+ await (await revealControl(page,'#sheet-filter-open')).click();
+ await page.locator('#sheet-data-dialog').waitFor({state:'visible'});
+ await page.locator('#sheet-data-column-0').fill('A');
+ await page.locator('#sheet-data-value-0').fill('East');
+ await page.locator('#sheet-data-apply').click();
+ await page.locator('#sheet-data-dialog').waitFor({state:'hidden'});
+ await page.locator('#sheet-filter-status').waitFor({state:'visible'});
+ assert.equal(await cell('A2').count(),0);
+ assert.equal(await cell('A3').textContent(),'East');
 }
