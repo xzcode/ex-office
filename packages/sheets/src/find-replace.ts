@@ -12,6 +12,8 @@ export interface CellSearchOptions {
  sheetId?:string;
  matchCase?:boolean;
  wholeCell?:boolean;
+ /** Optional projection exclusions; never persisted in the workbook. */
+ excludedRows?:ReadonlyMap<string,ReadonlySet<number>>;
 }
 export interface CellSearchHit {
  sheetId:string;sheetName:string;row:number;column:number;
@@ -47,6 +49,7 @@ export function findCells(snapshot:DocumentSnapshot,options:CellSearchOptions):C
   for(const [key,cell] of Object.entries(sheet.cells)){
    const text=source(cell);if(text===undefined||!matches(pattern,text,!!options.wholeCell))continue;
    const [row,column]=key.split(':').map(Number);
+   if(options.excludedRows?.get(sheet.id)?.has(row!))continue;
    const editable=cell.value.kind==='string'||cell.value.kind==='number';
    found.push({sheetId:sheet.id,sheetName:sheet.name,row:row!,column:column!,text,replaceable:editable});
    if(editable)replaceable++;

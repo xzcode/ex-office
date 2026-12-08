@@ -463,3 +463,11 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-find-hit span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet-find-hit[aria-pressed=true]{background:var(--accent-soft);outline:1px solid var(--accent);outline-offset:-1px}
 @media(max-width:620px){.sheet-find-fields{grid-template-columns:1fr}}
+
+/* M9.2 worksheet data operations */
+.sheet-data-level{display:grid;grid-template-columns:minmax(52px,70px) minmax(100px,1fr) minmax(100px,1fr) auto;align-items:center;gap:8px;margin:8px 0}
+.sheet-data-level input,.sheet-data-level select{min-width:0;width:100%;box-sizing:border-box}
+.sheet-data-level input[hidden]{display:none}
+.sheet-filter-status{color:var(--accent);font-weight:600}
+#sheet-data-status:empty{display:none}
+@media(max-width:520px){.sheet-data-level{grid-template-columns:70px minmax(80px,1fr);}.sheet-data-level button{justify-self:start}}

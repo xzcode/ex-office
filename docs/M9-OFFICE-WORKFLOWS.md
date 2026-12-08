@@ -25,3 +25,13 @@ Not yet included: wildcard matching, search by formatting, displayed/cached-valu
 ## Evidence
 
 Targeted unit cases cover literal and whole-cell matching, sparse coordinates, across-sheet atomic undo/redo, numeric type/format preservation, skipped formula sources, rich-text run preservation and native XLS/XLSX reopen. Local TypeScript, architecture, build and 22-catalog validation passed. Sandboxed Linux Electron smoke verified worksheet/workbook navigation, match options, cross-sheet replacement, one-step undo/redo and dependent formula recalculation; independent processes and fixed headers also passed. Exact candidate cross-platform CI remains the promotion gate.
+
+## M9.2a — data region, sort and temporary filter
+
+The Data ribbon includes region selection, sort, filter and clear filter. Sort uses a contiguous selected region (or detects one from the active cell), one transaction, optional header row, up to eight priority keys, ascending/descending order, stable row order for ties and blank-last handling. Text, numbers and available calculated formula results can be used as keys. Whole cells move with styles and relative formula references; absolute references stay fixed. Merged or manually hidden rows within the sort range are rejected rather than silently corrupted. XLS and XLSX round-trip tests cover the sorted data and formulas.
+
+Per-sheet filters support multiple AND conditions, including equal, contains, greater than, less than, blank and nonblank. Predicates use source values (including formula source text), not displayed calculation results. The temporary filter projects hidden rows into the worksheet view without changing persisted dimensions or deleting cells. Navigation, visible-row copy and find/replace honor the active filter. Single visible-cell edits remain available; bulk paste and structural operations require clearing the filter. A visible status and clear action explain the state. All 22 candidate locale catalogs include the new controls. The operation selection limit is 100,000 cells; this is not a workbook storage limit.
+
+This is not native Excel AutoFilter persistence or table object support. Those remain M9.2b work, along with criteria parity and additional native format fixtures. No version bump or published release change.
+
+Evidence: local typecheck, architecture and build passed; 23/23 focused model and catalog tests passed. The sandboxed Electron four-application smoke passed data region selection, whole-row sorting, recalculation, atomic undo/redo, multi-condition filtering, hidden-row navigation, visible copy/find and clear filter. Packaged preview verification includes the same workflow; exact candidate three-platform CI is the merge gate.

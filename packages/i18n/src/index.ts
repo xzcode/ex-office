@@ -2,13 +2,14 @@
 import { recoveredCatalogs } from './recovered-catalogs.js';
 import { m4Catalogs } from './m4-catalogs.js';
 import { m9Catalogs } from './m9-catalogs.js';
-const english = { ...recoveredCatalogs['en-US'], ...m4Catalogs['en-US'], ...m9Catalogs['en-US'] };
+import { m92Catalogs } from './m92-catalogs.js';
+const english = { ...recoveredCatalogs['en-US'], ...m4Catalogs['en-US'], ...m9Catalogs['en-US'], ...m92Catalogs['en-US'] };
 export { formatTemplate, formatPlural, formatSelect, pseudoLocalize } from './messages.js';
 import { formatTemplate } from './messages.js';
 export type MessageKey = keyof typeof english;
 export type Catalog = Readonly<Record<MessageKey,string>>;
 const catalogs = Object.fromEntries(Object.entries(recoveredCatalogs).map(([locale,catalog])=>[locale,{
-  ...catalog,...m4Catalogs[locale as keyof typeof m4Catalogs],...m9Catalogs[locale as keyof typeof m9Catalogs],previewTag:catalog.previewTag.replace(/^M\d+\s*·\s*/,''),stage:'Writer · Sheets · Slides · PDF'
+  ...(catalog as Record<string,string>),...(m4Catalogs[locale as keyof typeof m4Catalogs] as Record<string,string>),...(m9Catalogs[locale as keyof typeof m9Catalogs] as Record<string,string>),...(m92Catalogs[locale as keyof typeof m92Catalogs] as Record<string,string>),previewTag:catalog.previewTag.replace(/^M\d+\s*·\s*/,''),stage:'Writer · Sheets · Slides · PDF'
 }])) as Record<keyof typeof recoveredCatalogs,Catalog>;
 export type UiLocale = keyof typeof catalogs;
 export type LanguagePreference = UiLocale | 'system';

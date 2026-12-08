@@ -14,7 +14,7 @@ export interface SheetsFindState {
 }
 export interface SheetsFindHost {
  snapshot():DocumentSnapshot;execute(command:DocumentCommand):boolean;render():void;sheetId:string;
- navigate(hit:CellSearchHit):void;close():void;readOnly?:boolean;
+ navigate(hit:CellSearchHit):void;close():void;readOnly?:boolean;excludedRows?:ReadonlyMap<string,ReadonlySet<number>>;
  t(key:MessageKey,args?:Readonly<Record<string,string|number>>):string;
 }
 const same=(a:Pick<CellSearchHit,'sheetId'|'row'|'column'>,b?:Pick<CellSearchHit,'sheetId'|'row'|'column'>)=>!!b&&a.sheetId===b.sheetId&&a.row===b.row&&a.column===b.column;
@@ -35,7 +35,7 @@ export function sheetsFindDialog(host:SheetsFindHost,state:SheetsFindState):HTML
  const results=el('div');results.className='sheet-find-results';results.id='sheet-find-results';results.setAttribute('aria-label',t('cellFindAll'));
  const actions=el('div');actions.className='sheet-find-actions';
  const button=(key:MessageKey,id:string,fn:()=>void)=>{const b=el('button',t(key));b.id=id;b.type='button';b.onclick=fn;return b;};
- const searchOptions=():CellSearchOptions=>({query:state.query,matchCase:state.matchCase,wholeCell:state.wholeCell,...state.scope==='sheet'?{sheetId:state.sheetId}:{}});
+ const searchOptions=():CellSearchOptions=>({query:state.query,matchCase:state.matchCase,wholeCell:state.wholeCell,excludedRows:host.excludedRows,...state.scope==='sheet'?{sheetId:state.sheetId}:{}});
  const safe=(fn:()=>void)=>{try{fn();}catch(e){status.textContent=t(errorKey(e instanceof OfficeError?e.code:'internal'));}};
  let hits:CellSearchHit[]=[];
  const pageSize=100;
