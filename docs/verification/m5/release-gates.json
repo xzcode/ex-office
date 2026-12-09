@@ -9,7 +9,7 @@
     {
       "id": "legacy-doc",
       "status": "open",
-      "reason": "Bounded native DOC adapter has independent interop but lacks reference Word and broader Office 97–2003 acceptance."
+      "reason": "Bounded native DOC adapter has independent interop but lacks reference Word and broader Office 97\u20132003 acceptance."
     },
     {
       "id": "legacy-xls",
@@ -24,14 +24,13 @@
     {
       "id": "native-installation",
       "status": "open",
-      "reason": "Three-platform development-preview installer lifecycle verified for the exact dev.6 release; rebuild and reverify any future candidate. Formal production installation and publisher-trust acceptance remain open.",
+      "reason": "Exact dev.8 preview installers passed three-platform verification. A new candidate requires its own native verification; production installation and publisher trust remain open.",
       "lastVerified": {
-        "sourceRevision": "d0e3df9b00f3387f610ac73fe89b2b60f44c3194",
+        "sourceRevision": "1cb03559ce957223738ba1aaa2fe5de7c1e99211",
         "evidence": [
-          "https://github.com/xzcode/office-ex/actions/runs/46422891006",
-          "https://github.com/xzcode/office-ex/actions/runs/46422997562"
+          "https://github.com/xzcode/ex-office/actions/runs/47316120395"
         ],
-        "scope": "Development preview installer lifecycle on disposable Windows x64, macOS ARM64 and Linux x64 runners; published dev.6 exact-source packages"
+        "scope": "Published dev.8 development-preview native Windows x64, macOS ARM64 and Linux x64 installers; not production acceptance"
       }
     },
     {

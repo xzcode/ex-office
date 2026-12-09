@@ -484,6 +484,14 @@ export function addSheetChart(snapshot:DocumentSnapshot,sheetId:string,range:Cel
  const chart:SheetChart={kind,categories,series,anchor:{row,column,offsetX:0,offsetY:0,width,height}};
  return edit(snapshot,[{op:'set',path:['sheets',index,'charts'],value:[...sheet.charts??[],chart]}]);
 }
+/** Change the chart kind without moving it or replacing its source series. */
+export function changeSheetChartKind(snapshot:DocumentSnapshot,sheetId:string,chartIndex:number,kind:SheetChart['kind']):DocumentCommand{
+ const index=sheetIndex(snapshot,sheetId),chart=book(snapshot).sheets[index]!.charts?.[chartIndex];
+ assert(Number.isSafeInteger(chartIndex)&&chartIndex>=0&&chart,'invalid','Chart not found');
+ assert(['column','line','pie'].includes(kind),'invalid','Unknown chart kind');
+ assert(kind!=='pie'||chart.series.length===1,'unsupported','Pie charts require one series');
+ return edit(snapshot,chart.kind===kind?[]:[{op:'set',path:['sheets',index,'charts',chartIndex,'kind'],value:kind}]);
+}
 export function removeSheetChart(snapshot:DocumentSnapshot,sheetId:string,chartIndex:number):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),charts=book(snapshot).sheets[index]!.charts??[];
  assert(Number.isSafeInteger(chartIndex)&&chartIndex>=0&&chartIndex<charts.length,'invalid','Chart not found');

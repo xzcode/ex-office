@@ -2,12 +2,12 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
 import {sheetsDataDialog,type SheetsDataState} from './sheets-data-dialog.js';
-import {assertCellRange,currentDataRegion,sortDataRows,filterDataRows,setNativeAutoFilter,clearNativeAutoFilter,createDataTable,removeDataTable,type DataFilter,type FilterResult} from '@office-ex/sheets';
+import {assertCellRange,currentDataRegion,sortDataRows,filterDataRows,setNativeAutoFilter,clearNativeAutoFilter,createDataTable,removeDataTable,summarizeSelection,type SelectionStatistics,type DataFilter,type FilterResult} from '@office-ex/sheets';
 
 type CellSnapshot = WorkbookSnapshot['sheets'][number]['cells'][string];
 export interface SheetsViewState extends RibbonState {
@@ -418,7 +418,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   for(const [value,key]of [['column','sheetChartColumn'],['line','sheetChartLine'],['pie','sheetChartPie']] as const){const o=make('option',t(key));o.value=value;chartType.append(o);}
   for(const [i,chart]of (sheet.charts??[]).entries()){const o=make('option',(i+1)+' · '+t(chart.kind==='column'?'sheetChartColumn':chart.kind==='line'?'sheetChartLine':'sheetChartPie')+' · '+cellLabel(chart.anchor.row,chart.anchor.column));o.value=String(i);chartList.append(o);}
   chartDialog.append(label('sheetCharts',chartList),button('sheetChartRemove','sheet-chart-remove',()=>{if(changed(removeSheetChart(host.snapshot(),sheet.id,Number(chartList.value))))chartDialog.close();},!!host.readOnly||!sheet.charts?.length||host.format==='xls'));
-  chartDialog.append(make('p',t('sheetChartSourceNote')),label('sheetCharts',chartType),button('sheetChartAdd','sheet-chart-add',()=>{if(changed(addSheetChart(host.snapshot(),sheet.id,selectionRange(),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||host.format==='xls'));
+  chartList.onchange=()=>{const selected=sheet.charts?.[Number(chartList.value)];if(selected)chartType.value=selected.kind;};
+  if(sheet.charts?.length)chartType.value=sheet.charts[0]!.kind;
+  chartDialog.append(make('p',t('sheetChartSourceNote')),label('sheetCharts',chartType),
+  button('dataApply','sheet-chart-change-kind',()=>{if(changed(changeSheetChartKind(host.snapshot(),sheet.id,Number(chartList.value),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||!sheet.charts?.length||host.format==='xls'),button('sheetChartAdd','sheet-chart-add',()=>{if(changed(addSheetChart(host.snapshot(),sheet.id,selectionRange(),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||host.format==='xls'));
   root2.append(chartDialog);
   toolbar.append(button('sheetCharts','sheet-chart-open',()=>chartDialog.showModal(),!!host.readOnly||host.format==='xls'));
   toolbar.append(button('sheetConditionalRules','sheet-conditional-open',()=>conditionalDialog.showModal(),!!host.readOnly||host.format==='xls'));
@@ -536,7 +539,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       return r?.state==='valid'?r.value:undefined;
     };
     const labelValue=(row:number,col:number)=>{const v=get(row,col);return v&&'value'in v?String(v.value):'';};
-    const points=Math.min(200,chart.categories.rowCount),indices=Array.from({length:points},(_,i)=>i).filter(i=>!sheet.rows[chart.categories.row+i]?.hidden);
+    const points=Math.min(200,chart.categories.rowCount),indices=Array.from({length:points},(_,i)=>i).filter(i=>!sheet.rows[chart.categories.row+i]?.hidden&&!filteredRows?.has(chart.categories.row+i));
     const names=indices.map(i=>labelValue(chart.categories.row+i,chart.categories.column));
     const series=chart.series.filter(s=>!sheet.columns[s.values.column]?.hidden).map((s,i)=>({label:s.label?labelValue(s.label.row,s.label.column):columnLabel(s.values.column),values:indices.map(i=>{const v=get(s.values.row+i,s.values.column);return v?.kind==='number'?v.value:null;}),color:['#4679bc','#df8844','#60a276','#a56bb0','#d4aa38','#4c9da7','#bb6064','#71859c'][i%8]!}));
     const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 560 280');svg.setAttribute('width','100%');svg.setAttribute('height','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label',t(chart.kind==='column'?'sheetChartColumn':chart.kind==='line'?'sheetChartLine':'sheetChartPie'));box.append(svg);
@@ -627,6 +630,19 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const status = make("div", "", "sheets-status");
   status.setAttribute("aria-live", "polite");
   const selectedSummary = make("span"), calcStatus = make("span");
+  let selectionStatistics:SelectionStatistics|undefined;
+  const statsButton=button('sheetStatistics','sheet-statistics-open',()=>{
+    const stats=summarizeSelection(model,sheet.id,selectionRange(),state2.calculatedRevision===snapshot.revision?state2.calculation:undefined,filteredRows);
+    const dialog=make('dialog','','writer-statistics-dialog');dialog.id='sheet-statistics-dialog';
+    const title=make('h2',t('sheetStatistics'));title.id='sheet-statistics-title';dialog.setAttribute('aria-labelledby',title.id);dialog.append(title,make('p',rangeAddress(),'muted'));
+    const table=make('table'),fmt=new Intl.NumberFormat(host.locale(),{maximumFractionDigits:10});
+    for(const [key,label]of [['numericCount','sheetStatsNumeric'],['nonempty','sheetStatsNonempty'],['sum','sheetStatsSum'],['mean','sheetStatsMean'],['minimum','sheetStatsMin'],['maximum','sheetStatsMax'],['sampleDeviation','sheetStatsDeviation'],['pending','sheetStatsPending'],['errors','sheetStatsErrors']] as const){
+      const row=make('tr'),heading=make('th',t(label)),value=stats[key];
+      heading.scope='row';const td=make('td',value===undefined||!Number.isFinite(value)?'—':fmt.format(value));td.dataset.statistic=key;row.append(heading,td);table.append(row);
+    }
+    const close=button('close','sheet-statistics-close',()=>dialog.close(),false);dialog.append(table,close);dialog.addEventListener('close',()=>{dialog.remove();scroll.focus();},{once:true});root2.append(dialog);dialog.showModal();
+  },false);
+  status.append(statsButton);
   status.append(selectedSummary, calcStatus, button("sheetRecalculate", "sheet-recalculate", () => {
     state2.calculatedRevision = void 0;
     recalculate(host, state2, true);
@@ -825,7 +841,6 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const visibleRows = [.../* @__PURE__ */ new Set([...fixedRows, ...rows.visible(y, height, 160)])].filter((r) => rows.size(r) > 0);
     const visibleColumns = [.../* @__PURE__ */ new Set([...fixedColumns, ...columns.visible(x, width, 60)])].filter((c) => columns.size(c) > 0);
     const fragment = document.createDocumentFragment(), range = selectionRange();
-    let count = 0, sum = 0;
     const activeId = "sheet-cell-" + state2.row + "-" + state2.column;
     // First plan only unique visible anchors. This lets outgoing nodes be
     // rebound in place rather than creating a new DOM tree on fast scroll.
@@ -992,21 +1007,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     }
     const summarySignature = displayedRange + ":" + state2.calculatedRevision;
     if (summarySignature !== summaryKey) {
-      const aggregate = (row:number, column:number, cell:CellSnapshot|undefined) => {
-        if (!cell||filteredRows?.has(row)) return;
-        const result = state2.calculation?.get(calculationKey(sheet.id, row, column)), value = cell.value.kind === "formula" ? state2.calculatedRevision === snapshot.revision && result?.state === "valid" ? result.value : void 0 : cell.value;
-        if (value?.kind === "number") {
-          count++;
-          sum += value.value;
-        }
-      };
-      if (range.rowCount * range.columnCount <= 1e4) {
-        for (let row = range.row; row < range.row + range.rowCount; row++) for (let column = range.column; column < range.column + range.columnCount; column++) aggregate(row, column, sheet.cells[row + ":" + column]);
-      } else for (const [key, cell] of Object.entries(sheet.cells)) {
-        const [row, column] = key.split(":").map(Number);
-        if (contains2(range, row, column)) aggregate(row, column, cell);
-      }
-      selectedSummary.textContent = t("sheetPosition", { address: displayedRange }) + " \xB7 " + t("sheetSelectionSummary", { count: new Intl.NumberFormat(host.locale()).format(count), sum: new Intl.NumberFormat(host.locale(), { maximumFractionDigits: 10 }).format(sum) });
+      selectionStatistics=summarizeSelection(model,sheet.id,range,state2.calculatedRevision===snapshot.revision?state2.calculation:undefined,filteredRows);
+      const fmt=new Intl.NumberFormat(host.locale(),{maximumFractionDigits:10}),stats=selectionStatistics;
+      selectedSummary.textContent=t("sheetPosition",{address:displayedRange})+" · "+t("sheetSelectionSummary",{count:fmt.format(stats.numericCount),sum:Number.isFinite(stats.sum)?fmt.format(stats.sum):'—'})+(stats.mean!==undefined&&Number.isFinite(stats.mean)?" · "+t('sheetStatsMean')+": "+fmt.format(stats.mean):"");
       summaryKey = summarySignature;
     }
     const statusText=t(host.readOnly&&opaque.size?"sheetUnsupported":state2.calculating?"sheetCalculating":state2.calculationError?"sheetCalcError":"sheetCalculated");
@@ -1288,7 +1291,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right')]}
     ]},
     {id:'data',label:'ribbonData',groups:[
-      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear')]},
+      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
       {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[

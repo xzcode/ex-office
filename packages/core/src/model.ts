@@ -147,7 +147,15 @@ export function slideTableCoverage(table:DeepReadonly<SlideTableData>):Map<strin
  return covered;
 }
 export type Shape = (ShapeBase & {type:'table';table:SlideTableData}) | (ShapeBase & { type: 'text'; runs: TextRun[]; textStyle?: TextStyle; textFrame?: SlideTextFrame }) | (ShapeBase & { type: SlidePreset; connector?:true; connections?:SlideConnections }) | (ShapeBase & { type: 'image'; resourceId: string; crop?:SlideCrop }) | (ShapeBase & {type:'group';childSpace:SlideChildSpace;children:Shape[]});
-export interface Slide { id: string; background: Color; shapes: Shape[] }
+/** Native transitional PresentationML subset. The setting describes
+ * entrance into this slide. No external sound, timing graphs or scripts. */
+export type SlideTransition={kind:'fade';speed:'slow'|'med'|'fast'}|{kind:'wipe';speed:'slow'|'med'|'fast';direction:'l'|'r'|'u'|'d'};
+export interface Slide { id: string; background: Color; shapes: Shape[];transition?:SlideTransition }
+export function validateSlideTransition(value:unknown):asserts value is SlideTransition{
+ const t=object(value,['kind','speed','direction']);
+ assert(['fade','wipe'].includes(String(t.kind))&&['slow','med','fast'].includes(String(t.speed)),'invalid','Unsupported slide transition');
+ assert(t.kind==='wipe'?['l','r','u','d'].includes(String(t.direction)):t.direction===undefined,'invalid','Invalid transition direction');
+}
 export interface SlidesDocument extends DocumentBase { kind: 'slides'; size: { width: number; height: number }; slides: Slide[]; theme?: SlideTheme }
 export type OfficeDocument = WriterDocument | SheetsDocument | SlidesDocument;
 export type Document = OfficeDocument;
@@ -676,7 +684,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     }
     let shapeCount=0;
     list(model.slides).forEach((candidate) => {
-      const slide = object(candidate, ['id', 'background', 'shapes']); id(slide.id); validateColor(slide.background);
+      const slide = object(candidate, ['id', 'background', 'shapes','transition']); id(slide.id); validateColor(slide.background);if(slide.transition!==undefined)validateSlideTransition(slide.transition);
       const validateShape=(candidate:unknown,depth:number):void=>{
         const shape = object(candidate, ['id', 'type', 'geometry', 'fill', 'stroke', 'runs', 'resourceId', 'textStyle', 'textFrame','flipH','flipV','connector','connections','crop','childSpace','children','table']); id(shape.id); validateGeometry(shape.geometry);
         assert(++shapeCount<=100000&&depth<=16,'limit','Presentation shape tree budget exceeded');

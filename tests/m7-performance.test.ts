@@ -59,17 +59,21 @@ test('M7.4 calculation transport sends scalar-only initial state, exact revision
  s.execute(renameSheet(s.snapshot(),a.id,'Renamed'));update=createCalculationUpdate(sent,book(s),s.revision);assert.equal(update.kind,'full');
  worker=applyCalculationUpdate(worker,structuredClone(update));assert.deepEqual(calc.calculate(worker.document).get('other',1,1).value,n(12));
 });
-test('M7.4 single-column index skips unrelated rows, row scans remain budgeted',()=>{
+test('M7.4/M14 sparse indexes skip unrelated rows and dense scans remain budgeted',()=>{
  const d=createDocument('sheets','perf-sparse'),s=d.sheets[0]!;
  for(let i=1;i<=10000;i++)s.cells[i+':2']={value:n(i)};
  s.cells['1:1']={value:n(17)};
  for(let i=1;i<=100;i++)s.cells[i+':3']={value:{kind:'formula',source:'=SUM(A:A)'}};
  const calc=new WorkbookCalculator(),r=calc.calculate(d,{maxSteps:200000});
  assert.equal(r.computedCells,100);assert.deepEqual(r.get(s.id,100,3).value,n(17));assert.ok(r.steps<30000,r.steps.toString());
- // Multi-column traversal must not make invisible unbounded passes.
+ // Empty narrow multi-column ranges now use the selective column index.
  const empty=createDocument('sheets','perf-budget'),sh=empty.sheets[0]!;
  for(let i=1;i<=5000;i++)sh.cells[i+':1']={value:n(i)};
  for(let i=1;i<=30;i++)sh.cells[i+':4']={value:{kind:'formula',source:'=SUM(B:C)'}};
+ const sparse=new WorkbookCalculator().calculate(empty,{maxSteps:20000});
+ assert.deepEqual(sparse.get(sh.id,30,4).value,n(0));assert.ok(sparse.steps<20000);
+ // A genuinely dense range must still enforce its work budget.
+ for(let i=1;i<=5000;i++)sh.cells[i+':2']={value:n(i)};
  assert.throws(()=>new WorkbookCalculator().calculate(empty,{maxSteps:20000}),fails('limit'));
 });
 const font:FontMetrics={environmentId:'perf-layout',measure(text,request){const b=graphemeBoundaries(text);return {advance:(b.length-1)*50000,ascent:80000,descent:20000,actualFamily:request.family,clusterPrecision:'exact',clusters:b.slice(0,-1).map((start,i)=>({start,end:b[i+1]!,left:i*50000,right:(i+1)*50000}))};}};

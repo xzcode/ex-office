@@ -496,3 +496,20 @@ body{-webkit-user-select:none;user-select:none}
 .writer-page-list[hidden],.writer-outline-list[hidden]{display:none}
 #writer-go-page{width:54px;min-width:0}
 #writer-go-page-apply{font-size:11px}
+
+/* Layer outgoing and incoming scenes during native slide transitions. */
+.slides-presentation-screen.slides-transition-screen{display:grid;place-items:center;overflow:hidden;min-height:0;min-width:0}
+.slides-transition-screen > *{grid-area:1 / 1}
+
+/* Shared, keyboard accessible command discovery, independent of ribbon width. */
+.office-ribbon-tabbar{display:flex;align-items:stretch;border-bottom:1px solid var(--line);min-width:0}
+.office-ribbon-tabbar .office-ribbon-tabs{flex:1;min-width:0;border-bottom:0}
+.office-command-search{flex:none;margin:4px 8px;padding:3px 10px;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;border-radius:5px}
+.office-command-dialog{width:min(560px,calc(100vw - 36px));max-height:min(650px,calc(100vh - 40px));border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);padding:16px;box-sizing:border-box}
+.office-command-dialog h2{font-size:16px;margin:0 0 10px}
+.office-command-dialog input{box-sizing:border-box;width:100%;padding:9px 12px}
+.office-command-results{display:flex;flex-direction:column;gap:3px;max-height:380px;overflow:auto;margin:10px 0}
+.office-command-result{display:flex;align-items:flex-start;flex-direction:column;gap:3px;width:100%;padding:8px 10px;text-align:start;border:1px solid transparent}
+.office-command-result strong{font-size:13px;font-weight:500}
+.office-command-result small{color:var(--muted);font-size:11px}
+.office-command-result[aria-current=true]{background:var(--accent-soft);border-color:var(--accent)}

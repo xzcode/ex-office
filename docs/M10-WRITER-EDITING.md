@@ -47,3 +47,7 @@ The remaining implementation is consolidated in one candidate, with no change to
 The M10.2–M10.5 targeted model/locale cases and M10.1 regression cases passed (19/19). The real sandboxed Electron four-app smoke passed title navigation, page settings and jump, native highlight, custom spacing, table sizing/padding and existing DOC/XLS/PPT workflows. A new independent python-docx producer/readback case verified native named heading, text highlight, exact source-format table/image edits, minimum line spacing, and byte-identical non-document parts. This test is wired into the existing interoperability command; the new UI test is wired into packaged preview verification. Exact-source Windows/macOS/Linux CI remains the merge gate.
 
 M10 is a bounded daily-editing milestone, not full Word parity. More advanced character features (including arbitrary typography and baseline shifts), new native named style definitions, table layout variants, floating objects, complex page layouts, and full print/PDF visual fidelity remain future work. No dependency, product name, version or published release change.
+
+## Accepted baseline
+
+PR #19 passed the exact core and native Windows/macOS/Linux matrix (48289035785) and merged at 7b07daf945135fd544f9aa81d5739de3083e3cad. Published dev.8 remains unchanged.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Presentation commands use stable IDs and one atomic patch per user action. */
 import { assert, assertId, assertUnicode, graphemeBoundaries } from '@office-ex/contracts';
-import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, assertPlainData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableFont, type SlideTableRichParagraph, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type ImageResource, type PatchOperation } from '@office-ex/core';
+import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, assertPlainData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, validateSlideTransition, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableFont, type SlideTableRichParagraph, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type SlideTransition, type ImageResource, type PatchOperation } from '@office-ex/core';
 
 export type PresentationSnapshot = DeepReadonly<SlidesDocument>;
 export type SlideSnapshot = DeepReadonly<Slide>;
@@ -473,3 +473,34 @@ export function distributeSlideShapes(snapshot:DocumentSnapshot,slideId:string,i
 }
 
 export * from './find-replace.js';
+
+
+/** Insert an ordinary editable layout; not a rasterized slide or a claim of
+ * arbitrary master authoring. Relative geometry works with the current size. */
+export type SlideLayoutPreset='title'|'content'|'two-column';
+export function insertLayoutSlide(snapshot:DocumentSnapshot,index:number,preset:SlideLayoutPreset,labels:{title:string;subtitle:string;body:string;second:string},factory:IdFactory):DocumentCommand{
+ const doc=presentation(snapshot),id=uniqueIds(snapshot,factory);assert(Number.isSafeInteger(index)&&index>=0&&index<=doc.slides.length,'invalid','Invalid insertion index');
+ assert(['title','content','two-column'].includes(preset),'invalid','Unknown slide layout');
+ const {width:w,height:h}=doc.size,box=(x:number,y:number,width:number,height:number):Geometry=>({x:Math.round(x*w),y:Math.round(y*h),width:Math.max(1,Math.round(width*w)),height:Math.max(1,Math.round(height*h)),rotation:0});
+ const color=(name:string):Color=>({kind:'theme',name});
+ const shapes:Shape[]=[];
+ const text=(geometry:Geometry,value:string,points:number,bold=false,center=false)=>{assertUnicode(value);shapes.push({type:'text',id:id(),geometry,runs:[{type:'text',id:id(),text:value,style:{fontSize:points*12700,bold,color:color('dk1'),alignment:center?'center':'start'}}],textFrame:{verticalAlignment:'center',wrap:true}});};
+ if(preset==='title'){text(box(.09,.28,.82,.18),labels.title,36,true,true);text(box(.15,.51,.7,.13),labels.subtitle,20,false,true);}
+ else{
+  text(box(.06,.055,.88,.14),labels.title,30,true);
+  shapes.push({id:id(),type:'rect',geometry:box(.06,.215,.88,.008),fill:color('accent1')});
+  if(preset==='content')text(box(.06,.27,.88,.65),labels.body,20);
+  else{text(box(.06,.27,.42,.65),labels.body,20);text(box(.52,.27,.42,.65),labels.second,20);}
+ }
+ return command(snapshot,[{op:'splice',path:['slides'],index,deleteCount:0,items:[{id:id(),background:color('lt1'),shapes}]}]);
+}
+export function setSlideTransition(snapshot:DocumentSnapshot,slideIds:readonly string[],value:SlideTransition|null):DocumentCommand{
+ if(value)validateSlideTransition(value);
+ assert(slideIds.length>0&&new Set(slideIds).size===slideIds.length,'invalid','Choose distinct slides');
+ const operations:PatchOperation[]=[];
+ for(const slideId of slideIds){
+  const {index,slide}=locateSlide(snapshot,slideId),path=['slides',index,'transition'];
+  if(value)operations.push({op:'set',path,value:cloneData(value)});else if(slide.transition)operations.push({op:'delete',path});
+ }
+ return command(snapshot,operations);
+}

@@ -45,7 +45,8 @@ EX Office 为办公套件及启动入口，包含 **EX DOC**、**EX XLS**、**EX
 - **M0–M7：** 开发预览版交付完成。
 - **M8：** dev.6 已交付可编辑优先导入与保留原格式编辑预览。精确发布源码通过 352 项核心测试、20 组独立互操作脚本、许可证审计及 Windows、macOS、Linux 原生打包安装验收。更广泛的兼容性仍需完善。
 - **M9（已合并）：** 参考 Microsoft Office 补齐 EX DOC、EX XLS、EX PPT 日常编辑流程。详见 [M9 功能开发](docs/M9-OFFICE-WORKFLOWS.md)，此开发内容未进入已发布 dev.8 安装包。
-- **M10（开发中）：** EX DOC 常用编辑、标题导航、页面设置、原生高亮及表格图片尺寸操作。详见 [M10 编辑功能](docs/M10-WRITER-EDITING.md)，尚未进入已发布 dev.8。
+- **M10（已合并）：** EX DOC 常用编辑、标题导航、页面设置、原生高亮及表格图片尺寸操作。详见 [M10 编辑功能](docs/M10-WRITER-EDITING.md)，尚未进入已发布 dev.8。
+- **M11–M15（集成候选）：** XLSX 公式和统计及图表类型转换、可编辑 PPTX 布局与切换效果、统一命令搜索、稀疏计算优化和源码关联发布门禁。详见[实际范围与正式版阻塞项](docs/M11-M15-INTEGRATED-CANDIDATE.md)。未进入已发布 dev.8，正式版尚未通过验收。
 - **正式生产版本：** 尚未达到完整验收门槛；高级 Office 结构、更广泛旧格式兼容、参考 Office 精度、性能、签名、打印、物理 IME 与人工语言审校仍需验证。
 
 详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8)。主分支的说明文档可能比已发布的安装包源码更新。

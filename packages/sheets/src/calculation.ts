@@ -86,7 +86,32 @@ class SparseSheetIndex {
       for(let i=lo;i<entries.length&&entries[i]!.row<=lastRow;i++)yield entries[i]!;
       return;
     }
-    for (let r = lowerBound(this.rows, firstRow); r < this.rows.length && this.rows[r] <= lastRow; r++) {
+    const first=lowerBound(this.rows,firstRow),last=lowerBound(this.rows,lastRow+1);
+    if(lastColumn-firstColumn<8&&last-first>64){
+      const cursors:{entries:IndexedCell[];at:number;end:number}[]=[];
+      let cardinality=0;
+      for(let c=firstColumn;c<=lastColumn;c++){
+        tick?.();const entries=this.#byColumn.get(c);if(!entries)continue;
+        const seek=(target:number)=>{let lo=0,hi=entries.length;while(lo<hi){const mid=lo+hi>>>1;if(entries[mid]!.row<target)lo=mid+1;else hi=mid;}return lo;};
+        const at=seek(firstRow),end=seek(lastRow+1);
+        if(at<end){cursors.push({entries,at,end});cardinality+=end-at;}
+      }
+      // Merge only when the index is genuinely selective. Dense regions
+      // retain the existing row-major path, avoiding additional allocations.
+      if(cardinality*Math.max(1,cursors.length)<last-first){
+        while(cursors.length){
+          let best=0;
+          for(let i=1;i<cursors.length;i++){
+            tick?.();const a=cursors[i]!.entries[cursors[i]!.at]!,b=cursors[best]!.entries[cursors[best]!.at]!;
+            if(a.row<b.row||a.row===b.row&&a.column<b.column)best=i;
+          }
+          const cursor=cursors[best]!;yield cursor.entries[cursor.at++]!;
+          if(cursor.at===cursor.end)cursors.splice(best,1);
+        }
+        return;
+      }
+    }
+    for (let r = first; r < this.rows.length && this.rows[r] <= lastRow; r++) {
       tick?.();const entries = this.#byRow.get(this.rows[r])!;
       let lo = 0, hi = entries.length;
       while (lo < hi) {
@@ -187,7 +212,7 @@ function comparison(a: CalculatedValue, b: CalculatedValue): number {
  * executable regular expressions. Every backtrack is charged to the same
  * calculation budget as a cell lookup. */
 type WildToken={kind:'literal';value:string}|{kind:'star'|'any'};
-function wildcardMatcher(pattern:string,tick:()=>void):(text:string)=>boolean{
+function wildcardMatcher(pattern:string,tick:()=>void,prefix=false):(text:string)=>boolean{
   const raw=Array.from(pattern.toUpperCase()),tokens:WildToken[]=[];
   for(let i=0;i<raw.length;i++){
     tick();const c=raw[i]!;
@@ -196,6 +221,7 @@ function wildcardMatcher(pattern:string,tick:()=>void):(text:string)=>boolean{
     else if(c==='?')tokens.push({kind:'any'});
     else tokens.push({kind:'literal',value:c});
   }
+  if(prefix&&tokens.at(-1)?.kind!=='star')tokens.push({kind:'star'});
   return text=>{
     const chars=Array.from(text.toUpperCase());let i=0,j=0,star=-1,resume=0;
     while(i<chars.length){
@@ -296,8 +322,9 @@ export class WorkbookCalculator {
     const parsed = new Map<string, ParsedCell>(), sheetIndexes = new Map<string, SheetIndexState>();
     const indexes = new Map<string, SparseSheetIndex>(), formulaIndexes = new Map<string, SparseSheetIndex>();
     let formulasChanged = structureChanged;
+    const previousSheets=new Map(this.#previous?.sheets.map(s=>[s.id,s])??[]);
     for (const sheet of document.sheets) {
-      const before = this.#previous?.sheets.find((s) => s.id === sheet.id), prior = this.#sheetIndexes.get(sheet.id);
+      const before = previousSheets.get(sheet.id), prior = this.#sheetIndexes.get(sheet.id);
       let state: SheetIndexState;
       if (prior && before?.cells === sheet.cells) state = prior;
       else {
@@ -487,6 +514,103 @@ export class WorkbookCalculator {
         if(arg?.kind!=='reference'&&arg?.kind!=='range')return pending('unsupported-syntax','unsupported');
         return rectangle(arg,sheetId,owner)??error('#REF!');
       };
+      // Order statistics and variance use bounded sparse traversal. Welford
+      // accumulation avoids catastrophic cancellation from sum(x*x)-sum(x)^2.
+      if(['MEDIAN','LARGE','SMALL','STDEV','STDEVP','VAR','VARP'].includes(name)){
+        const ordered=['MEDIAN','LARGE','SMALL'].includes(name),ranked=name==='LARGE'||name==='SMALL',values:number[]=[];
+        if(ranked&&node.args.length!==2)return error('#VALUE!');
+        let count=0,mean=0,m2=0;
+        const add=(v:CalculatedValue|PendingValue,reference:boolean):ErrorValue|PendingValue|undefined=>{
+          tick();if(v.kind==='pending'||v.kind==='error')return v;
+          if(reference&&v.kind!=='number'||v.kind==='blank')return;
+          const n=numeric(v);if(typeof n!=='number')return n;
+          if(ordered){assert(values.length<1000000,'limit','Statistic value budget exceeded');values.push(n);}
+          count++;const delta=n-mean;mean+=delta/count;m2+=delta*(n-mean);
+        };
+        for(const arg of node.args.slice(0,ranked?1:undefined)){
+          const v=evaluate(arg,sheetId,owner,depth+1);
+          if(v.kind==='range-value'){
+            const r=v.range;
+            for(const item of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+              const fail=add(getCell(r.sheetId,item.row,item.column,depth+1),true);if(fail)return fail;
+            }
+          }else{const fail=add(v,arg.kind==='reference');if(fail)return fail;}
+        }
+        if(ordered){
+          if(!count)return error('#NUM!');
+          values.sort((a,b)=>{tick();return a-b;});
+          if(name==='MEDIAN'){const i=Math.floor(count/2);return num(count%2?values[i]!:values[i-1]!/2+values[i]!/2);}
+          const k=argValue(1);if(k.kind==='pending')return k;const n=numeric(k);if(typeof n!=='number')return n;
+          const index=Math.trunc(n);if(index<1||index>count)return error('#NUM!');
+          return num(values[name==='SMALL'?index-1:count-index]!);
+        }
+        const sample=name==='STDEV'||name==='VAR';if(count<(sample?2:1))return error('#DIV/0!');
+        const variance=Math.max(0,m2/(count-(sample?1:0)));
+        return num(name.startsWith('STDEV')?Math.sqrt(variance):variance);
+      }
+      if(name==='SUMPRODUCT'){
+        const ranges:Rectangle[]=[];
+        for(let i=0;i<node.args.length;i++){const r=rangeArg(i);if('kind'in r)return r;ranges.push(r);}
+        const base=ranges[0]!;
+        if(ranges.some(r=>!sameShape(r,base)))return error('#VALUE!');
+        // Union instead of intersection: errors or unsupported formulas in
+        // another operand must not be masked by an implicit zero.
+        const width=columnCount(base),positions=new Set<number>();
+        for(const r of ranges)for(const item of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+          tick();positions.add((item.row-r.row1)*width+item.column-r.column1);
+        }
+        let sum=0;
+        for(const position of positions){let product=1;
+          for(const r of ranges){
+            const v=getCell(r.sheetId,r.row1+Math.floor(position/width),r.column1+position%width,depth+1);
+            if(v.kind==='pending'||v.kind==='error')return v;
+            product*=v.kind==='number'?v.value:0;
+          }
+          sum+=product;
+        }
+        return num(sum);
+      }
+      if(['EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT'].includes(name)){
+        const n=node.args.length;
+        if(name==='EXACT'||name==='REPT'?n!==2:name==='REPLACE'?n!==4:name==='SUBSTITUTE'?n<3||n>4:n<2||n>3)return error('#VALUE!');
+        const values:CalculatedValue[]=[];
+        for(let i=0;i<n;i++){const v=argValue(i);if(v.kind==='pending'||v.kind==='error')return v;values.push(v);}
+        const text=(i:number)=>textValue(values[i]!);
+        const integer=(i:number,otherwise:number)=>{if(i>=values.length)return otherwise;const v=numeric(values[i]!);return typeof v==='number'?Math.trunc(v):v;};
+        const out=(s:string):CalculatedValue=>s.length>32767?error('#VALUE!'):{kind:'string',value:s};
+        if(name==='EXACT')return bool(text(0)===text(1));
+        if(name==='REPT'){const k=integer(1,0),s=text(0);if(typeof k!=='number')return k;if(k<0||k>32767||s.length*k>32767)return error('#VALUE!');return out(s.repeat(k));}
+        if(name==='SUBSTITUTE'){
+          const s=text(0),old=text(1),replacement=text(2),k=integer(3,0);
+          if(typeof k!=='number')return k;if(n===4&&k<1)return error('#VALUE!');if(!old)return out(s);
+          let result='',at=0,seen=0;
+          for(;;){tick();const i=s.indexOf(old,at);if(i<0){result+=s.slice(at);break;}
+            result+=s.slice(at,i)+(n===3||++seen===k?replacement:old);at=i+old.length;
+            if(result.length>32767)return error('#VALUE!');
+          }
+          return out(result);
+        }
+        if(name==='REPLACE'){
+          const start=integer(1,1),count=integer(2,0);if(typeof start!=='number')return start;if(typeof count!=='number')return count;
+          if(start<1||count<0)return error('#VALUE!');const chars=Array.from(text(0));return out(chars.slice(0,start-1).join('')+text(3)+chars.slice(start-1+count).join(''));
+        }
+        const start=integer(2,1);if(typeof start!=='number')return start;
+        const needle=Array.from(text(0)),hay=Array.from(text(1));
+        if(start<1||start>hay.length+Number(!needle.length))return error('#VALUE!');
+        // SEARCH wildcards retain explicit tilde escapes; match a substring,
+        // not a regex. Test only candidate starts within the evaluation budget.
+        if(name==='SEARCH'&&/[*?~]/.test(text(0))){
+          const matcher=wildcardMatcher(text(0),tick,true);
+          for(let i=start-1;i<hay.length;i++){for(let j=i;j<hay.length;j++)tick();if(matcher(hay.slice(i).join('')))return num(i+1);}
+          return error('#VALUE!');
+        }
+        for(let i=start-1;i<=hay.length-needle.length;i++){
+          tick();let equal=true;
+          for(let j=0;j<needle.length;j++){tick();const a=hay[i+j]!,b=needle[j]!;if((name==='FIND'?a:a.toUpperCase())!==(name==='FIND'?b:b.toUpperCase())){equal=false;break;}}
+          if(equal)return num(i+1);
+        }
+        return error('#VALUE!');
+      }
       if(['COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS'].includes(name)){
         const countOnly=name.startsWith('COUNT'),average=name.startsWith('AVERAGE'),multi=name.endsWith('IFS'),n=node.args.length;
         const firstPair=multi&&!countOnly?1:0;

@@ -1,3 +1,4 @@
+import {verifyM11Statistics,verifyM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
 import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
@@ -62,11 +63,14 @@ try{
  await verifyWriterFind(await apps.get('writer').firstWindow());console.log('PASS Writer multi-paragraph search, replace and undo/redo');
  await verifyWriterEverydayFormatting(await apps.get('writer').firstWindow());console.log('PASS Writer change case, formatting, paragraph spacing and word count');
  await verifyWriterM10Completion(await apps.get('writer').firstWindow());console.log('PASS Writer outline, page settings, native highlight and table sizing');
+ await verifyCommandSearch(await apps.get('writer').firstWindow(),'writer-word-count','word count');await (await apps.get('writer').firstWindow()).locator('#writer-word-count-close').click();console.log('PASS shared ribbon command search in Writer');
  await verifySlidesFind(await apps.get('slides').firstWindow());console.log('PASS Slides cross-slide search, replace and undo/redo');
+ await verifyM12Slides(await apps.get('slides').firstWindow());console.log('PASS Slides editable layout, command search and native wipe slideshow');
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
  await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');
  await verifySheetsDataOperations(await sheets.firstWindow());console.log('PASS Sheets row sorting, filtering, visible copy/find and undo/redo');
+ await verifyM11Statistics(await sheets.firstWindow());console.log('PASS Sheets visible selection statistics and command search');
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');
