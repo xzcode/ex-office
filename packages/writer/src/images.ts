@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {assert,assertId,EMU_PER_CSS_PIXEL} from '@office-ex/contracts';
-import {patchCommand,validateImageResource,cloneData,assertParagraphRange,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type WriterDocument,type ImageResource,type Paragraph,type Inline,type PatchOperation} from '@office-ex/core';
+import {patchCommand,validateImageResource,cloneData,assertParagraphRange,writerEffectiveStyle,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type WriterDocument,type ImageResource,type Paragraph,type Inline,type PatchOperation} from '@office-ex/core';
 import {locateParagraph,sliceWriterRuns,writerIdAllocator} from './paragraphs.js';
 type ImageInline=Extract<Inline,{type:'image'}>;
 function writer(s:DocumentSnapshot):DeepReadonly<WriterDocument>{assert(s.document.kind==='writer','invalid','Expected Writer document');return s.document;}
@@ -56,4 +56,33 @@ export function removeInlineImage(s:DocumentSnapshot,id:string):DocumentCommand{
   const runs=loc.runs.filter(r=>r.id!==id).map(r=>cloneData(r));
   if(!runs.length)runs.push({id:loc.image.id,type:'text',text:''});
   return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs'],value:runs}]);
+}
+
+/** Height control and reset/fit actions retain natural proportions and
+ * original image bytes. Embedded workbook previews remain immutable. */
+export function resizeInlineImageHeight(s:DocumentSnapshot,id:string,height:number):DocumentCommand{
+ const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');
+ const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
+ const width=Math.max(1,Math.round(height*r.pixelWidth/r.pixelHeight));geometry(loc.contentWidth,loc.contentHeight,width,height);
+ return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
+}
+export function fitWriterImage(s:DocumentSnapshot,id:string,mode:'fit'|'original'):DocumentCommand{
+ const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');
+ assert(mode==='fit'||mode==='original','invalid','Unknown image size mode');
+ const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
+ const naturalWidth=r.pixelWidth*EMU_PER_CSS_PIXEL,naturalHeight=r.pixelHeight*EMU_PER_CSS_PIXEL;
+ const model=writer(s),style=writerEffectiveStyle(model,loc.paragraph);
+ // Leave room for paragraph indents, cell padding and line-box overhead.
+ // A height-limited picture must not itself consume an entire usable page.
+ const table=loc.inCell?model.sections[loc.section]!.blocks[Number(loc.parent[3])]:undefined;
+ const verticalPadding=table?.type==='table'?(table.cellPadding?.top??38100)+(table.cellPadding?.bottom??38100):0;
+ const border=style.paragraphBottomBorder;
+ const availableHeight=loc.contentHeight-verticalPadding-(style.spaceBefore??0)-(style.spaceAfter??0)-(border?border.space+border.width:0);
+ const maxWidth=loc.contentWidth-Math.max(0,style.indent??0)-(style.rightIndent??0)-Math.max(0,style.firstLineIndent??0);
+ const maxHeight=Math.floor(availableHeight/Math.max(1,(style.lineMultiple??240)/240)-(style.fontSize??152400)*.4-EMU_PER_CSS_PIXEL);
+ assert(maxWidth>0&&maxHeight>0,'invalid','No usable image area in paragraph');
+ const scale=Math.min(mode==='original'?1:Number.POSITIVE_INFINITY,maxWidth/naturalWidth,maxHeight/naturalHeight);
+ const width=Math.max(1,Math.floor(naturalWidth*scale)),height=Math.max(1,Math.floor(naturalHeight*scale));
+ geometry(loc.contentWidth,loc.contentHeight,width,height);
+ return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
 }

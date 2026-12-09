@@ -24,7 +24,7 @@ const ROOT_REL=REL+'/officeDocument';
 const CT='http://schemas.openxmlformats.org/package/2006/content-types',PKG='http://schemas.openxmlformats.org/package/2006/relationships';
 const MAIN_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const DECL='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading'];
+const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'];
 const PARA_KEYS=['alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','paragraphDirection','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList'];
 const MAX_BLOCKS=10000;
 const MAX_RUNS=50000;
@@ -78,6 +78,7 @@ export function readRunStyle(el:Element,reference?:(id:string)=>void,theme?:Them
       case 'rStyle':{valid(reference,'Unexpected character style reference');attrs(child,['w:val']);empty(child);const id=prop(child,'val');valid(id,'Missing character style reference');reference(id);break;}
       case 'b':{const value=toggled(child);if(named){if(value)toggles?.push('bold');}else style.bold=value;break;}
       case 'i':{const value=toggled(child);if(named){if(value)toggles?.push('italic');}else style.italic=value;break;}
+      case 'highlight':{valid(!named,'Named highlight is outside this profile');attrs(child,['w:val']);empty(child);const value=prop(child,'val');valid(value&&['none','black','blue','cyan','green','magenta','red','yellow','white','darkBlue','darkCyan','darkGreen','darkMagenta','darkRed','darkYellow','darkGray','lightGray'].includes(value),'Unsupported Word highlight color');style.writerHighlight=value as TextStyle['writerHighlight'];break;}
       case 'strike':{valid(!named,'Named strike toggle is outside this profile');style.writerStrike=toggled(child);break;}
       case 'shd':{
         valid(!named,'Named run shading is outside this profile');attrs(child,['w:val','w:fill','w:color']);empty(child);
@@ -547,6 +548,7 @@ function writeRunStyle(style:DeepReadonly<TextStyle>,styleId?:string):string{
   if(style.kerningThreshold!==undefined){valid(style.kerningThreshold%6350===0,'Kerning threshold must be a half-point value');r+=tag('kern',{val:style.kerningThreshold/6350});}
   if(style.fontSize!==undefined){const n=Math.round(style.fontSize/6350);valid(n>=1&&n<=3276,'Font size outside DOCX limits');r+=tag('sz',{val:n});}
   if(style.complexFontSize!==undefined){const n=Math.round(style.complexFontSize/6350);valid(n>=1&&n<=3276,'Complex font size outside DOCX limits');r+=tag('szCs',{val:n});}
+  if(style.writerHighlight!==undefined)r+=tag('highlight',{val:style.writerHighlight});
   if(style.underline!==undefined)r+=tag('u',{val:style.underline?'single':'none'});
   if(style.writerShading!==undefined){
     const c=style.writerShading;

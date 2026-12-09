@@ -1,3 +1,4 @@
+import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
 import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
 import {verifySheetsDataOperations} from './sheets-data-check.mjs';
@@ -98,7 +99,7 @@ try{
   console.log('CHECK '+format);const name='preview-check.'+format,path=join(work,name);await (await revealControl(page,'#new-'+format)).click();
   await page.waitForSelector('.tab[aria-selected=true]');
   if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');await verifySheetsFindReplace(page);record('Sheets workbook search, cross-sheet replace and atomic undo/redo');await verifySheetsDataOperations(page);record('Sheets row sorting, filtering, visible copy/find and undo/redo');}
-  if(format==='docx'){await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');await verifyWriterEverydayFormatting(page);record('Writer change case, formatting, paragraph spacing and word count');}
+  if(format==='docx'){await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');await verifyWriterEverydayFormatting(page);record('Writer change case, formatting, paragraph spacing and word count');await verifyWriterM10Completion(page);record('Writer outline, page settings, native highlight and table sizing');}
   else if(format==='pptx'){await verifySlidesFind(page);record('Slides cross-slide search, replace and undo/redo');}
   else if(format==='ppt'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
   await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);

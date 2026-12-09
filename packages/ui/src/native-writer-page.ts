@@ -6,7 +6,7 @@
 import {bundledFontFamily} from '@office-ex/pdf';
 import {assert,OfficeError,EMU_PER_CSS_PIXEL,EMU_PER_POINT} from '@office-ex/contracts';
 import {paragraphBoundaries,inlineText,resolveTextStyle,type DeepReadonly,type WriterDocument,type Paragraph,type TextStyle,type DocumentSnapshot} from '@office-ex/core';
-import {locateParagraph,resolveWriterRange,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,copyWriterFragment,pasteWriterFragment,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
+import {locateParagraph,resolveWriterRange,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,writerOutline,copyWriterFragment,pasteWriterFragment,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
 import {WriterPaginationEngine,hitTestWriterPage,writerCaretBox,writerSelectionBoxes,type WriterLayout,type WriterLine} from '@office-ex/render';
 import {CanvasFontMetrics} from './font-metrics.js';
 import {BrowserParagraphShaper} from './native-writer-shaper.js';
@@ -37,7 +37,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   const layoutPanels=()=>workbench.style.setProperty('--writer-rail-width',Math.min(railWidth,Math.max(96,(workbench.clientWidth||window.innerWidth)-300))+'px');
   const splitter=createPanelSplitter({key:'writer-rail',label:host.t('ribbonPages'),side:'start',panel:rail,width:()=>railWidth,setWidth:v=>{railWidth=v;layoutPanels();},limits:()=>({min:96,max:Math.max(96,Math.min(360,(workbench.clientWidth||window.innerWidth)-300))})});
   workbench.append(rail,splitter,viewport);layoutPanels();
-  let railRevision=-1;
+  let railRevision=-1,outlineRevision=-1;
   paper.id='writer-native-page';paper.setAttribute('aria-label',host.t('writerPagePreview'));paper.dir='ltr';
   const input=node('textarea','','writer-native-input');input.id='writer-page-input';input.setAttribute('aria-label',host.t('writerPageEdit'));input.autocomplete='off';input.spellcheck=false;input.rows=1;input.dir='auto';
   const overlays=node('div','','writer-native-overlays');overlays.setAttribute('aria-hidden','true');
@@ -70,7 +70,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   function highlight():void{
     if(!layout||layout.revision!==host.snapshot().revision||!paper.isConnected)return;
     overlays.replaceChildren();
-    if(!range)return;
+    if(!range){input.hidden=true;external?.selection();return;}
     const caret=writerCaretBox(layout,range.focus,state.pageIndex,preferredX);
     if(!collapsed(range)){
       for(const seg of resolveWriterRange(host.snapshot(),range).segments)for(const rect of writerSelectionBoxes(layout,seg.paragraphId,seg.start,seg.end))if(rect.pageIndex===state.pageIndex){
@@ -89,13 +89,25 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
       if(document.activeElement!==size)size.value=String((style.fontSize??152400)/EMU_PER_POINT);
       if(document.activeElement!==family)family.value=style.fontFamily??'sans-serif';
     }
+    for(const b of outlineList.querySelectorAll<HTMLButtonElement>('[data-heading-id]'))b.setAttribute('aria-current',String(b.dataset.headingId===range?.focus.paragraphId));
     external?.selection();
   }
   const exit=button('writerExitPageEdit','writer-exit-page-edit',()=>{
     if(host.composing())return;state.pageMode=false;state.focus=true;store();host.render();
   });
-  const previous=button('writerPreviousPage','writer-native-previous',()=>{if(!composition){state.pageIndex=Math.max(0,state.pageIndex-1);draw();}});
-  const next=button('writerNextPage','writer-native-next',()=>{if(!composition&&layout){state.pageIndex=Math.min(layout.pages.length-1,state.pageIndex+1);draw();}});
+  const outlineList=node('div','','writer-outline-list');outlineList.id='writer-outline-list';
+  const headingsButton=button('writerOutline','writer-outline-toggle',()=>{state.navigationMode=state.navigationMode==='outline'?'pages':'outline';drawRail();});
+  const navTabs=node('div','','writer-navigation-tabs');navTabs.append(headingsButton);railHeader.append(navTabs);rail.append(outlineList);
+  function goPage(index:number):void{
+    if(!layout||composition||host.composing())return;
+    assert(Number.isSafeInteger(index)&&index>=0&&index<layout.pages.length,'invalid','Page number outside document');
+    state.pageIndex=index;const first=layout.pages[index]!.lines[0];
+    if(first){const point={paragraphId:first.paragraphId,offset:first.start};range={anchor:point,focus:point};preferredX=undefined;store();}
+    else{range=undefined;state.pageRange=undefined;state.paragraphId=undefined;state.start=state.end=0;}
+    viewport.scrollTop=0;draw();if(!input.hidden)input.focus({preventScroll:true});
+  }
+  const previous=button('writerPreviousPage','writer-native-previous',()=>{if(layout&&state.pageIndex>0)goPage(state.pageIndex-1);});
+  const next=button('writerNextPage','writer-native-next',()=>{if(layout&&state.pageIndex+1<layout.pages.length)goPage(state.pageIndex+1);});
   const pageNumber=node('span');
   const zoomLabel=node('span','100%','writer-page-zoom-value');
   let actualZoom=1;
@@ -103,7 +115,9 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   const zoomIn=button('menuZoomIn','writer-zoom-in',()=>{state.pageZoom=Math.min(2,actualZoom*1.25);applyZoom();});
   const zoomFit=button('menuResetZoom','writer-zoom-fit',()=>{state.pageZoom=undefined;applyZoom();});
   for(const [b,key] of [[previous,'leftArrow'],[next,'rightArrow'],[zoomOut,'zoomOut'],[zoomIn,'zoomIn'],[zoomFit,'fit']] as const)decorateOfficeButton(b,key,true);
-  const navigation=node('div','','writer-page-navigation');navigation.append(previous,pageNumber,next);
+  const pageJump=node('input');pageJump.type='number';pageJump.min='1';pageJump.step='1';pageJump.id='writer-go-page';pageJump.setAttribute('aria-label',t('writerGoPage'));
+  const jump=button('writerGoPage','writer-go-page-apply',()=>goPage(pageJump.valueAsNumber-1));pageJump.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();jump.click();}};
+  const navigation=node('div','','writer-page-navigation');navigation.append(previous,pageNumber,next,pageJump,jump);
   const zooms=node('div','','writer-page-navigation');zooms.append(zoomOut,zoomFit,zoomIn,zoomLabel);
   pagebar.append(navigation,info,zooms);
   toolbar.append(exit);
@@ -145,11 +159,23 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
           for(const l of p.lines)if(l.width)ctx.fillRect(l.x*sx,l.y*sy,Math.max(1,l.width*sx),Math.max(1,Math.min(2,l.height*sy*.45)));
           for(const s of p.runningStories??[])ctx.fillRect(s.x*sx,s.y*sy,Math.max(1,s.width*sx*.3),Math.max(1,Math.min(2,s.height*sy*.45)));
           ctx.fillStyle='#c2cbd6';for(const img of p.images)ctx.fillRect(img.x*sx,img.y*sy,img.width*sx,img.height*sy);}
-        b.append(mini,node('span',host.number(i+1)));b.onclick=()=>safe(()=>{if(!composition){state.pageIndex=i;draw();}});items.push(b);
+        b.append(mini,node('span',host.number(i+1)));b.onclick=()=>safe(()=>goPage(i));items.push(b);
       }
       pageList.replaceChildren(...items);
     }
     for(const b of pageList.querySelectorAll<HTMLButtonElement>('[data-writer-page]'))b.setAttribute('aria-current',String(Number(b.dataset.writerPage)===state.pageIndex));
+    const showOutline=state.navigationMode==='outline';pageList.hidden=showOutline;outlineList.hidden=!showOutline;headingsButton.setAttribute('aria-pressed',String(showOutline));
+    if(showOutline&&outlineRevision!==layout.revision){
+      outlineRevision=layout.revision;const items:HTMLElement[]=[];
+      for(const heading of writerOutline(host.snapshot())){
+        const b=node('button',heading.text||t('writerHeading',{level:host.number(heading.level)}),'writer-outline-item');b.type='button';b.dataset.headingId=heading.paragraphId;b.title=heading.text;b.style.paddingInlineStart=(6+Math.min(heading.level-1,8)*8)+'px';
+        b.onclick=()=>safe(()=>{if(composition||host.composing())return;const point={paragraphId:heading.paragraphId,offset:0};move(point,false,true);viewport.scrollTop=0;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest',inline:'nearest'});});
+        items.push(b);
+      }
+      if(!items.length)items.push(node('p',t('writerNoHeadings'),'muted'));
+      outlineList.replaceChildren(...items);
+    }
+    for(const b of outlineList.querySelectorAll<HTMLButtonElement>('[data-heading-id]'))b.setAttribute('aria-current',String(b.dataset.headingId===range?.focus.paragraphId));
   }
   function draw():void{
     if(!layout||!root.isConnected||layout.revision!==host.snapshot().revision)return;
@@ -183,7 +209,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     }
     paper.replaceChildren(...content,overlays,input);
     pageNumber.textContent=t('writerPageNumber',{current:host.number(state.pageIndex+1),total:host.number(layout.pages.length)});
-    previous.disabled=state.pageIndex===0;next.disabled=state.pageIndex===layout.pages.length-1;
+    previous.disabled=state.pageIndex===0;next.disabled=state.pageIndex===layout.pages.length-1;pageJump.max=String(layout.pages.length);pageJump.value=String(state.pageIndex+1);
     paper.hidden=false;applyZoom();drawRail();root.dataset.pages=String(layout.pages.length);root.dataset.measured=String(cache.shaper.measurements);root.dataset.reused=String(cache.engine.stats.pagesReused);root.dataset.revision=String(revision);
     info.textContent=t('writerNativePageNote');if(layout.warnings.some(w=>w!=='writer.native-browser-line-metrics'&&w!=='writer.table-row-pagination'))info.textContent+=' '+t('writerLayoutLimits');
     highlight();

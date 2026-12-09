@@ -9,7 +9,9 @@ export function setWriterPage(snapshot:DocumentSnapshot,sectionId:string,page:Wr
   const width=page.width-page.margins.left-page.margins.right,height=page.height-page.margins.top-page.margins.bottom;
   assert(width>0&&height>0,'invalid','Margins leave no content area');
   const index=snapshot.document.sections.findIndex(s=>s.id===sectionId);assert(index>=0,'invalid','Section not found');
-  for(const block of snapshot.document.sections[index]!.blocks){
+  const section=snapshot.document.sections[index]!;
+  assert((section.pageExtras?.headerDistance??0)<=page.margins.top&&(section.pageExtras?.footerDistance??0)<=page.margins.bottom,'invalid','Running story distance exceeds the new margin');
+  for(const block of section.blocks){
     if(block.type==='table'){
       assert(block.columnWidths.reduce((a,b)=>a+b,0)+(block.nativeTable?.indent??0)<=width,'unsupported','Resize the table before reducing page width');
       const pad=block.cellPadding??{top:38100,bottom:38100,left:57150,right:57150};
@@ -99,4 +101,34 @@ export function setWriterPageNumberStart(snapshot:DocumentSnapshot,sectionId:str
   const index=snapshot.document.sections.findIndex(s=>s.id===sectionId);assert(index>=0,'invalid','Section not found');
   assert(start===undefined||Number.isSafeInteger(start)&&start>=1&&start<=32767,'invalid','Invalid page number start');
   return patchCommand(snapshot,'WRT-03',[start===undefined?{op:'delete',path:['sections',index,'pageNumberStart']}:{op:'set',path:['sections',index,'pageNumberStart'],value:start}]);
+}
+
+/** Apply one complete page setup to all explicitly selected sections in one
+ * transaction. Validate each section independently before constructing a patch. */
+export function setWriterPages(snapshot:DocumentSnapshot,sectionIds:readonly string[],page:WriterSection['page']):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer document');
+ assert(sectionIds.length>0&&new Set(sectionIds).size===sectionIds.length,'invalid','Select distinct sections');
+ const operations:PatchOperation[]=[];
+ for(const id of sectionIds){
+  const command=setWriterPage(snapshot,id,page);
+  assert(command.type==='model.patch','internal','Expected page patch');
+  operations.push(...command.payload.operations);
+ }
+ return patchCommand(snapshot,'WRT-02',operations);
+}
+/** Word "Link to Previous": removing the explicit reference reinstates
+ * inheritance. Keep unused source story parts, for source fidelity and undo. */
+export function linkWriterPageStory(snapshot:DocumentSnapshot,sectionId:string,kind:'header'|'footer',variant:WriterStoryVariant):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ const model=snapshot.document,index=model.sections.findIndex(s=>s.id===sectionId);
+ assert(index>0,'invalid','Only a later section can link to previous');
+ const slot=writerStoryKey(kind,variant),refs={...model.sections[index]!.storyRefs};
+ if(!refs[slot])return patchCommand(snapshot,'WRT-03',[]);
+ delete refs[slot];
+ return patchCommand(snapshot,'WRT-03',[Object.keys(refs).length?{op:'set',path:['sections',index,'storyRefs'],value:refs}:{op:'delete',path:['sections',index,'storyRefs']}]);
+}
+/** Remove visible running-story content by installing an explicit blank
+ * story, not by deleting the reference (which could inherit prior content). */
+export function clearWriterPageStory(snapshot:DocumentSnapshot,sectionId:string,kind:'header'|'footer',variant:WriterStoryVariant,operationId:string):DocumentCommand{
+ return setWriterPageStory(snapshot,sectionId,kind,{text:'',variant,paragraphs:[{text:''}]},operationId);
 }

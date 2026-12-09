@@ -13,13 +13,15 @@ export interface WriterParagraphRule {color:Color;width:number;space:number}
 export interface WriterListReference {numId:number;level:number}
 export interface WriterListLevel {format:'decimal'|'bullet';start:number;pattern:string;indent:number;hanging:number;alignment:'start'|'center'|'end';neverRestart?:boolean;symbolBullet?:boolean;markerColor?:Color;markerFontSize?:number;nativeImplicitGeometry?:true}
 export interface WriterNumbering {nextId:number;lists:Record<string,{levels:WriterListLevel[]}>}
+export const WRITER_HIGHLIGHTS={none:null,black:'#000000',blue:'#0000ff',cyan:'#00ffff',green:'#00ff00',magenta:'#ff00ff',red:'#ff0000',yellow:'#ffff00',white:'#ffffff',darkBlue:'#000080',darkCyan:'#008080',darkGreen:'#008000',darkMagenta:'#800080',darkRed:'#800000',darkYellow:'#808000',darkGray:'#808080',lightGray:'#c0c0c0'} as const;
+export type WriterHighlight=keyof typeof WRITER_HIGHLIGHTS;
 export interface TextStyle {
   fontFamily?: string; fontAscii?:string; fontHighAnsi?:string; fontEastAsia?:string; fontComplex?:string; fontSize?: number; complexFontSize?:number; bold?: boolean; italic?: boolean; underline?: boolean;
   color?: Color; language?:string; eastAsiaLanguage?:string; bidiLanguage?:string; runDirection?:'ltr'|'rtl'; paragraphDirection?:'ltr'|'rtl'; alignment?: 'start' | 'center' | 'end' | 'justify';
   slideParagraph?:SlideParagraphFormat;
   characterSpacing?:number; kerningThreshold?:number;
   /** Writer direct run decoration; null explicitly denotes no shading. */
-  writerStrike?:boolean; writerShading?:Color|null;
+  writerStrike?:boolean; writerShading?:Color|null; writerHighlight?:WriterHighlight;
   rightIndent?:number; firstLineIndent?:number; contextualSpacing?:boolean;
   paragraphBottomBorder?:WriterParagraphRule|null;
   writerList?:WriterListReference;
@@ -241,7 +243,7 @@ export function validateSlideParagraph(value:unknown):asserts value is SlidePara
   }
 }
 export function validateTextStyle(value: unknown): asserts value is TextStyle {
-  const style = object(value, ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','language','eastAsiaLanguage','bidiLanguage','runDirection','paragraphDirection','slideParagraph','characterSpacing','kerningThreshold','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList','writerStrike','writerShading']);
+  const style = object(value, ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','language','eastAsiaLanguage','bidiLanguage','runDirection','paragraphDirection','slideParagraph','characterSpacing','kerningThreshold','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList','writerStrike','writerShading','writerHighlight']);
   for(const key of ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex'])if(style[key]!==undefined){text(style[key],512,false);assert(!/[\x00-\x1f\x7f]/.test(style[key] as string),'invalid','Invalid font family');}
   if (style.fontSize !== undefined) integer(style.fontSize, 1, 12_700 * 1638);
   if(style.complexFontSize!==undefined)integer(style.complexFontSize,1,12_700*1638);
@@ -253,6 +255,7 @@ export function validateTextStyle(value: unknown): asserts value is TextStyle {
   for (const key of ['bold', 'italic', 'underline']) if (style[key] !== undefined) bool(style[key]);
   if (style.color !== undefined) validateColor(style.color);
   if(style.writerStrike!==undefined)bool(style.writerStrike);
+  if(style.writerHighlight!==undefined)assert(typeof style.writerHighlight==='string'&&Object.hasOwn(WRITER_HIGHLIGHTS,style.writerHighlight),'invalid','Invalid Word highlight color');
   if(style.writerShading!==undefined&&style.writerShading!==null){validateColor(style.writerShading);assert(style.writerShading.kind==='rgba'&&style.writerShading.alpha===255,'unsupported','Writer run shading requires opaque RGB');}
   for(const key of ['language','eastAsiaLanguage','bidiLanguage'])if(style[key]!==undefined)assert(isDocumentLanguageTag(style[key]),'invalid','Invalid document language tag');
   for(const key of ['runDirection','paragraphDirection'])if(style[key]!==undefined)assert(style[key]==='ltr'||style[key]==='rtl','invalid','Invalid document direction');
@@ -279,7 +282,7 @@ export function validateSlideCrop(value:unknown):asserts value is SlideCrop{
 }
 function writerRunDecoration(style:unknown,allowed:boolean):void{
   const s=style as TextStyle|undefined;
-  assert(allowed||s?.writerStrike===undefined&&s?.writerShading===undefined,'unsupported','Writer run decorations are direct Writer text properties only');
+  assert(allowed||s?.writerStrike===undefined&&s?.writerShading===undefined&&s?.writerHighlight===undefined,'unsupported','Writer run decorations are direct Writer text properties only');
 }
 export function validateGeometry(value: unknown): asserts value is Geometry {
   const geometry = object(value, ['x', 'y', 'width', 'height', 'rotation']);
@@ -513,7 +516,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         if(s.after!==undefined){assert(s.pageNumber===true,'invalid','Text after missing PAGE field');text(s.after,4096,false);assert(!/[\x00-\x1f\x7f]/.test(String(s.after)),'invalid','Running story must be single-line text');}
         if(s.styleId!==undefined)assert(s.styleId===(kind==='header'?'Header':'Footer'),'invalid','Unexpected running story style');
         if(s.alignment!==undefined)assert(['start','center','end'].includes(String(s.alignment)),'invalid','Invalid story alignment');
-        if(s.runStyle!==undefined){validateTextStyle(s.runStyle);assert(Object.keys(s.runStyle as object).every(k=>['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading'].includes(k)),'unsupported','Unsupported running story run format');}
+        if(s.runStyle!==undefined){validateTextStyle(s.runStyle);assert(Object.keys(s.runStyle as object).every(k=>['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'].includes(k)),'unsupported','Unsupported running story run format');}
         }
       }
     }

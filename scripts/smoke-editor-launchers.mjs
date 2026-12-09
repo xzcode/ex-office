@@ -1,3 +1,4 @@
+import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
 import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
 import {verifySheetsDataOperations} from './sheets-data-check.mjs';
@@ -60,6 +61,7 @@ try{
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
  await verifyWriterFind(await apps.get('writer').firstWindow());console.log('PASS Writer multi-paragraph search, replace and undo/redo');
  await verifyWriterEverydayFormatting(await apps.get('writer').firstWindow());console.log('PASS Writer change case, formatting, paragraph spacing and word count');
+ await verifyWriterM10Completion(await apps.get('writer').firstWindow());console.log('PASS Writer outline, page settings, native highlight and table sizing');
  await verifySlidesFind(await apps.get('slides').firstWindow());console.log('PASS Slides cross-slide search, replace and undo/redo');
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');

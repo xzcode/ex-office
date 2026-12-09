@@ -149,3 +149,32 @@ export function tableCellLocation(snapshot:DocumentSnapshot,paragraphId:string):
     }
   return undefined;
 }
+
+/** Set complete table width or evenly distribute columns. Keep exact total
+ * twips; retain merged anchors, contents and unaffected table properties. */
+export function setWriterTableWidth(snapshot:DocumentSnapshot,id:string,width:number,distribute=false):DocumentCommand{
+ const loc=get(snapshot,id),table=cloneData(loc.table) as Table;
+ assert(Number.isSafeInteger(width)&&width>0&&width%EMU_PER_TWIP===0,'invalid','Width must be whole twips');
+ const total=width/EMU_PER_TWIP,old=table.columnWidths.reduce((a,b)=>a+b,0),n=table.columnWidths.length;
+ let sum=0,prior=0;
+ const widths=table.columnWidths.map((w,i)=>{
+  sum+=w;const end=i===n-1?total:Math.round(total*(distribute?(i+1)/n:sum/old)),next=(end-prior)*EMU_PER_TWIP;prior=end;return next;
+ });
+ widthBounds(table,widths,loc.maxWidth);table.columnWidths=widths;
+ return replace(snapshot,loc,table);
+}
+export function distributeWriterTableColumns(snapshot:DocumentSnapshot,id:string):DocumentCommand{
+ const loc=get(snapshot,id);return setWriterTableWidth(snapshot,id,loc.table.columnWidths.reduce((a,b)=>a+b,0),true);
+}
+/** Explicit cell padding is compatible with our native fixed-table profile.
+ * Source producer metadata selects the existing matching XML representation. */
+export function setWriterTablePadding(snapshot:DocumentSnapshot,id:string,padding:NonNullable<Table['cellPadding']>):DocumentCommand{
+ const loc=get(snapshot,id),table=cloneData(loc.table) as Table;assertPlainData(padding);
+ assert(Object.keys(padding).length===4&&['top','right','bottom','left'].every(k=>Number.isSafeInteger(padding[k as keyof typeof padding])&&padding[k as keyof typeof padding]>=0&&padding[k as keyof typeof padding]%EMU_PER_TWIP===0&&padding[k as keyof typeof padding]<=31680*EMU_PER_TWIP),'invalid','Invalid table padding');
+ table.cellPadding=cloneData(padding);
+ widthBounds(table,table.columnWidths,loc.maxWidth);
+ const sec=model(snapshot).sections[loc.section]!,height=sec.page.height-sec.page.margins.top-sec.page.margins.bottom;
+ assert(padding.top+padding.bottom<height,'invalid','Cell padding consumes page height');
+ for(const row of table.rows)for(const c of row.cells)for(const p of c.blocks)if(p.type==='paragraph')for(const run of p.runs)if(run.type==='image')assert(run.height+padding.top+padding.bottom<=height,'unsupported','Resize image before increasing cell padding');
+ return replace(snapshot,loc,table);
+}
