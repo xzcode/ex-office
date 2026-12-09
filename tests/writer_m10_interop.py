@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+"""Independent python-docx source and readback, not physical Word rendering."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+from docx import Document
+from docx.shared import Pt
+from docx.enum.text import WD_COLOR_INDEX, WD_LINE_SPACING
+from docx.oxml.ns import qn
+from PIL import Image
+import subprocess
+def run(directory):
+    p=Path(directory)
+    d=Document()
+    d.add_heading('Native heading',level=1)
+    r=d.add_paragraph().add_run('Independent highlighted text')
+    r.font.highlight_color=WD_COLOR_INDEX.YELLOW
+    table=d.add_table(rows=2,cols=2)
+    table.style='Table Grid'
+    table.cell(0,0).text='A';table.cell(0,1).text='B'
+    table.cell(1,0).text='C';table.cell(1,1).text='D'
+    img=p/'picture.png';Image.new('RGB',(80,60),(64,128,192)).save(img)
+    d.add_picture(str(img),width=Pt(120))
+    d.save(p/'m10-independent.docx')
+    subprocess.run(['node','--import','tsx','tests/writer-m10-interop.mjs',str(p)],check=True)
+    result=Document(p/'m10-independent-edited.docx')
+    assert result.paragraphs[0].text=='Native heading' and result.paragraphs[0].style.name=='Heading 1'
+    assert result.paragraphs[1].text=='Independent highlighted text'
+    assert result.paragraphs[1]._p.pPr.find(qn('w:outlineLvl')).get(qn('w:val'))=='1'
+    assert result.paragraphs[1].runs[0].font.highlight_color==WD_COLOR_INDEX.TURQUOISE
+    assert result.paragraphs[1].paragraph_format.line_spacing_rule==WD_LINE_SPACING.AT_LEAST
+    assert result.paragraphs[1].paragraph_format.line_spacing==Pt(24)
+    assert [col.width for col in result.tables[0].columns]==[Pt(180),Pt(180)]
+    assert [c.text for row in result.tables[0].rows for c in row.cells]==['A','B','C','D']
+    assert result.inline_shapes[0].height==Pt(60) and result.inline_shapes[0].width==Pt(80)
+    with ZipFile(p/'m10-independent.docx') as a,ZipFile(p/'m10-independent-edited.docx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name!='word/document.xml':assert a.read(name)==b.read(name),name
+    print('PASS M10: independent native heading/highlight, spacing, table, picture and source-part preservation')
+if __name__=='__main__':
+    with TemporaryDirectory(prefix='ex-office-m10-') as tmp:run(tmp)

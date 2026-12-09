@@ -2,11 +2,11 @@
 /** Word-style range editing. The immutable model remains the only source of
  * truth; every formatting/case operation is one validated undo transaction. */
 import {assert,graphemeBoundaries} from '@office-ex/contracts';
-import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,type DeepReadonly,type DocumentCommand,type DocumentSnapshot,type Inline,type ModelPath,type Paragraph,type PatchOperation,type TextStyle,type WriterBlock} from '@office-ex/core';
+import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,writerEffectiveStyle,resolveTextStyle,type DeepReadonly,type DocumentCommand,type DocumentSnapshot,type Inline,type ModelPath,type Paragraph,type PatchOperation,type TextStyle,type WriterBlock} from '@office-ex/core';
 import {locateParagraph,nonEmpty,templateAt,writerIdAllocator} from './paragraphs.js';
 import {resolveWriterRange,type WriterRange} from './ranges.js';
 
-const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading'];
+const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'];
 
 /** Partition once, retaining zero-length runs and all atomic objects. The
  * selected text's grapheme-safe boundaries were already validated. */
@@ -130,13 +130,15 @@ export function changeWriterCase(snapshot:DocumentSnapshot,range:WriterRange,mod
 
 /** Apply common paragraph settings across the selected paragraphs, not just
  * the paragraph containing the active caret. A caret-only range is valid. */
-export function setWriterParagraphFormatting(snapshot:DocumentSnapshot,range:WriterRange,patch:Pick<TextStyle,'alignment'|'lineMultiple'>):DocumentCommand{
- validateTextStyle(patch);assert(Object.keys(patch).length>0&&Object.keys(patch).every(k=>k==='alignment'||k==='lineMultiple'),'invalid','Unexpected paragraph format');
+export function setWriterParagraphFormatting(snapshot:DocumentSnapshot,range:WriterRange,patch:Pick<TextStyle,'alignment'|'lineMultiple'|'lineHeight'|'minLineHeight'|'indent'|'rightIndent'|'firstLineIndent'|'spaceBefore'|'spaceAfter'>):DocumentCommand{
+ validateTextStyle(patch);assert(Object.keys(patch).length>0&&Object.keys(patch).every(k=>['alignment','lineMultiple','lineHeight','minLineHeight','indent','rightIndent','firstLineIndent','spaceBefore','spaceAfter'].includes(k)),'invalid','Unexpected paragraph format');
+ for(const key of ['lineHeight','minLineHeight'] as const)if(patch[key]!==undefined)assert(patch[key]!>0&&patch[key]!<=31680*635&&patch[key]!%635===0,'invalid','Line spacing requires positive whole twips');
  const {segments}=resolveWriterRange(snapshot,range),operations:PatchOperation[]=[];
  for(const [i,s]of segments.entries()){
   if(i>0&&s.end===0)continue; // selection ending at next paragraph's first caret
-  const p=locateParagraph(snapshot,s.paragraphId),style={...cloneData(p.paragraph.style??{}),...cloneData(patch)};
-  if(patch.lineMultiple!==undefined){delete style.lineHeight;delete style.minLineHeight;}
+  const p=locateParagraph(snapshot,s.paragraphId),style={...cloneData(p.paragraph.style??{})};
+  if(patch.lineMultiple!==undefined||patch.lineHeight!==undefined||patch.minLineHeight!==undefined){delete style.lineHeight;delete style.lineMultiple;delete style.minLineHeight;}
+  Object.assign(style,cloneData(patch));
   operations.push({op:'set',path:[...p.parent,p.block,'style'],value:style});
  }
  return patchCommand(snapshot,'WRT-03',operations);
@@ -165,4 +167,65 @@ export function writerStatistics(snapshot:DocumentSnapshot,range?:WriterRange):W
   for(const section of snapshot.document.sections)visit(section.blocks);
  }
  return result;
+}
+
+/** Top-level body outline, using the actual inherited/direct Word outline
+ * level. Table-cell paragraphs and running stories are deliberately omitted. */
+export interface WriterHeading {paragraphId:string;sectionId:string;level:number;text:string}
+export function writerOutline(snapshot:DocumentSnapshot):WriterHeading[]{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ const model=snapshot.document,headings:WriterHeading[]=[];
+ for(const section of model.sections)for(const p of section.blocks){
+  if(p.type!=='paragraph')continue;
+  const level=writerEffectiveStyle(model,p).outlineLevel??9;
+  if(level<9)headings.push({paragraphId:p.id,sectionId:section.id,level:level+1,text:projectParagraph(p).replace(/\uFFFC/g,'').trim()});
+ }
+ return headings;
+}
+function selectedParagraphs(snapshot:DocumentSnapshot,range:WriterRange){
+ return resolveWriterRange(snapshot,range).segments.filter((s,i)=>i===0||s.end!==0).map(s=>locateParagraph(snapshot,s.paragraphId));
+}
+/** Set semantic heading level without guessing a source named style or
+ * changing the user's font. Level 9 explicitly returns to body text. */
+export function setWriterOutlineLevel(snapshot:DocumentSnapshot,range:WriterRange,level:number):DocumentCommand{
+ assert(Number.isInteger(level)&&level>=0&&level<=9,'invalid','Invalid outline level');
+ const operations:PatchOperation[]=[];
+ for(const p of selectedParagraphs(snapshot,range)){
+  assert(!p.inCell,'unsupported','Heading outline excludes table cells');
+  operations.push({op:'set',path:[...p.parent,p.block,'style'],value:{...cloneData(p.paragraph.style??{}),outlineLevel:level}});
+ }
+ return patchCommand(snapshot,'WRT-03',operations);
+}
+/** Apply existing source styles only, never modify native style definitions.
+ * The optional reset removes direct paragraph overrides, not inline styling. */
+export function applyWriterParagraphStyle(snapshot:DocumentSnapshot,range:WriterRange,styleId:string,resetDirect=false):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ assert(Object.hasOwn(snapshot.document.styles,styleId)&&snapshot.document.styles[styleId]?.kind==='paragraph','invalid','Expected an existing paragraph style');
+ const operations:PatchOperation[]=[];
+ for(const p of selectedParagraphs(snapshot,range)){
+  const path=[...p.parent,p.block];
+  operations.push({op:'set',path:[...path,'styleId'],value:styleId});
+  if(p.paragraph.nativeMissingStyleId!==undefined)operations.push({op:'delete',path:[...path,'nativeMissingStyleId']});
+  if(resetDirect&&p.paragraph.style!==undefined)operations.push({op:'delete',path:[...path,'style']});
+ }
+ return patchCommand(snapshot,'WRT-03',operations);
+}
+/** Font-size steps apply per run's effective size, preserving mixed sizes. */
+const FONT_STEPS=[1,2,3,4,5,6,7,8,9,10,11,12,14,16,18,20,22,24,26,28,36,48,72,80,96,120,144,200,300,400,600,800,1000,1200,1638];
+export function stepWriterFontSize(snapshot:DocumentSnapshot,range:WriterRange,direction:'grow'|'shrink',operationId:string):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ assert(direction==='grow'||direction==='shrink','invalid','Invalid font step');
+ const model=snapshot.document,allocate=writerIdAllocator(operationId),operations:PatchOperation[]=[];
+ for(const s of resolveWriterRange(snapshot,range).segments){
+  if(s.start===s.end)continue;
+  const p=locateParagraph(snapshot,s.paragraphId),base=writerEffectiveStyle(model,p.paragraph),{left,middle,right}=partitionRuns(p.runs,s.start,s.end,allocate);
+  let changed=false;
+  for(const r of middle)if(r.type==='text'&&r.text){
+   const current=resolveTextStyle(base,model.styles,r.styleId?[r.styleId]:[],r.style??{}).style.fontSize??152400;
+   const pt=current/12700,next=(direction==='grow'?FONT_STEPS.find(n=>n>pt):[...FONT_STEPS].reverse().find(n=>n<pt))??pt;
+   if(next!==pt){r.style={...r.style,fontSize:next*12700};changed=true;}
+  }
+  if(changed)operations.push({op:'set',path:[...p.parent,p.block,'runs'],value:[...left,...middle,...right]});
+ }
+ return patchCommand(snapshot,'WRT-03',operations);
 }

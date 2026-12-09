@@ -486,3 +486,13 @@ body{-webkit-user-select:none;user-select:none}
 .writer-statistics-dialog table{width:100%;border-collapse:collapse;margin:14px 0}
 .writer-statistics-dialog th,.writer-statistics-dialog td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start}
 .writer-statistics-dialog td{text-align:end;font-variant-numeric:tabular-nums}
+
+/* M10 outline/navigation and explicit layout controls. */
+.writer-navigation-tabs{display:flex;flex-wrap:wrap;margin-top:6px}
+.writer-navigation-tabs button{font-size:11px;padding:4px 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.writer-outline-list{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0;padding:4px}
+.writer-outline-item{display:block;width:100%;text-align:start;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:26px;border:0;border-radius:4px}
+.writer-outline-item[aria-current=true]{background:var(--accent-soft);color:var(--accent)}
+.writer-page-list[hidden],.writer-outline-list[hidden]{display:none}
+#writer-go-page{width:54px;min-width:0}
+#writer-go-page-apply{font-size:11px}

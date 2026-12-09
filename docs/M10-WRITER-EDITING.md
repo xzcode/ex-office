@@ -14,8 +14,36 @@ Reference behavior: [Microsoft Word — Change the capitalization or case of tex
 
 ## Acceptance
 
-Local 31/31 focused writer, layout, and locale tests passed, including native DOC/DOCX roundtrip, source DOCX strike/shading, Unicode length changes, atomic undo, clear formatting, word counts and fallback justification. Typecheck, architecture and desktop build passed. A real sandboxed four-app Electron smoke passed the M10.1 editing workflow plus prior Writer/Slides/Sheets regressions and independent-process checks. The packaged preview verifier exercises the same Word workflow. Exact-source cross-platform CI is required before merge.
+Local 31/31 focused writer, layout, and locale tests passed, including native DOC/DOCX roundtrip, source DOCX strike/shading, Unicode length changes, atomic undo, clear formatting, word counts and fallback justification. Typecheck, architecture and desktop build passed. A real sandboxed four-app Electron smoke passed the M10.1 editing workflow plus prior Writer/Slides/Sheets regressions and independent-process checks. The packaged preview verifier exercises the same Word workflow. Exact-source cross-platform CI passed (48084740781), and PR #18 merged at 665da3410790d847a75915afe25a3212e57bed94.
 
 ## Next implementation batches (proposed)
 
 M10.2: outline levels, heading/navigation and common style management. M10.3: richer page setup, headers/footers and page navigation. M10.4: additional character and paragraph formatting with explicit source-save profiles. M10.5: table and image placement workflow refinements and independent interoperability fixtures. Later stages retain their earlier plan; no full Word parity is asserted.
+
+
+## M10 completion candidate (M10.2–M10.5)
+
+The remaining implementation is consolidated in one candidate, with no change to published dev.8.
+
+### M10.2 — outline navigation and styles
+- Actual effective Word outline levels from existing paragraph styles and direct properties drive the page-mode headings sidebar. Selecting a heading locates its paragraph/page; current selection is indicated. Body text (outline level 9) is excluded, as are table-cell paragraphs and running stories.
+- Set levels 1–9 or Body Text on selected body paragraphs atomically. Outline level controls document structure, not automatic replacement of font styling. Apply existing named paragraph styles across a valid contiguous selection, optionally resetting direct paragraph overrides. Native style definitions and default styles remain immutable; creating/editing arbitrary DOCX named style definitions is not claimed.
+
+### M10.3 — page and section workflow
+- Normal/narrow/wide margin presets and current/all-section page setup. Validate every target first and apply one undoable command; reject page sizes that would overflow existing objects or running-story distances.
+- Physical-page jump, previous/next and thumbnail navigation follow the selected page and caret in page mode.
+- Header/footer dialog supports link to previous, explicit blank story (to suppress inherited text), and page numbering independently from story text. Native story parts and relationship metadata are preserved where unchanged; unsupported native story layouts remain protected.
+
+### M10.4 — advanced character and paragraph controls
+- Font grow/shrink changes each selected run based on effective size, rather than flattening a mixed-size selection.
+- Native WordprocessingML text highlight palette (including explicit no-highlight), separate from arbitrary run shading. Model validation, clipboard, native DOCX read/write, page rendering and canvas preview support the property. Legacy DOC keeps unsupported highlight disabled; no unsupported conversion silently drops the property.
+- Custom line spacing: multiple, exact, at least. Mutually exclusive spacing modes replace one another across selected paragraphs. Positive whole twips for exact/minimum modes. Existing layout warnings and fidelity limits still apply.
+
+### M10.5 — table and picture workflow
+- Total table width, equal column distribution, explicit uniform cell padding. Preserve row/cell IDs, merges and contents; reject geometry that would clip images or exceed available width. Existing supported source table markup is retained.
+- Natural-ratio picture height, fit and reset-to-original-size (bounded by usable page/cell geometry), preserving original resource bytes. Embedded workbook preview geometry remains immutable. Floating wrapping/anchoring and arbitrary cropped drawings are still outside this profile.
+
+### Verification and limits
+The M10.2–M10.5 targeted model/locale cases and M10.1 regression cases passed (19/19). The real sandboxed Electron four-app smoke passed title navigation, page settings and jump, native highlight, custom spacing, table sizing/padding and existing DOC/XLS/PPT workflows. A new independent python-docx producer/readback case verified native named heading, text highlight, exact source-format table/image edits, minimum line spacing, and byte-identical non-document parts. This test is wired into the existing interoperability command; the new UI test is wired into packaged preview verification. Exact-source Windows/macOS/Linux CI remains the merge gate.
+
+M10 is a bounded daily-editing milestone, not full Word parity. More advanced character features (including arbitrary typography and baseline shifts), new native named style definitions, table layout variants, floating objects, complex page layouts, and full print/PDF visual fidelity remain future work. No dependency, product name, version or published release change.
