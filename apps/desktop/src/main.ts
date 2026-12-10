@@ -534,7 +534,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
   await recovery.cleanupStaging();await backups.cleanupStaging();
   nativeTheme.themeSource=settings.value().theme;
   const bundle=resolve(__dirname,'../ui');
-  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf.worker.mjs','fonts.css','office-ex.png','doc-ex.png','xls-ex.png','ppt-ex.png']);
+  const resources=await loadLocalResources(bundle,['index.html','renderer.js','format-worker.js','sheets-recalc-worker.js','styles.css','pdf-engine.js','pdf.worker.mjs','fonts.css','office-ex.png','doc-ex.png','xls-ex.png','ppt-ex.png']);
   protocol.handle('office-ex',request=>{
     const url=new URL(request.url);const resource=resources.get(url.pathname==='/'?'/index.html':url.pathname);
     if(!localOrigin(url)||!resource||request.method!=='GET'||url.search||url.hash)return new Response('',{status:404});
