@@ -7,7 +7,7 @@ import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
 import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
 import { columnName, columnNumber, parseFormula, formulaIsSupported, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
-import { openOpc, type OpcPackage, type OpcRelationship } from './opc.js';
+import { openOpc, takeInspectedWorksheet, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
 import { writeZip } from './zip.js';
 import type { ContainerOptions } from './limits.js';
@@ -555,7 +555,9 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     const id=def.getAttributeNS(REL,'id'),rel=wrels.find(r=>r.id===id&&r.type===REL+'/worksheet');requireProfile(rel?.targetPart&&!used.has(rel.targetPart),'Missing or duplicate sheet relationship');used.add(rel.targetPart);
     const sheet:Sheet={id:'sheet-'+(i+1),name,cells:{},rows:{},columns:{},merges:[]};
     sheetParts.push({id:sheet.id,path:rel.targetPart,relId:rel.id,numericId:sheetNo});
-    const top=root(opc.parts.get(rel.targetPart)!,'worksheet',options);attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
+    const inspected=takeInspectedWorksheet(opc,rel.targetPart,options);
+    const top=inspected?inspected.documentElement:root(opc.parts.get(rel.targetPart)!,'worksheet',options);
+    requireProfile(top?.namespaceURI===NS&&top.localName==='worksheet','Unexpected XML root');attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
     requireProfile(!(drawing&&tables),'Combined drawing/table dependency graph outside profile');
     if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}
     else if(tables){const graph=readTableGraph(opc,rel.targetPart,tables,options,expected);sheet.tables=graph.tables;if(graph.filter)sheet.autoFilter=graph.filter;tableGraphs.set(sheet.id,graph);}

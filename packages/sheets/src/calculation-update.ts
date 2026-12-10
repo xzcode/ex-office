@@ -25,8 +25,14 @@ export function createCalculationUpdate(previous:CalculationVersion|undefined,do
  for(const [i,sheet]of document.sheets.entries()){
   const old=before.sheets[i]!;if(old.cells===sheet.cells)continue;
   const changes:[string,CellValue|null][]=[];
-  for(const [key,cell]of Object.entries(sheet.cells))if(!sameValue(old.cells[key]?.value,cell.value))changes.push([key,cell.value]);
-  for(const key of Object.keys(old.cells))if(!Object.hasOwn(sheet.cells,key))changes.push([key,null]);
+  const keys=Object.keys(sheet.cells),oldKeys=Object.keys(old.cells);let added=false;
+  for(const key of keys){
+   const cell=sheet.cells[key]!,prior=old.cells[key];
+   if(cell===prior)continue; // immutable snapshots share unchanged cell identities
+   if(!Object.hasOwn(old.cells,key))added=true;
+   if(!sameValue(prior?.value,cell.value))changes.push([key,cell.value]);
+  }
+  if(added||keys.length!==oldKeys.length)for(const key of oldKeys)if(!Object.hasOwn(sheet.cells,key))changes.push([key,null]);
   if(changes.length)sheets.push({id:sheet.id,changes});
  }
  return {kind:'delta',revision,baseRevision:previous.revision,documentId:document.documentId,sheets};
