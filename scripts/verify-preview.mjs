@@ -1,4 +1,4 @@
-import {verifyM11Statistics,verifyM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
+import {verifyM11Statistics,verifyM12Slides,verifySavedM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
 import {verifyWriterFind,verifySlidesFind} from './document-find-check.mjs';
@@ -97,19 +97,19 @@ try{
 
  await page.locator('#settings').click();await page.locator('#language').selectOption('en-US');await page.locator('#document-language').selectOption('en-US');await page.locator('#settings-dialog button[value=close]').click();
  for(const format of ['doc','docx','xls','xlsx','ppt','pptx']){
+  let m12Layout;
   console.log('CHECK '+format);const name='preview-check.'+format,path=join(work,name);await (await revealControl(page,'#new-'+format)).click();
   await page.waitForSelector('.tab[aria-selected=true]');
   if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');await verifySheetsFindReplace(page);record('Sheets workbook search, cross-sheet replace and atomic undo/redo');await verifySheetsDataOperations(page);record('Sheets row sorting, filtering, visible copy/find and undo/redo');await verifyM11Statistics(page);record('Sheets visible selection statistics and command search');}
   if(format==='docx'){await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');await verifyWriterEverydayFormatting(page);record('Writer change case, formatting, paragraph spacing and word count');await verifyWriterM10Completion(page);record('Writer outline, page settings, native highlight and table sizing');await verifyCommandSearch(page,'writer-word-count','word count');await page.locator('#writer-word-count-close').click();record('Writer shared ribbon command search');}
-  else if(format==='pptx'){await verifySlidesFind(page);record('Slides cross-slide search, replace and undo/redo');await verifyM12Slides(page);record('Slides editable layout and native wipe slideshow');}
+  else if(format==='pptx'){await verifySlidesFind(page);record('Slides cross-slide search, replace and undo/redo');m12Layout=await verifyM12Slides(page);record('Slides editable layout and native wipe slideshow');}
   else if(format==='ppt'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
   await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);
   await page.locator('#save').click();try{await page.waitForFunction(name=>document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent===name,name,{timeout:30000});}catch(error){const ui=await page.evaluate(()=>({title:document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent,status:document.querySelector('#document-status')?.textContent,notice:document.querySelector('#message')?.textContent,save:document.querySelector('#save')?.disabled}));throw new Error(format+' save: '+JSON.stringify(ui)+'; '+error);}
   const bytes=await readFile(path),inspection=await inspectForEditor(bytes,name,'package-check-'+format);assert.equal(inspection.report.readOnly,false,format);
   assert.equal(inspection.editableWriterFormat??inspection.editableSheetsFormat??inspection.editableSlidesFormat,format);
   if(format==='pptx'){
-   assert.ok(inspection.editableSlides.slides.every(s=>s.transition?.kind==='wipe'&&s.transition?.speed==='slow'&&s.transition?.direction==='r'));
-   assert.ok(inspection.editableSlides.slides.at(-1).shapes.filter(s=>s.type==='text').length>=3);
+   verifySavedM12Slides(inspection.editableSlides,m12Layout);
    record('Native slide layout and transitions survive save/reopen');
   }
   if(format==='xlsx'){
