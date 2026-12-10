@@ -16,16 +16,23 @@ export interface PdfPrintResult { bytes?: Uint8Array; pages: number; warnings: s
 export type PdfPrinter = (job: PdfPrintJob, mode: 'export' | 'print', owner: BrowserWindow) => Promise<PdfPrintResult>;
 
 export async function createPdfPrinter(bundle: string, preload: string): Promise<PdfPrinter> {
-  const isolated = session.fromPartition('office-ex-pdf-printer');
-  const resources = await loadLocalResources(bundle, ['pdf-print.html', 'pdf-print.js', 'format-worker.js', 'pdf.worker.mjs', 'pdf-print.css', 'fonts.css']);
-  isolated.protocol.handle('office-ex', request => {
-    const file = findLocalResource(resources, request.url);
-    if (request.method !== 'GET' || !file) return new Response('', { status: 404 });
-    return new Response(file.data.slice().buffer, { headers: { 'Content-Type': file.type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' } });
-  });
-  isolated.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  isolated.setPermissionCheckHandler(() => false);
-  isolated.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !findLocalResource(resources, details.url) }));
+  // Do not allocate an extra resource map (including all fonts) for every
+  // editor at launch. The isolated protocol is installed before its first
+  // job and reused for subsequent jobs. A failed preparation stays failed.
+  let prepared:Promise<ReturnType<typeof session.fromPartition>>|undefined;
+  const prepare=()=>prepared??=(async()=>{
+    const isolated = session.fromPartition('office-ex-pdf-printer');
+    const resources = await loadLocalResources(bundle, ['pdf-print.html', 'pdf-print.js', 'format-worker.js', 'pdf-engine.js', 'pdf.worker.mjs', 'pdf-print.css', 'fonts.css']);
+    isolated.protocol.handle('office-ex', request => {
+      const file = findLocalResource(resources, request.url);
+      if (request.method !== 'GET' || !file) return new Response('', { status: 404 });
+      return new Response(file.data.slice().buffer, { headers: { 'Content-Type': file.type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' } });
+    });
+    isolated.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    isolated.setPermissionCheckHandler(() => false);
+    isolated.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !findLocalResource(resources, details.url) }));
+    return isolated;
+  })();
   let active = false;
   return async (job, mode, owner) => {
     if (active) throw new OfficeError('conflict', 'Another print task is running');
@@ -33,6 +40,8 @@ export async function createPdfPrinter(bundle: string, preload: string): Promise
     if (owner.isDestroyed()) throw new OfficeError('cancelled', 'Document window was closed');
     active = true; let child: BrowserWindow | undefined;
     try {
+      const isolated=await prepare();
+      if(owner.isDestroyed())throw new OfficeError('cancelled','Document window was closed');
       child = new BrowserWindow({ show: false, parent: owner, skipTaskbar: true, webPreferences: { session: isolated, preload, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, webSecurity: true, webviewTag: false, spellcheck: false, devTools: false } });
       const target = child, wc = target.webContents, id = randomUUID();
       wc.setWindowOpenHandler(() => ({ action: 'deny' }));

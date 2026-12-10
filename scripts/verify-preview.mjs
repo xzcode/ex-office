@@ -1,3 +1,4 @@
+import {verifyM14Pdf} from './m14-pdf-check.mjs';
 import {verifyM11Statistics,verifyM12Slides,verifySavedM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
@@ -124,6 +125,7 @@ try{
   await page.locator('.tab[aria-selected=true] .tab-close').click();await page.waitForFunction(()=>document.querySelectorAll('.tab').length===0);
   record('Packaged create, native save, parse and reopen '+format.toUpperCase());
  }
+ await verifyM14Pdf(page,app,work);record('Deferred local PDF engine and isolated native export verified');
  const blocked=await page.evaluate(async()=>{try{await fetch('https://example.invalid/office-ex-preview-check');return false;}catch{return true;}});
  assert.equal(blocked,true);assert.deepEqual(errors,[]);record('Packaged renderer blocks external requests and reports no page errors');
  let timer;try{await Promise.race([app.close(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Packaged Quit timeout')),20000);})]);}finally{clearTimeout(timer);}app=undefined;
