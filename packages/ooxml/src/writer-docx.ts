@@ -24,7 +24,7 @@ const ROOT_REL=REL+'/officeDocument';
 const CT='http://schemas.openxmlformats.org/package/2006/content-types',PKG='http://schemas.openxmlformats.org/package/2006/relationships';
 const MAIN_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const DECL='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'];
+const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
 const PARA_KEYS=['alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','paragraphDirection','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList'];
 const MAX_BLOCKS=10000;
 const MAX_RUNS=50000;
@@ -79,6 +79,7 @@ export function readRunStyle(el:Element,reference?:(id:string)=>void,theme?:Them
       case 'b':{const value=toggled(child);if(named){if(value)toggles?.push('bold');}else style.bold=value;break;}
       case 'i':{const value=toggled(child);if(named){if(value)toggles?.push('italic');}else style.italic=value;break;}
       case 'highlight':{valid(!named,'Named highlight is outside this profile');attrs(child,['w:val']);empty(child);const value=prop(child,'val');valid(value&&['none','black','blue','cyan','green','magenta','red','yellow','white','darkBlue','darkCyan','darkGreen','darkMagenta','darkRed','darkYellow','darkGray','lightGray'].includes(value),'Unsupported Word highlight color');style.writerHighlight=value as TextStyle['writerHighlight'];break;}
+      case 'vertAlign':{valid(!named,'Named vertical alignment is outside this profile');attrs(child,['w:val']);empty(child);const value=prop(child,'val');valid(value==='baseline'||value==='superscript'||value==='subscript','Unsupported vertical alignment');style.writerVerticalAlign=value;break;}
       case 'strike':{valid(!named,'Named strike toggle is outside this profile');style.writerStrike=toggled(child);break;}
       case 'shd':{
         valid(!named,'Named run shading is outside this profile');attrs(child,['w:val','w:fill','w:color']);empty(child);
@@ -555,6 +556,7 @@ function writeRunStyle(style:DeepReadonly<TextStyle>,styleId?:string):string{
     if(c===null)r+=tag('shd',{val:'nil'});
     else{valid(c.kind==='rgba'&&c.alpha===255,'Run shading requires opaque RGB');r+=tag('shd',{val:'clear',color:'auto',fill:[c.red,c.green,c.blue].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()});}
   }
+  if(style.writerVerticalAlign!==undefined)r+=tag('vertAlign',{val:style.writerVerticalAlign});
   if(style.runDirection!==undefined)r+=tag('rtl',{val:style.runDirection==='rtl'?1:0});
   const langs:Record<string,string>={};for(const [key,property] of [['val','language'],['eastAsia','eastAsiaLanguage'],['bidi','bidiLanguage']] as const)if(style[property]!==undefined)langs[key]=style[property]!;
   if(Object.keys(langs).length)r+=tag('lang',langs);

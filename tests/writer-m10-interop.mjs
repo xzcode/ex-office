@@ -25,6 +25,9 @@ s.execute(setWriterTablePadding(s.snapshot(),table.id,{left:160*635,right:160*63
 const img=read().sections[0].blocks.flatMap(p=>p.type==='paragraph'?p.runs:[]).find(r=>r.type==='image');
 assert.ok(img);
 s.execute(resizeInlineImageHeight(s.snapshot(),img.id,60*12700));
+const script=read().sections[0].blocks.find(p=>p.type==='paragraph'&&projectParagraph(p)==='H2O x2');
+assert.equal(script.runs[1].style.writerVerticalAlign,'subscript');assert.equal(script.runs[3].style.writerVerticalAlign,'superscript');
+s.execute(formatWriterRange(s.snapshot(),{anchor:{paragraphId:script.id,offset:5},focus:{paragraphId:script.id,offset:6}},{writerVerticalAlign:'baseline'},'m16-baseline'));
 const output=prepareWriterDocxSave(serializeDraft(read()),id,source);
 await writeFile(join(root,'m10-independent-edited.docx'),output);
 assert.deepEqual(await readFile(join(root,'m10-independent.docx')),source);
