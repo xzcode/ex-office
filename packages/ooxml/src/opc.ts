@@ -2,7 +2,7 @@
 // Original OPC graph implementation. ECMA-376 Part 2, 5th edition (2021),
 // §§6.2 (parts), 6.5 (relationships), 7 (ZIP mapping).
 // https://ecma-international.org/publications-and-standards/standards/ecma-376/
-import type { Element } from '@xmldom/xmldom';
+import type { Document, Element } from '@xmldom/xmldom';
 import { OfficeError } from '@office-ex/contracts';
 import { sha256 } from '@office-ex/core';
 import { bytesEqual,checkCancelled,containerLimits,type ContainerOptions } from './limits.js';
@@ -49,6 +49,21 @@ export interface OpcPackage {
 }
 interface OriginalPackage { partHashes: Map<string, string>; originalHash: string; hasMacros: boolean; hasSignatures: boolean }
 const originalParts = new WeakMap<OpcPackage, OriginalPackage>();
+// Retain at most one already validated worksheet DOM for a single pinned
+// inspection. Never reuse a DOM exposed to a caller or shared across reads.
+interface WorksheetInspection {path?:string;document?:Document}
+const inspectedWorksheets=new WeakMap<OpcPackage,{options:ContainerOptions;path:string;document:Document}>();
+/** Internal semantic adapter handoff. The exact bytes and the pinned
+ * options are checked before handing out the private, single-use DOM. */
+export function takeInspectedWorksheet(pkg:OpcPackage,path:string,options:ContainerOptions):Document|undefined{
+ const retained=inspectedWorksheets.get(pkg);
+ if(!retained||retained.path!==path||retained.options!==options)return undefined;
+ inspectedWorksheets.delete(pkg);
+ checkCancelled(options);
+ const part=pkg.parts.get(path),expected=originalParts.get(pkg)?.partHashes.get(path);
+ if(!part||!expected||sha256(part,{get cancelled(){return options.signal?.aborted??false;},throwIfCancelled:()=>checkCancelled(options)})!==expected)throw new OfficeError('conflict','Worksheet changed during inspection');
+ return retained.document;
+}
 function invalid(message: string): never { throw new OfficeError('invalid', message); }
 function asciiFold(value: string): string { return value.replace(/[A-Z]/g, c => c.toLowerCase()); }
 function attr(element: Element, name: string): string {
@@ -105,7 +120,7 @@ function validateContentType(type: string): void {
   // Office/OPC content types do not require MIME parameters in the M1 profile.
   if (!/^[!#$%&'*+.^_`|~0-9a-zA-Z-]+\/[!#$%&'*+.^_`|~0-9a-zA-Z-]+$/.test(type)) invalid('Invalid OPC content type');
 }
-function structure(parts: Map<string, Uint8Array>, options: ContainerOptions): Omit<OpcPackage, 'originalBytes'> {
+function structure(parts: Map<string, Uint8Array>, options: ContainerOptions, retained?:WorksheetInspection): Omit<OpcPackage, 'originalBytes'> {
   checkCancelled(options);
   const names = new Map<string, string>();
   for (const path of parts.keys()) {
@@ -151,6 +166,15 @@ function structure(parts: Map<string, Uint8Array>, options: ContainerOptions): O
     if (!type) invalid('OPC part has no content type');
     contentTypes.set(path, type);
   }
+  // Only the largest substantial worksheet is retained. All remaining
+  // parts still receive the full strict XML validation, then are released.
+  if(retained){
+    let size=256*1024-1;
+    for(const [path,type] of contentTypes){
+      const bytes=parts.get(path)!;
+      if(type==='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'&&bytes.length>size){size=bytes.length;retained.path=path;}
+    }
+  }
   const relationships = new Map<string, OpcRelationship[]>();
   let externalRelationships = 0, hasMacros = false, hasSignatures = false;
   for (const [path, type] of contentTypes) {
@@ -189,7 +213,10 @@ function structure(parts: Map<string, Uint8Array>, options: ContainerOptions): O
     } else {
       if (type === REL_CONTENT_TYPE) invalid('Misnamed relationship part');
       // Validate all XML parts, including untouched unknown extensions. Preserve original bytes.
-      if (/\+xml$|\/xml$/i.test(type)) parseXml(parts.get(path)!, options);
+      if (/\+xml$|\/xml$/i.test(type)) {
+        const xml=parseXml(parts.get(path)!, options);
+        if(retained?.path===path)retained.document=xml;
+      }
     }
   }
   const officeRelationships = (relationships.get('') ?? []).filter(rel => rel.type === OFFICE_REL || rel.type === STRICT_OFFICE_REL);
@@ -209,10 +236,12 @@ function structure(parts: Map<string, Uint8Array>, options: ContainerOptions): O
 }
 
 /** This opens the container graph only. It never claims semantic document edit support. */
-function readOpcFresh(bytes:Uint8Array,options:ContainerOptions):OpcPackage{
-  const parts=readZip(bytes,options),result:OpcPackage={...structure(parts,options),originalBytes:Uint8Array.from(bytes)};
+function readOpcFresh(bytes:Uint8Array,options:ContainerOptions,retainWorksheet=false):OpcPackage{
+  const retained:WorksheetInspection|undefined=retainWorksheet?{}:undefined;
+  const parts=readZip(bytes,options),result:OpcPackage={...structure(parts,options,retained),originalBytes:Uint8Array.from(bytes)};
   const cancellation = { get cancelled() { return options.signal?.aborted ?? false; }, throwIfCancelled: () => checkCancelled(options) };
   originalParts.set(result, { partHashes: new Map([...parts].map(([path, value]) => [path, sha256(value, cancellation)])), originalHash: sha256(result.originalBytes, cancellation), hasMacros: result.hasMacros, hasSignatures: result.hasSignatures });
+  if(result.kind==='xlsx'&&retained?.path&&retained.document)inspectedWorksheets.set(result,{options,path:retained.path,document:retained.document});
   return result;
 }
 export interface OpcInspectionSummary{
@@ -237,9 +266,9 @@ const inspectionScopes=new WeakMap<ContainerOptions,OpcPackage>();
  * Once consumed, a later fallback must validate from scratch. */
 export function prepareOpcInspection(bytes:Uint8Array,options:ContainerOptions={}):{summary:OpcInspectionSummary;options:ContainerOptions;release():void}{
  const pinned:ContainerOptions=Object.freeze({limits:Object.freeze(containerLimits(options)),signal:options.signal});
- const pkg=readOpcFresh(bytes,pinned);
+ const pkg=readOpcFresh(bytes,pinned,true);
  inspectionScopes.set(pinned,pkg);
- return {summary:summarizeOpc(pkg),options:pinned,release:()=>{inspectionScopes.delete(pinned);}};
+ return {summary:summarizeOpc(pkg),options:pinned,release:()=>{inspectionScopes.delete(pinned);inspectedWorksheets.delete(pkg);}};
 }
 export function openOpc(bytes:Uint8Array,options:ContainerOptions={}):OpcPackage{
  const pkg=inspectionScopes.get(options);

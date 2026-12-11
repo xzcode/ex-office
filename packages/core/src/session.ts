@@ -29,6 +29,25 @@ export interface TransactionResult {
 interface HistoryEntry { readonly forward: readonly PatchOperation[]; readonly inverse: readonly PatchOperation[]; readonly before: string; readonly after: string; readonly bytes: number; readonly featureId: string }
 export interface SessionOptions { readonly saved?: boolean; readonly capabilities?: SessionCapabilities; readonly historyItems?: number; readonly historyBytes?: number }
 
+/** Provenance of a committed immutable root, not caller-provided hints.
+ * Weak references do not keep old large worksheet maps alive. A single
+ * adjacent transaction is enough for the acknowledged worker revision.
+ * Public previews and arbitrary clones never register provenance. */
+interface CommittedChange {
+ readonly previous:WeakRef<OfficeDocument>;
+ readonly paths:readonly ModelPath[];
+}
+const committedChanges=new WeakMap<object,CommittedChange>();
+function recordCommittedChange(previous:OfficeDocument,next:OfficeDocument,operations:readonly PatchOperation[]):void{
+ if(previous===next)return;
+ committedChanges.set(next,{previous:new WeakRef(previous),paths:Object.freeze(operations.map(op=>Object.freeze([...op.path])))});
+}
+export function committedPathsBetween(previous:object,next:object):readonly ModelPath[]|undefined{
+ const entry=committedChanges.get(next);
+ return entry?.previous.deref()===previous?entry.paths:undefined;
+}
+
+
 function sameData(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameData(item, b[index]));
@@ -91,7 +110,17 @@ function applyPatch(root: OfficeDocument, patch: PatchOperation): { document: Of
   if (exists && sameData(before, patch.value)) return { document: root };
   return { document: replaceAt(root, patch.path, cloneData(patch.value)) as OfficeDocument, inverse: exists ? { op: 'set', path: patch.path, value: before } : { op: 'delete', path: patch.path } };
 }
-function applyBatch(document: OfficeDocument, operations: readonly PatchOperation[]): { document: OfficeDocument; forward: PatchOperation[]; inverse: PatchOperation[] } {
+/** A narrow shape-preserving edit to an already validated, deeply frozen
+ * workbook cannot change any cross-cell constraints or structural budgets.
+ * Styled cells, text, formulas, insertions, deletions and structural edits
+ * continue through full document validation. Never use this for preview
+ * snapshots or other caller-supplied documents. */
+function isSimpleNumberCell(value:unknown):boolean{
+ if(!isRecord(value)||Object.keys(value).length!==1||!Object.hasOwn(value,'value'))return false;
+ const scalar=value.value;
+ return isRecord(scalar)&&Object.keys(scalar).length===2&&Object.hasOwn(scalar,'kind')&&Object.hasOwn(scalar,'value')&&scalar.kind==='number'&&typeof scalar.value==='number'&&Number.isFinite(scalar.value);
+}
+function applyBatch(document: OfficeDocument, operations: readonly PatchOperation[], trustedSession=false): { document: OfficeDocument; forward: PatchOperation[]; inverse: PatchOperation[] } {
   let next = document;
   const forward: PatchOperation[] = []; const inverse: PatchOperation[] = [];
   // Coalesce consecutive direct edits to one sheet's cell map. Clone the
@@ -99,6 +128,11 @@ function applyBatch(document: OfficeDocument, operations: readonly PatchOperatio
   // at individual-cell granularity. Every patch is still checked and the
   // complete candidate is validated before committing.
   const directCell=(operation:PatchOperation)=>operation.op!=='splice'&&operation.path.length===4&&operation.path[0]==='sheets'&&typeof operation.path[1]==='number'&&operation.path[2]==='cells'&&typeof operation.path[3]==='string';
+  const numericOnly=trustedSession&&document.kind==='sheets'&&operations.length>0&&operations.every(op=>{
+    if(op.op!=='set'||!directCell(op))return false;
+    const sheet=document.sheets[op.path[1] as number],key=op.path[3] as string;
+    return !!sheet&&Object.hasOwn(sheet.cells,key)&&isSimpleNumberCell(sheet.cells[key])&&isSimpleNumberCell(op.value);
+  });
   for(let i=0;i<operations.length;){
     const operation=operations[i]!;assertOperation(operation);
     if(next.kind==='sheets'&&directCell(operation)){
@@ -114,12 +148,12 @@ function applyBatch(document: OfficeDocument, operations: readonly PatchOperatio
           delete copy[key];inverse.push({op:'set',path:patch.path,value:before});
         }else if(patch.op==='set'){
           if(exists&&sameData(before,patch.value))continue;
-          copy[key]=cloneData(patch.value);
+          copy[key]=numericOnly?copyValidatedFrozen(patch.value):cloneData(patch.value);
           inverse.push(exists?{op:'set',path:patch.path,value:before}:{op:'delete',path:patch.path});
         }else throw new Error('Unexpected cell splice');
         forward.push(cloneData(patch));changed=true;
       }
-      if(changed)next=replaceAt(next,parentPath,copy) as OfficeDocument;
+      if(changed)next=replaceAt(next,parentPath,numericOnly?Object.freeze(copy):copy) as OfficeDocument;
       i=j;
     }else{
       const result=applyPatch(next,operation);
@@ -128,9 +162,11 @@ function applyBatch(document: OfficeDocument, operations: readonly PatchOperatio
     }
   }
   inverse.reverse();
-  if (sameData(document, next)) return { document, forward: [], inverse: [] };
-  // Candidate state is detached by structural sharing. Validation cannot alter live state.
-  validateDocument(next);
+  if (!forward.length || (forward.length>1&&sameData(document, next))) return { document, forward: [], inverse: [] };
+  // Candidate state is detached by structural sharing. Only finite numeric
+  // scalar substitutions of identical shape in a known-valid session can
+  // use the proof above; all other edits still validate the whole candidate.
+  if(!numericOnly)validateDocument(next);
   if(document.kind==='writer'&&next.kind==='writer'){
     assert(sameData(writerBookmarkAnchors(document),writerBookmarkAnchors(next)),'unsupported','Source bookmark anchors cannot be removed, moved or duplicated');
     assert(sameData(writerEmbeddedWorkbookAnchors(document),writerEmbeddedWorkbookAnchors(next)),'unsupported','Source embedded workbooks cannot be removed, moved, resized or duplicated');
@@ -147,6 +183,23 @@ export function previewModelPatch(snapshot:DocumentSnapshot,command:DocumentComm
   return {...snapshot,document:candidate.document};
 }
 
+/** Only called after full model validation. Copy and deeply freeze in one
+ * traversal, avoiding intermediate entry pairs and a second large graph walk.
+ * Never adopt caller-owned mutable or merely shallow-frozen objects. */
+function copyValidatedFrozen<T>(value:T):T{
+ if(Array.isArray(value)){
+  const copy:unknown[]=new Array(value.length);
+  for(let i=0;i<value.length;i++)copy[i]=copyValidatedFrozen(value[i]);
+  return Object.freeze(copy) as T;
+ }
+ if(isRecord(value)){
+  const copy:Record<string,unknown>={};
+  for(const key of Object.keys(value))copy[key]=copyValidatedFrozen(value[key]);
+  return Object.freeze(copy) as T;
+ }
+ return value;
+}
+
 /** A single document authority; history retains deltas, not whole-document snapshots. */
 export class DocumentSession {
   #document: OfficeDocument; #revision = 0; #contentCounter = 0; #contentId: string;
@@ -155,7 +208,7 @@ export class DocumentSession {
   #saveCounter = 0; #activeSave: SaveTicket | undefined;
   #closed = false;
   constructor(document: unknown, options: SessionOptions = {}) {
-    this.#document = freezeData(cloneData(validateDocument(document)));
+    this.#document = copyValidatedFrozen(validateDocument(document));
     this.#contentId = `${this.#document.documentId}:content:0`;
     this.#lastSavedContentId = options.saved ? this.#contentId : null;
     this.#historyItems = options.historyItems ?? 200; this.#historyBytes = options.historyBytes ?? 64 * 1024 * 1024;
@@ -227,14 +280,14 @@ export class DocumentSession {
         newImages.add(id);
       }
     }
-    const batch = applyBatch(this.#document, operations);
+    const batch = applyBatch(this.#document, operations,true);
     if (batch.forward.length === 0) return this.#result(false);
     const bytes = new TextEncoder().encode(JSON.stringify([batch.forward, batch.inverse])).byteLength;
     assert(bytes <= this.#historyBytes, 'limit', 'Edit exceeds the undo history budget');
     const after = `${this.documentId}:content:${this.#contentCounter + 1}`;
     const entry: HistoryEntry = freezeData({ forward: batch.forward, inverse: batch.inverse, before: this.#contentId, after, bytes, featureId });
     // Commit only after every operation, schema, permission, and history check succeeds.
-    this.#document = freezeData(batch.document); this.#revision++; this.#contentCounter++; this.#contentId = after;
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#revision++; this.#contentCounter++; this.#contentId = after;
     this.#future = []; this.#past.push(entry);
     while (this.#past.length > this.#historyItems || this.historyUsage.bytes > this.#historyBytes) this.#past.shift();
     return this.#result(true, batch.forward, batch.inverse);
@@ -243,16 +296,16 @@ export class DocumentSession {
     this.#assertOpen(); assert(this.#capabilities.canEdit, 'unsupported', 'Read-only document'); assert(expectedRevision === this.#revision, 'conflict', 'Stale undo request');
     const entry = this.#past[this.#past.length - 1]; if (!entry) return this.#result(false);
     this.#assertEditable(entry.featureId);
-    const batch = applyBatch(this.#document, entry.inverse);
-    this.#document = freezeData(batch.document); this.#past.pop(); this.#future.push(entry); this.#revision++; this.#contentId = entry.before;
+    const batch = applyBatch(this.#document, entry.inverse,true);
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#past.pop(); this.#future.push(entry); this.#revision++; this.#contentId = entry.before;
     return this.#result(true, entry.inverse, entry.forward);
   }
   redo(expectedRevision = this.#revision): TransactionResult {
     this.#assertOpen(); assert(this.#capabilities.canEdit, 'unsupported', 'Read-only document'); assert(expectedRevision === this.#revision, 'conflict', 'Stale redo request');
     const entry = this.#future[this.#future.length - 1]; if (!entry) return this.#result(false);
     this.#assertEditable(entry.featureId);
-    const batch = applyBatch(this.#document, entry.forward);
-    this.#document = freezeData(batch.document); this.#future.pop(); this.#past.push(entry); this.#revision++; this.#contentId = entry.after;
+    const batch = applyBatch(this.#document, entry.forward,true);
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#future.pop(); this.#past.push(entry); this.#revision++; this.#contentId = entry.after;
     return this.#result(true, entry.forward, entry.inverse);
   }
   beginSave(): SaveTicket {

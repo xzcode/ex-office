@@ -77,8 +77,12 @@ function lexicalAttributes(text: string, count: () => void): [string, string][] 
 }
 const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
-function attributeNamespaces(attributes: [string, string][], parent: ReadonlyMap<string, string> | undefined): Map<string, string> {
-  const scope = new Map(parent ?? [['xml', XML_NAMESPACE]]), raw = new Set<string>(), expanded = new Set<string>();
+const ROOT_XML_SCOPE:ReadonlyMap<string,string>=new Map([['xml',XML_NAMESPACE]]);
+function attributeNamespaces(attributes: [string, string][], parent: ReadonlyMap<string, string> | undefined): ReadonlyMap<string, string> {
+  const inherited=parent??ROOT_XML_SCOPE;
+  if(!attributes.length)return inherited;
+  let scope:ReadonlyMap<string,string>=inherited, declarations:Map<string,string>|undefined;
+  const raw = new Set<string>(), expanded = new Set<string>();
   for (const [name, value] of attributes) {
     if (raw.has(name)) invalid('Duplicate XML attribute');
     raw.add(name);
@@ -86,7 +90,8 @@ function attributeNamespaces(attributes: [string, string][], parent: ReadonlyMap
       const prefix = name === 'xmlns' ? '' : name.slice(6);
       if (prefix === 'xmlns' || prefix.includes(':') || (prefix && !value) ||
           (prefix === 'xml' && value !== XML_NAMESPACE) || (prefix !== 'xml' && value === XML_NAMESPACE) || value === XMLNS_NAMESPACE) invalid('Invalid XML namespace binding');
-      scope.set(prefix, value);
+      if(!declarations){declarations=new Map(inherited);scope=declarations;}
+      declarations.set(prefix, value);
     }
   }
   for (const [name] of attributes) {
@@ -103,7 +108,7 @@ function attributeNamespaces(attributes: [string, string][], parent: ReadonlyMap
 }
 /** A bounded lexical pass precedes DOM allocation, including comments and attributes. */
 function preflightXml(text: string, options: ContainerOptions): void {
-  const limits = containerLimits(options), stack: string[] = [], namespaces: Map<string, string>[] = [];
+  const limits = containerLimits(options), stack: string[] = [], namespaces: ReadonlyMap<string, string>[] = [];
   let nodes = 0, roots = 0;
   const count = (): void => { if (++nodes > limits.maxXmlNodes) throw new OfficeError('limit', 'XML node budget exceeded'); };
   const declaration = /^<\?xml\s+[^?]*encoding\s*=\s*(['"])([^'"]+)\1[^?]*\?>/.exec(text);
@@ -191,13 +196,13 @@ export function parseXml(source: Uint8Array | string, options: ContainerOptions 
       const element = node as Element;
       if (element.namespaceURI === 'http://www.w3.org/2001/XInclude') throw new OfficeError('unsafe', 'XInclude is forbidden');
       if (element.prefix && !element.namespaceURI) invalid('Unbound XML namespace prefix');
-      const attributeNames = new Set<string>();
+      const attributeNames = element.attributes.length>1?new Set<string>():undefined;
       for (let i = 0; i < element.attributes.length; i++) {
         const attribute = element.attributes.item(i)!;
         if (attribute.prefix && !attribute.namespaceURI) invalid('Unbound XML attribute namespace prefix');
         const name = `${attribute.namespaceURI ?? ''}\0${attribute.localName}`;
-        if (attributeNames.has(name)) invalid('Duplicate XML expanded attribute name');
-        attributeNames.add(name);
+        if (attributeNames?.has(name)) invalid('Duplicate XML expanded attribute name');
+        attributeNames?.add(name);
       }
     }
     for (let child = node.lastChild; child; child = child.previousSibling) stack.push(child);

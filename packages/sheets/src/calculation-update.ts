@@ -2,7 +2,7 @@
 /** Revision-bound, value-only workbook transport for a dedicated local worker.
  * No calculation result or worker delta mutates the live document model. */
 import {assert} from '@office-ex/contracts';
-import type {CellValue} from '@office-ex/core';
+import {committedPathsBetween,validateCell,assertPlainData,type CellValue} from '@office-ex/core';
 import type {CalculationWorkbook,WorkbookSnapshot} from './calculation.js';
 export interface CalculationVersion {readonly revision:number;readonly document:CalculationWorkbook}
 export type CalculationUpdate=
@@ -22,11 +22,35 @@ export function createCalculationUpdate(previous:CalculationVersion|undefined,do
  const before=previous?.document;
  if(!previous||!before||before.documentId!==document.documentId||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name))return full(document,revision);
  const sheets:{id:string;changes:[string,CellValue|null][]}[]=[];
+ // Use only provenance issued by the immutable session authority, and only
+ // for an adjacent acknowledged root. Structural edits and caller-created
+ // snapshots must continue to use the complete comparison below.
+ const paths=previous.revision+1===revision?committedPathsBetween(before,document):undefined;
+ if(paths?.every(p=>p.length===4&&p[0]==='sheets'&&typeof p[1]==='number'&&p[2]==='cells'&&typeof p[3]==='string')){
+  const keys=new Map<number,Set<string>>();
+  for(const p of paths){const index=p[1] as number,list=keys.get(index)??new Set<string>();list.add(p[3] as string);keys.set(index,list);}
+  for(const [i,list]of [...keys].sort(([a],[b])=>a-b)){
+   const sheet=document.sheets[i]!,old=before.sheets[i]!,changes:[string,CellValue|null][]=[];
+   for(const key of list){
+    const next=sheet.cells[key]?.value,prior=old.cells[key]?.value;
+    if(next===undefined){if(prior!==undefined)changes.push([key,null]);}
+    else if(!sameValue(prior,next))changes.push([key,next]);
+   }
+   if(changes.length)sheets.push({id:sheet.id,changes});
+  }
+  return {kind:'delta',revision,baseRevision:previous.revision,documentId:document.documentId,sheets};
+ }
  for(const [i,sheet]of document.sheets.entries()){
   const old=before.sheets[i]!;if(old.cells===sheet.cells)continue;
   const changes:[string,CellValue|null][]=[];
-  for(const [key,cell]of Object.entries(sheet.cells))if(!sameValue(old.cells[key]?.value,cell.value))changes.push([key,cell.value]);
-  for(const key of Object.keys(old.cells))if(!Object.hasOwn(sheet.cells,key))changes.push([key,null]);
+  const keys=Object.keys(sheet.cells),oldKeys=Object.keys(old.cells);let added=false;
+  for(const key of keys){
+   const cell=sheet.cells[key]!,prior=old.cells[key];
+   if(cell===prior)continue; // immutable snapshots share unchanged cell identities
+   if(!Object.hasOwn(old.cells,key))added=true;
+   if(!sameValue(prior?.value,cell.value))changes.push([key,cell.value]);
+  }
+  if(added||keys.length!==oldKeys.length)for(const key of oldKeys)if(!Object.hasOwn(sheet.cells,key))changes.push([key,null]);
   if(changes.length)sheets.push({id:sheet.id,changes});
  }
  return {kind:'delta',revision,baseRevision:previous.revision,documentId:document.documentId,sheets};
@@ -51,4 +75,73 @@ export function applyCalculationUpdate(previous:CalculationVersion|undefined,upd
   return {...sheet,cells};
  });
  return {document:{...doc,sheets},revision:update.revision};
+}
+
+
+export interface PackedCalculationSheet {
+ readonly id:string;readonly name:string;
+ /** Pairs [row-major zero-based coordinate, finite numeric value]. The
+  * maximum spreadsheet address is <2^34, exactly representable by Float64. */
+ readonly numbers:Float64Array;
+ readonly other:readonly (readonly [string,Exclude<CellValue,{kind:'number'}>])[];
+}
+export interface PackedCalculationFull {
+ readonly kind:'packed-full';readonly revision:number;readonly documentId:string;
+ readonly sheets:readonly PackedCalculationSheet[];
+}
+export type WorkerCalculationUpdate=CalculationUpdate|PackedCalculationFull;
+const WIDTH=16384,HEIGHT=1048576,PACKED_CELL_LIMIT=1000000;
+/** Large numeric workbooks use transferable buffers. No styling or original
+ * data is detached: these buffers are newly allocated for this message. */
+export function createWorkerCalculationUpdate(previous:CalculationVersion|undefined,document:WorkbookSnapshot,revision:number):WorkerCalculationUpdate{
+ const before=previous?.document;
+ if(previous&&before&&before.documentId===document.documentId&&previous.revision<revision&&before.sheets.length===document.sheets.length&&before.sheets.every((s,i)=>s.id===document.sheets[i]?.id&&s.name===document.sheets[i]?.name))
+  return createCalculationUpdate(previous,document,revision);
+ const sheets:PackedCalculationSheet[]=[];
+ let total=0;
+ for(const sheet of document.sheets){
+  const keys=Object.keys(sheet.cells);
+  total+=keys.length;assert(total<=PACKED_CELL_LIMIT,'limit','Calculation transport cell budget exceeded');
+  let count=0;for(const key of keys)if(sheet.cells[key]!.value.kind==='number')count++;
+  const numbers=new Float64Array(count*2),other:[string,Exclude<CellValue,{kind:'number'}>][]=[];
+  let offset=0;
+  for(const key of keys){
+   const value=sheet.cells[key]!.value;
+   if(value.kind!=='number'){other.push([key,value]);continue;}
+   const colon=key.indexOf(':'),r=Number(key.slice(0,colon)),c=Number(key.slice(colon+1));
+   assert(Number.isSafeInteger(r)&&r>=1&&r<=HEIGHT&&Number.isSafeInteger(c)&&c>=1&&c<=WIDTH&&Number.isFinite(value.value),'invalid','Invalid numeric transport cell');
+   numbers[offset++]=(r-1)*WIDTH+c-1;numbers[offset++]=value.value;
+  }
+  sheets.push({id:sheet.id,name:sheet.name,numbers,other});
+ }
+ return {kind:'packed-full',documentId:document.documentId,revision,sheets};
+}
+/** Worker boundary: validate the packed shape, coordinates, finite numbers
+ * and duplicate cells before constructing a value-only workbook. */
+export function unpackWorkerCalculationUpdate(update:WorkerCalculationUpdate):CalculationUpdate{
+ if(update.kind!=='packed-full')return update;
+ assert(Number.isSafeInteger(update.revision)&&update.revision>=0&&typeof update.documentId==='string','invalid','Invalid packed calculation revision');
+ assert(Array.isArray(update.sheets)&&update.sheets.length>0,'invalid','Invalid packed sheets');
+ let count=0;const ids=new Set<string>();
+ const sheets=update.sheets.map(sheet=>{
+  assert(typeof sheet.id==='string'&&typeof sheet.name==='string'&&!ids.has(sheet.id),'invalid','Invalid packed sheet identity');ids.add(sheet.id);
+  assert(sheet.numbers instanceof Float64Array&&sheet.numbers.length%2===0&&Array.isArray(sheet.other),'invalid','Invalid packed cell buffers');
+  count+=sheet.numbers.length/2+sheet.other.length;assert(count<=PACKED_CELL_LIMIT,'limit','Calculation transport cell budget exceeded');
+  const cells:Record<string,{value:CellValue}>={};
+  for(let i=0;i<sheet.numbers.length;i+=2){
+   const index=sheet.numbers[i]!,value=sheet.numbers[i+1]!;
+   assert(Number.isSafeInteger(index)&&index>=0&&index<WIDTH*HEIGHT&&Number.isFinite(value),'invalid','Invalid packed number');
+   const key=(Math.floor(index/WIDTH)+1)+':'+(index%WIDTH+1);
+   assert(!Object.hasOwn(cells,key),'invalid','Duplicate packed cell');cells[key]={value:{kind:'number',value}};
+  }
+  for(const [key,value]of sheet.other){
+   const m=/^([1-9]\d{0,6}):([1-9]\d{0,4})$/.exec(key);
+   assert(m&&Number(m[1])<=HEIGHT&&Number(m[2])<=WIDTH&&!Object.hasOwn(cells,key),'invalid','Invalid or duplicate packed cell');
+   assert(value&&['blank','string','boolean','error','formula'].includes(value.kind),'invalid','Invalid packed scalar type');
+   assertPlainData(value);validateCell({value});
+   cells[key]={value};
+  }
+  return {id:sheet.id,name:sheet.name,cells};
+ });
+ return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,sheets}};
 }
