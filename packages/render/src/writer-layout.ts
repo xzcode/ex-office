@@ -47,8 +47,16 @@ function breakBetween(a:Glyph,b:Glyph|undefined):boolean{
 function budget(value:number|undefined,fallback:number,maximum:number):number{
   const n=value??fallback;assert(Number.isSafeInteger(n)&&n>0&&n<=maximum,'invalid','Invalid Writer layout budget');return n;
 }
+/** Approximate Word's automatic script sizing for the local preview.
+ * The actual WordprocessingML vertAlign and original font size are retained. */
+export function writerScriptMetrics(style:DeepReadonly<TextStyle>):{size:number;shift:number}{
+  const size=style.fontSize??152400,mode=style.writerVerticalAlign;
+  if(mode==='superscript'||mode==='subscript')return {size:Math.max(1,Math.round(size*.65)),shift:Math.round(size*(mode==='superscript'?.33:-.20))};
+  return {size,shift:0};
+}
 function requestFor(provider:FontMetrics,text:string,style:DeepReadonly<TextStyle>,warnings:Set<string>){
-  const measured=measureText(provider,text,style,'ltr');
+  const script=writerScriptMetrics(style);
+  const measured=measureText(provider,text,script.shift?{...style,fontSize:script.size}:style,'ltr');
   for(const d of measured.diagnostics)warnings.add(d.code);
   // Actual family is retained for the draw path; never modify the original font name.
   return {metrics:measured.metrics,request:{...measured.request,family:measured.metrics.actualFamily}};
@@ -212,7 +220,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
         const width=tokens.reduce((sum,g)=>sum+g.advance,0);
         const picturesOnly=tokens.length>0&&tokens.every(g=>g.kind==='image');
         let ascent=picturesOnly?0:Math.ceil((style.fontSize??152400)*0.8),descent=picturesOnly?0:Math.ceil((style.fontSize??152400)*0.2);
-        for(const g of tokens){if(g.image){assert(g.advance<=usable,'unsupported','Inline image exceeds paragraph width');ascent=Math.max(ascent,g.ascent);}else{ascent=Math.max(ascent,g.ascent,Math.ceil(g.request.size*0.8));descent=Math.max(descent,g.descent,Math.ceil(g.request.size*0.2));}}
+        for(const g of tokens){if(g.image){assert(g.advance<=usable,'unsupported','Inline image exceeds paragraph width');ascent=Math.max(ascent,g.ascent);}else{const shift=writerScriptMetrics(g.style).shift;ascent=Math.max(ascent,g.ascent+shift,Math.ceil(g.request.size*0.8)+shift);descent=Math.max(descent,g.descent-shift,Math.ceil(g.request.size*0.2)-shift);}}
         const natural=Math.max(picturesOnly?0:minimum,ascent+descent);
         if(style.lineHeight!==undefined&&style.lineHeight<natural)warnings.add('writer.exact-lineheight-limited');
         const height=Math.max(natural,Math.ceil(natural*(style.lineMultiple??240)/240),style.lineHeight??0,style.minLineHeight??0);
@@ -489,10 +497,11 @@ export function layoutRunningStories(model:DeepReadonly<WriterDocument>,pages:re
           const run=resolveTextStyle(style,model.styles,[],paragraph.runStyle??{}).style;
           const measured=requestFor(provider,text,run,warnings),advance=measured.metrics.advance;
           assert(advance<=geometry.bodyWidth-Math.max(0,geometry.first),'unsupported','Running story paragraph must fit one line');
-          height=Math.ceil(Math.max(measured.metrics.ascent+measured.metrics.descent,(run.fontSize??152400)*1.55,style.lineHeight??0,style.minLineHeight??0));
+          const shift=writerScriptMetrics(run).shift,ascent=Math.max(0,measured.metrics.ascent+shift),descent=Math.max(0,measured.metrics.descent-shift);
+          height=Math.ceil(Math.max(ascent+descent,(run.fontSize??152400)*1.55,style.lineHeight??0,style.minLineHeight??0));
           const available=geometry.bodyWidth-Math.max(0,geometry.first),offset=style.alignment==='center'?(available-advance)/2:style.alignment==='end'?available-advance:0;
           fragment={text,x:x+geometry.padLeft+Math.max(0,geometry.first)+offset,width:advance,request:measured.request,style:run};
-          baseline=height/2+(measured.metrics.ascent-measured.metrics.descent)/2;
+          baseline=height/2+(ascent-descent)/2;
         }
         const y=total+before;total+=before+height+after;
         // Blank paragraphs occupy their measured vertical space but need
