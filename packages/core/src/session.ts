@@ -29,6 +29,25 @@ export interface TransactionResult {
 interface HistoryEntry { readonly forward: readonly PatchOperation[]; readonly inverse: readonly PatchOperation[]; readonly before: string; readonly after: string; readonly bytes: number; readonly featureId: string }
 export interface SessionOptions { readonly saved?: boolean; readonly capabilities?: SessionCapabilities; readonly historyItems?: number; readonly historyBytes?: number }
 
+/** Provenance of a committed immutable root, not caller-provided hints.
+ * Weak references do not keep old large worksheet maps alive. A single
+ * adjacent transaction is enough for the acknowledged worker revision.
+ * Public previews and arbitrary clones never register provenance. */
+interface CommittedChange {
+ readonly previous:WeakRef<OfficeDocument>;
+ readonly paths:readonly ModelPath[];
+}
+const committedChanges=new WeakMap<object,CommittedChange>();
+function recordCommittedChange(previous:OfficeDocument,next:OfficeDocument,operations:readonly PatchOperation[]):void{
+ if(previous===next)return;
+ committedChanges.set(next,{previous:new WeakRef(previous),paths:Object.freeze(operations.map(op=>Object.freeze([...op.path])))});
+}
+export function committedPathsBetween(previous:object,next:object):readonly ModelPath[]|undefined{
+ const entry=committedChanges.get(next);
+ return entry?.previous.deref()===previous?entry.paths:undefined;
+}
+
+
 function sameData(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameData(item, b[index]));
@@ -268,7 +287,7 @@ export class DocumentSession {
     const after = `${this.documentId}:content:${this.#contentCounter + 1}`;
     const entry: HistoryEntry = freezeData({ forward: batch.forward, inverse: batch.inverse, before: this.#contentId, after, bytes, featureId });
     // Commit only after every operation, schema, permission, and history check succeeds.
-    this.#document = freezeData(batch.document); this.#revision++; this.#contentCounter++; this.#contentId = after;
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#revision++; this.#contentCounter++; this.#contentId = after;
     this.#future = []; this.#past.push(entry);
     while (this.#past.length > this.#historyItems || this.historyUsage.bytes > this.#historyBytes) this.#past.shift();
     return this.#result(true, batch.forward, batch.inverse);
@@ -278,7 +297,7 @@ export class DocumentSession {
     const entry = this.#past[this.#past.length - 1]; if (!entry) return this.#result(false);
     this.#assertEditable(entry.featureId);
     const batch = applyBatch(this.#document, entry.inverse,true);
-    this.#document = freezeData(batch.document); this.#past.pop(); this.#future.push(entry); this.#revision++; this.#contentId = entry.before;
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#past.pop(); this.#future.push(entry); this.#revision++; this.#contentId = entry.before;
     return this.#result(true, entry.inverse, entry.forward);
   }
   redo(expectedRevision = this.#revision): TransactionResult {
@@ -286,7 +305,7 @@ export class DocumentSession {
     const entry = this.#future[this.#future.length - 1]; if (!entry) return this.#result(false);
     this.#assertEditable(entry.featureId);
     const batch = applyBatch(this.#document, entry.forward,true);
-    this.#document = freezeData(batch.document); this.#future.pop(); this.#past.push(entry); this.#revision++; this.#contentId = entry.after;
+    const previous=this.#document;this.#document = freezeData(batch.document);recordCommittedChange(previous,this.#document,batch.forward); this.#future.pop(); this.#past.push(entry); this.#revision++; this.#contentId = entry.after;
     return this.#result(true, entry.forward, entry.inverse);
   }
   beginSave(): SaveTicket {

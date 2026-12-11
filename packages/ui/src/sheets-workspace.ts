@@ -2,7 +2,7 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -65,7 +65,7 @@ function recalculate(host:SheetsHost, state2:SheetsViewState, force = false):voi
     running = { worker, documentId: snapshot.document.documentId, request: 0, revision: -1, busy: false, state: state2 };
   }
   const current = running, id = ++requestId,document=snapshot.document;
-  const update=createCalculationUpdate(current.previous,document,snapshot.revision);
+  const update=createWorkerCalculationUpdate(current.previous,document,snapshot.revision);
   current.request = id;
   current.revision = snapshot.revision;
   current.busy = true;
@@ -99,11 +99,12 @@ function recalculate(host:SheetsHost, state2:SheetsViewState, force = false):voi
     state2.onCalculation?.();
   }, 12e3);
   const sentValues=state2.cachedValues,sentSources=state2.cachedSources;
+  const transfers:Transferable[]=update.kind==='packed-full'?update.sheets.map(s=>s.numbers.buffer):[];
+  // Read counts before transferring (the newly allocated buffers detach).
+  state2.calculationTransport={kind:update.kind==='delta'?'delta':'full',changedCells:update.kind==='delta'?update.sheets.reduce((n,s)=>n+s.changes.length,0):update.kind==='packed-full'?update.sheets.reduce((n,s)=>n+s.numbers.length/2+s.other.length,0):update.document.sheets.reduce((n,s)=>n+Object.keys(s.cells).length,0)};
   current.worker.postMessage({id,revision:snapshot.revision,update,
-    ...(update.kind==='full'||current.sentValues!==sentValues?{cachedValues:sentValues??[]}:{}),
-    ...(update.kind==='full'||current.sentSources!==sentSources?{cachedSources:sentSources??[]}:{})});
-  // Testable diagnostics report actual transport shape, never document data.
-  state2.calculationTransport={kind:update.kind,changedCells:update.kind==='delta'?update.sheets.reduce((n,s)=>n+s.changes.length,0):update.document.sheets.reduce((n,s)=>n+Object.keys(s.cells).length,0)};
+    ...(update.kind!=='delta'||current.sentValues!==sentValues?{cachedValues:sentValues??[]}:{}),
+    ...(update.kind!=='delta'||current.sentSources!==sentSources?{cachedSources:sentSources??[]}:{})},transfers);
 }
 const styleColor = (color:Color|undefined) => color?.kind === "rgba" ? `rgba(${color.red},${color.green},${color.blue},${color.alpha / 255})` : "var(--text)";
 const rgb = (value:string):Color => ({ kind: "rgba", red: parseInt(value.slice(1, 3), 16), green: parseInt(value.slice(3, 5), 16), blue: parseInt(value.slice(5, 7), 16), alpha: 255 });
