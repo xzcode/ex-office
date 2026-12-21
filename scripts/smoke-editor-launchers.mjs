@@ -1,3 +1,4 @@
+import {verifyWriterM16Basics} from './writer-m16-basics-check.mjs';
 import {verifyM11Statistics,verifyM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
 import {verifyWriterEverydayFormatting} from './writer-format-check.mjs';
@@ -60,6 +61,7 @@ try{
  const evidence=[await open()];for(const editor of editorLaunchers)evidence.push(await open(editor));
  assert.equal(new Set(evidence.map(e=>e.pid)).size,4);assert.equal(new Set(evidence.map(e=>e.profile)).size,4);
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
+ await verifyWriterM16Basics(await apps.get('writer').firstWindow());console.log('PASS Writer caret typing formats and native superscript/subscript');
  await verifyWriterFind(await apps.get('writer').firstWindow());console.log('PASS Writer multi-paragraph search, replace and undo/redo');
  await verifyWriterEverydayFormatting(await apps.get('writer').firstWindow());console.log('PASS Writer change case, formatting, paragraph spacing and word count');
  await verifyWriterM10Completion(await apps.get('writer').firstWindow());console.log('PASS Writer outline, page settings, native highlight and table sizing');

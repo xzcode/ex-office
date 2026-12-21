@@ -81,7 +81,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Apply to all slides",
     "ribbonCommandSearch": "Find commands",
     "ribbonCommandPrompt": "Type a command name",
-    "ribbonCommandEmpty": "No available commands"
+    "ribbonCommandEmpty": "No available commands",
+    "writerSuperscript": "Superscript",
+    "writerSubscript": "Subscript"
   },
   "zh-CN": {
     "writerStrike": "删除线",
@@ -163,7 +165,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "应用到全部幻灯片",
     "ribbonCommandSearch": "查找命令",
     "ribbonCommandPrompt": "输入命令名称",
-    "ribbonCommandEmpty": "没有可用命令"
+    "ribbonCommandEmpty": "没有可用命令",
+    "writerSuperscript": "上标",
+    "writerSubscript": "下标"
   },
   "zh-TW": {
     "writerStrike": "刪除線",
@@ -245,7 +249,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "套用到全部投影片",
     "ribbonCommandSearch": "尋找命令",
     "ribbonCommandPrompt": "輸入命令名稱",
-    "ribbonCommandEmpty": "沒有可用命令"
+    "ribbonCommandEmpty": "沒有可用命令",
+    "writerSuperscript": "上標",
+    "writerSubscript": "下標"
   },
   "ja-JP": {
     "writerStrike": "取り消し線",
@@ -327,7 +333,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "すべてに適用",
     "ribbonCommandSearch": "コマンドの検索",
     "ribbonCommandPrompt": "コマンド名を入力",
-    "ribbonCommandEmpty": "利用可能なコマンドがありません"
+    "ribbonCommandEmpty": "利用可能なコマンドがありません",
+    "writerSuperscript": "上付き文字",
+    "writerSubscript": "下付き文字"
   },
   "ko-KR": {
     "writerStrike": "취소선",
@@ -409,7 +417,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "모든 슬라이드에 적용",
     "ribbonCommandSearch": "명령 찾기",
     "ribbonCommandPrompt": "명령 이름 입력",
-    "ribbonCommandEmpty": "사용 가능한 명령 없음"
+    "ribbonCommandEmpty": "사용 가능한 명령 없음",
+    "writerSuperscript": "위 첨자",
+    "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
     "writerStrike": "Barré",
@@ -491,7 +501,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Appliquer à toutes les diapositives",
     "ribbonCommandSearch": "Rechercher une commande",
     "ribbonCommandPrompt": "Saisir le nom de la commande",
-    "ribbonCommandEmpty": "Aucune commande disponible"
+    "ribbonCommandEmpty": "Aucune commande disponible",
+    "writerSuperscript": "Exposant",
+    "writerSubscript": "Indice"
   },
   "de-DE": {
     "writerStrike": "Durchgestrichen",
@@ -573,7 +585,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Auf alle Folien anwenden",
     "ribbonCommandSearch": "Befehle suchen",
     "ribbonCommandPrompt": "Befehlsnamen eingeben",
-    "ribbonCommandEmpty": "Keine verfügbaren Befehle"
+    "ribbonCommandEmpty": "Keine verfügbaren Befehle",
+    "writerSuperscript": "Hochgestellt",
+    "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
     "writerStrike": "Tachado",
@@ -655,7 +669,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Aplicar a todas las diapositivas",
     "ribbonCommandSearch": "Buscar comandos",
     "ribbonCommandPrompt": "Escribir nombre del comando",
-    "ribbonCommandEmpty": "No hay comandos disponibles"
+    "ribbonCommandEmpty": "No hay comandos disponibles",
+    "writerSuperscript": "Superíndice",
+    "writerSubscript": "Subíndice"
   },
   "pt-BR": {
     "writerStrike": "Tachado",
@@ -737,7 +753,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Aplicar a todos os slides",
     "ribbonCommandSearch": "Localizar comandos",
     "ribbonCommandPrompt": "Digite o nome do comando",
-    "ribbonCommandEmpty": "Nenhum comando disponível"
+    "ribbonCommandEmpty": "Nenhum comando disponível",
+    "writerSuperscript": "Sobrescrito",
+    "writerSubscript": "Subscrito"
   },
   "ru-RU": {
     "writerStrike": "Зачёркивание",
@@ -819,7 +837,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Применить ко всем слайдам",
     "ribbonCommandSearch": "Поиск команд",
     "ribbonCommandPrompt": "Введите имя команды",
-    "ribbonCommandEmpty": "Нет доступных команд"
+    "ribbonCommandEmpty": "Нет доступных команд",
+    "writerSuperscript": "Надстрочный",
+    "writerSubscript": "Подстрочный"
   },
   "it-IT": {
     "writerStrike": "Barrato",
@@ -901,7 +921,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Applica a tutte le diapositive",
     "ribbonCommandSearch": "Trova comandi",
     "ribbonCommandPrompt": "Digita il nome del comando",
-    "ribbonCommandEmpty": "Nessun comando disponibile"
+    "ribbonCommandEmpty": "Nessun comando disponibile",
+    "writerSuperscript": "Apice",
+    "writerSubscript": "Pedice"
   },
   "ar": {
     "writerStrike": "يتوسطه خط",
@@ -983,7 +1005,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "تطبيق على كل الشرائح",
     "ribbonCommandSearch": "البحث عن الأوامر",
     "ribbonCommandPrompt": "اكتب اسم الأمر",
-    "ribbonCommandEmpty": "لا توجد أوامر متاحة"
+    "ribbonCommandEmpty": "لا توجد أوامر متاحة",
+    "writerSuperscript": "مرتفع",
+    "writerSubscript": "منخفض"
   },
   "he-IL": {
     "writerStrike": "קו חוצה",
@@ -1065,7 +1089,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "החל על כל השקופיות",
     "ribbonCommandSearch": "חיפוש פקודות",
     "ribbonCommandPrompt": "הקלד שם פקודה",
-    "ribbonCommandEmpty": "אין פקודות זמינות"
+    "ribbonCommandEmpty": "אין פקודות זמינות",
+    "writerSuperscript": "כתב עילי",
+    "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
     "writerStrike": "काट-रेखा",
@@ -1147,7 +1173,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "सभी स्लाइड पर लागू करें",
     "ribbonCommandSearch": "आदेश खोजें",
     "ribbonCommandPrompt": "आदेश का नाम लिखें",
-    "ribbonCommandEmpty": "कोई उपलब्ध आदेश नहीं"
+    "ribbonCommandEmpty": "कोई उपलब्ध आदेश नहीं",
+    "writerSuperscript": "अधिलेख",
+    "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
     "writerStrike": "ขีดทับ",
@@ -1229,7 +1257,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "นำไปใช้กับทุกสไลด์",
     "ribbonCommandSearch": "ค้นหาคำสั่ง",
     "ribbonCommandPrompt": "พิมพ์ชื่อคำสั่ง",
-    "ribbonCommandEmpty": "ไม่มีคำสั่งที่ใช้ได้"
+    "ribbonCommandEmpty": "ไม่มีคำสั่งที่ใช้ได้",
+    "writerSuperscript": "ตัวยก",
+    "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
     "writerStrike": "Gạch ngang",
@@ -1311,7 +1341,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Áp dụng cho tất cả trang chiếu",
     "ribbonCommandSearch": "Tìm lệnh",
     "ribbonCommandPrompt": "Nhập tên lệnh",
-    "ribbonCommandEmpty": "Không có lệnh khả dụng"
+    "ribbonCommandEmpty": "Không có lệnh khả dụng",
+    "writerSuperscript": "Chỉ số trên",
+    "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
     "writerStrike": "Coret",
@@ -1393,7 +1425,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Terapkan ke semua slide",
     "ribbonCommandSearch": "Cari perintah",
     "ribbonCommandPrompt": "Ketik nama perintah",
-    "ribbonCommandEmpty": "Tidak ada perintah tersedia"
+    "ribbonCommandEmpty": "Tidak ada perintah tersedia",
+    "writerSuperscript": "Superskrip",
+    "writerSubscript": "Subskrip"
   },
   "ms-MY": {
     "writerStrike": "Garis lorek",
@@ -1475,7 +1509,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Guna pada semua slaid",
     "ribbonCommandSearch": "Cari perintah",
     "ribbonCommandPrompt": "Taip nama perintah",
-    "ribbonCommandEmpty": "Tiada perintah tersedia"
+    "ribbonCommandEmpty": "Tiada perintah tersedia",
+    "writerSuperscript": "Superskrip",
+    "writerSubscript": "Subskrip"
   },
   "tr-TR": {
     "writerStrike": "Üstü çizili",
@@ -1557,7 +1593,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Tüm slaytlara uygula",
     "ribbonCommandSearch": "Komut ara",
     "ribbonCommandPrompt": "Komut adını yazın",
-    "ribbonCommandEmpty": "Kullanılabilir komut yok"
+    "ribbonCommandEmpty": "Kullanılabilir komut yok",
+    "writerSuperscript": "Üst simge",
+    "writerSubscript": "Alt simge"
   },
   "nl-NL": {
     "writerStrike": "Doorhalen",
@@ -1639,7 +1677,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Op alle dia’s toepassen",
     "ribbonCommandSearch": "Opdrachten zoeken",
     "ribbonCommandPrompt": "Typ de opdrachtnaam",
-    "ribbonCommandEmpty": "Geen beschikbare opdrachten"
+    "ribbonCommandEmpty": "Geen beschikbare opdrachten",
+    "writerSuperscript": "Superscript",
+    "writerSubscript": "Subscript"
   },
   "pl-PL": {
     "writerStrike": "Przekreślenie",
@@ -1721,7 +1761,9 @@ export const m10Catalogs = {
     "slideTransitionAll": "Zastosuj do wszystkich slajdów",
     "ribbonCommandSearch": "Znajdź polecenia",
     "ribbonCommandPrompt": "Wpisz nazwę polecenia",
-    "ribbonCommandEmpty": "Brak dostępnych poleceń"
+    "ribbonCommandEmpty": "Brak dostępnych poleceń",
+    "writerSuperscript": "Indeks górny",
+    "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
     "writerStrike": "Закреслення",
@@ -1803,6 +1845,8 @@ export const m10Catalogs = {
     "slideTransitionAll": "Застосувати до всіх слайдів",
     "ribbonCommandSearch": "Знайти команди",
     "ribbonCommandPrompt": "Введіть назву команди",
-    "ribbonCommandEmpty": "Немає доступних команд"
+    "ribbonCommandEmpty": "Немає доступних команд",
+    "writerSuperscript": "Надрядковий",
+    "writerSubscript": "Підрядковий"
   }
 } as const;

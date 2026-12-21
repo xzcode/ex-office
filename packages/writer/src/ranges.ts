@@ -3,7 +3,7 @@
  * cell. A range must not cross a table, page break, nested cell or section. */
 import {assert} from '@office-ex/contracts';
 import {assertParagraphRange,patchCommand,cloneData,projectParagraph,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type Paragraph,type PatchOperation,type TextStyle,type Inline} from '@office-ex/core';
-import {locateParagraph,writerIdAllocator,sliceWriterRuns,templateAt,inserted,nonEmpty,validateWriterInsertion,formatParagraphRange,replaceParagraphRange} from './paragraphs.js';
+import {locateParagraph,writerIdAllocator,sliceWriterRuns,templateAt,typingTemplate,inserted,nonEmpty,validateWriterInsertion,formatParagraphRange,replaceParagraphRange} from './paragraphs.js';
 export interface WriterPoint {paragraphId:string;offset:number}
 export interface WriterRange {anchor:WriterPoint;focus:WriterPoint}
 export interface WriterRangeSegment {paragraphId:string;start:number;end:number;paragraph:DeepReadonly<Paragraph>}
@@ -30,15 +30,15 @@ export function writerRangeText(snapshot:DocumentSnapshot,range:WriterRange):str
     return projectParagraph({...cloneData(s.paragraph),runs:fragments});
   }).join('\n');
 }
-export function replaceWriterRange(snapshot:DocumentSnapshot,range:WriterRange,replacement:string,operationId:string):{command:DocumentCommand;caret:WriterPoint}{
+export function replaceWriterRange(snapshot:DocumentSnapshot,range:WriterRange,replacement:string,operationId:string,typingStyle?:TextStyle):{command:DocumentCommand;caret:WriterPoint}{
   const r=resolveWriterRange(snapshot,range);validateWriterInsertion(replacement);
   if(r.first.block===r.last.block&&!/[\r\n]/.test(replacement)){
-    return {command:replaceParagraphRange(snapshot,r.first.paragraph.id,r.start,r.end,replacement,operationId),caret:{paragraphId:r.first.paragraph.id,offset:r.start+replacement.length}};
+    return {command:replaceParagraphRange(snapshot,r.first.paragraph.id,r.start,r.end,replacement,operationId,typingStyle),caret:{paragraphId:r.first.paragraph.id,offset:r.start+replacement.length}};
   }
   assert(r.segments.every(s=>!s.paragraph.nativeBookmarks),'unsupported','Structural range editing across source bookmarks is not supported');
   const lines=replacement.replace(/\r\n?/g,'\n').split('\n');
   assert(lines.length<=10000,'limit','Pasted paragraph count exceeds budget');
-  const allocate=writerIdAllocator(operationId),used=new Set<string>(),template=templateAt(r.first.runs,r.start);
+  const allocate=writerIdAllocator(operationId),used=new Set<string>(),template=typingTemplate(templateAt(r.first.runs,r.start),typingStyle);
   const left=sliceWriterRuns(r.first.runs,0,r.start,used,allocate),right=sliceWriterRuns(r.last.runs,r.end,r.last.text.length,used,allocate);
   const paragraphs:Paragraph[]=[];
   for(let i=0;i<lines.length;i++){

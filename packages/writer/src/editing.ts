@@ -6,7 +6,7 @@ import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,wri
 import {locateParagraph,nonEmpty,templateAt,writerIdAllocator} from './paragraphs.js';
 import {resolveWriterRange,type WriterRange} from './ranges.js';
 
-const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'];
+const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
 
 /** Partition once, retaining zero-length runs and all atomic objects. The
  * selected text's grapheme-safe boundaries were already validated. */

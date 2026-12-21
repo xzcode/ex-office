@@ -7,14 +7,18 @@ import { bundledFontFamily } from '@office-ex/pdf';
 import {assert,EMU_PER_CSS_PIXEL,OfficeError} from '@office-ex/contracts';
 import {WRITER_HIGHLIGHTS,paragraphBoundaries,inlineText,resolveTextStyle,writerEffectiveStyle,type DeepReadonly,type Paragraph,type WriterDocument,type TextStyle,type Inline} from '@office-ex/core';
 import type {WriterParagraphShaper,NativeParagraphShape,WriterLine,WriterCaret,WriterImageBox,WriterVisualCluster} from '@office-ex/render';
-import {writerParagraphGeometry,fitWriterPreviewImage} from '@office-ex/render';
+import {writerParagraphGeometry,fitWriterPreviewImage,writerScriptMetrics} from '@office-ex/render';
 const PX=EMU_PER_CSS_PIXEL;
 const emu=(value:number)=>Math.round(value*PX);
 const px=(value:number)=>value/PX+'px';
 const generic=/^(sans-serif|serif|monospace|system-ui)$/;
 function fontFamily(value:string|undefined):string{return !value?'sans-serif':generic.test(value)?value:JSON.stringify(value)+', sans-serif';}
 function styleText(el:HTMLElement,style:DeepReadonly<TextStyle>):void{
-  el.style.fontFamily=[...new Set([style.fontAscii??style.fontFamily,style.fontHighAnsi,style.fontEastAsia,style.fontComplex].filter((v):v is string=>!!v))].map(v=>bundledFontFamily(v,style.language)).concat(bundledFontFamily(undefined,style.language)).join(', ');el.style.fontSize=px(style.fontSize??152400);
+  el.style.fontFamily=[...new Set([style.fontAscii??style.fontFamily,style.fontHighAnsi,style.fontEastAsia,style.fontComplex].filter((v):v is string=>!!v))].map(v=>bundledFontFamily(v,style.language)).concat(bundledFontFamily(undefined,style.language)).join(', ');const script=writerScriptMetrics(style);el.style.fontSize=px(script.size);
+  // Preserve the existing fixed-pitch top-aligned line boxes. Relative
+  // glyph positioning shifts ink without making the browser expand the
+  // line box or letting the later verticalAlign=top override script offset.
+  if(script.shift){el.style.position='relative';el.style.top=px(-script.shift);}
   el.style.fontWeight=style.bold?'700':'400';el.style.fontStyle=style.italic?'italic':'normal';
   el.style.textDecoration=[style.underline?'underline':'',style.writerStrike?'line-through':''].filter(Boolean).join(' ')||'none';
   const shade=style.writerShading;if(shade?.kind==='rgba')el.style.backgroundColor='rgb('+[shade.red,shade.green,shade.blue].join(',')+')';

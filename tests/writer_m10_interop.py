@@ -21,6 +21,11 @@ def run(directory):
     table.cell(1,0).text='C';table.cell(1,1).text='D'
     img=p/'picture.png';Image.new('RGB',(80,60),(64,128,192)).save(img)
     d.add_picture(str(img),width=Pt(120))
+    script=d.add_paragraph()
+    script.add_run('H')
+    script.add_run('2').font.subscript=True
+    script.add_run('O x')
+    script.add_run('2').font.superscript=True
     d.save(p/'m10-independent.docx')
     subprocess.run(['node','--import','tsx','tests/writer-m10-interop.mjs',str(p)],check=True)
     result=Document(p/'m10-independent-edited.docx')
@@ -33,6 +38,10 @@ def run(directory):
     assert [col.width for col in result.tables[0].columns]==[Pt(180),Pt(180)]
     assert [c.text for row in result.tables[0].rows for c in row.cells]==['A','B','C','D']
     assert result.inline_shapes[0].height==Pt(60) and result.inline_shapes[0].width==Pt(80)
+    script=result.paragraphs[-1]
+    assert script.text=='H2O x2'
+    assert script.runs[1].font.subscript is True
+    assert script.runs[3].font.superscript is False
     with ZipFile(p/'m10-independent.docx') as a,ZipFile(p/'m10-independent-edited.docx') as b:
         assert set(a.namelist())==set(b.namelist())
         for name in a.namelist():

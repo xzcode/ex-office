@@ -89,24 +89,35 @@ export function validateWriterInsertion(text:string):void{
   assertUnicode(text);assert(text.length<=1_000_000,'limit','Replacement exceeds text budget');
   assert(!text.includes(OBJECT_REPLACEMENT),'invalid','Inline object markers cannot be inserted as text');
 }
+/** A pending typing style is view state, not an empty document edit.
+ * Only the inserted text receives these direct character properties. */
+export function typingTemplate(template:ReadRun|undefined,style:TextStyle|undefined):ReadRun|undefined{
+  if(!style||!Object.keys(style).length)return template;
+  assertPlainData(style);validateTextStyle(style);
+  assert(Object.keys(style).every(k=>CHARACTER_KEYS.includes(k)),'unsupported','Only direct character properties are supported');
+  const next={...cloneData(template?.style??{}),...cloneData(style)};
+  if(style.fontFamily!==undefined)for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];
+  return {...(template??{id:'typing-template',type:'text' as const,text:''}),style:next};
+}
 /** Replace across runs; insertion inherits the preceding run (or first run at offset 0). */
-export function replaceParagraphRange(snapshot:DocumentSnapshot,paragraphId:string,start:number,end:number,replacement:string,operationId:string):DocumentCommand{
+export function replaceParagraphRange(snapshot:DocumentSnapshot,paragraphId:string,start:number,end:number,replacement:string,operationId:string,typingStyle?:TextStyle):DocumentCommand{
   const p=locate(snapshot,paragraphId);
   assertParagraphRange(p.paragraph,start,end);validateWriterInsertion(replacement);
   if(p.text.slice(start,end)===replacement)return patchCommand(snapshot,'WRT-03',[]);
+  const template=typingTemplate(templateAt(p.runs,start),typingStyle);
   // Typical typing inside one run keeps its ID and style instead of fragmenting the model.
   let cursor=0;
   for(let index=0;index<p.runs.length;index++){
     const run=p.runs[index]!,next=cursor+inlineText(run).length;
-    if(run.type==='text'&&start>=cursor&&end<=next){const value=run.text.slice(0,start-cursor)+replacement+run.text.slice(end-cursor);if(value.length<=1_000_000)return patchCommand(snapshot,'WRT-03',[{op:'set',path:[...p.parent,p.block,'runs',index,'text'],value}]);}
+    if(run.type==='text'&&start>=cursor&&end<=next&&(!typingStyle||JSON.stringify(run.style??{})===JSON.stringify(template?.style??{})&&run.styleId===template?.styleId)){const value=run.text.slice(0,start-cursor)+replacement+run.text.slice(end-cursor);if(value.length<=1_000_000)return patchCommand(snapshot,'WRT-03',[{op:'set',path:[...p.parent,p.block,'runs',index,'text'],value}]);}
     cursor=next;
   }
-  const allocate=allocator(operationId),used=new Set<string>(),template=templateAt(p.runs,start);
+  const allocate=allocator(operationId),used=new Set<string>();
   const left=sliceRuns(p.runs,0,start,used,allocate);
   const right=sliceRuns(p.runs,end,p.text.length,used,allocate);
   return runPatch(snapshot,p,nonEmpty([...left,...(replacement?[inserted(template,replacement,allocate)]:[]),...right],template,allocate));
 }
-const CHARACTER_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight'];
+const CHARACTER_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
 /** Split affected runs at grapheme-safe range endpoints and apply direct character style. */
 export function formatParagraphRange(snapshot:DocumentSnapshot,paragraphId:string,start:number,end:number,style:TextStyle,operationId:string):DocumentCommand{
   const p=locate(snapshot,paragraphId);assertParagraphRange(p.paragraph,start,end);assertPlainData(style);validateTextStyle(style);

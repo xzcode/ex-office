@@ -6,7 +6,7 @@
 import {bundledFontFamily} from '@office-ex/pdf';
 import {assert,OfficeError,EMU_PER_CSS_PIXEL,EMU_PER_POINT} from '@office-ex/contracts';
 import {paragraphBoundaries,inlineText,resolveTextStyle,type DeepReadonly,type WriterDocument,type Paragraph,type TextStyle,type DocumentSnapshot} from '@office-ex/core';
-import {locateParagraph,resolveWriterRange,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,writerOutline,copyWriterFragment,pasteWriterFragment,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
+import {locateParagraph,resolveWriterRange,typingTemplate,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,writerOutline,copyWriterFragment,pasteWriterFragment,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
 import {WriterPaginationEngine,hitTestWriterPage,writerCaretBox,writerSelectionBoxes,type WriterLayout,type WriterLine} from '@office-ex/render';
 import {CanvasFontMetrics} from './font-metrics.js';
 import {BrowserParagraphShaper} from './native-writer-shaper.js';
@@ -29,7 +29,7 @@ function firstPoint(model:DeepReadonly<WriterDocument>):WriterPoint|undefined{
 function collapsed(range:WriterRange):boolean{return range.anchor.paragraphId===range.focus.paragraphId&&range.anchor.offset===range.focus.offset;}
 function color(style:DeepReadonly<TextStyle>):string{const c=style.color;return c?.kind==='rgba'?'rgba('+[c.red,c.green,c.blue,c.alpha/255].join(',')+')':'#20242c';}
 function at(element:HTMLElement,x:number,y:number,width?:number,height?:number):void{element.style.position='absolute';element.style.left=css(x);element.style.top=css(y);if(width!==undefined)element.style.width=css(width);if(height!==undefined)element.style.height=css(height);}
-export interface NativeWriterController {getRange():WriterRange|undefined;setRange(value:WriterRange,focus?:boolean):void;refresh(focus?:boolean):void}
+export interface NativeWriterController {getRange():WriterRange|undefined;setRange(value:WriterRange,focus?:boolean):void;refresh(focus?:boolean):void;getTypingStyle():TextStyle|undefined;setTypingStyle(style:TextStyle):void}
 export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?:{ready(controller:NativeWriterController):void;selection():void}):HTMLElement{
   const root=node('section','','writer-native-workspace'),toolbar=node('div','','writer-controls'),pagebar=node('div','','writer-pagebar'),viewport=node('div','','writer-native-viewport'),paper=node('div','','writer-native-paper'),info=node('p','','muted writer-native-info');
   const workbench=node('div','','writer-page-workbench'),rail=node('nav','','writer-page-rail'),railHeader=node('div',host.t('ribbonPages'),'writer-page-rail-title'),pageList=node('div','','writer-page-list'),pageWrap=node('div','','writer-page-wrap'),ruler=node('div','','writer-ruler'),sheetWrap=node('div','','writer-paper-wrap');
@@ -51,21 +51,38 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     try{if(range){resolveWriterRange(host.snapshot(),range);return;}}catch{/* stale selection after undo */}
     const first=firstPoint(doc(host.snapshot()));range=first?{anchor:first,focus:first}:undefined;
   }
+  function pending():TextStyle|undefined{
+    const item=state.typingFormat;
+    if(!item)return undefined;
+    if(!range||!collapsed(range)||item.revision!==host.snapshot().revision||item.point.paragraphId!==range.focus.paragraphId||item.point.offset!==range.focus.offset){
+      state.typingFormat=undefined;return undefined;
+    }
+    return item.style;
+  }
+  function setTypingStyle(style:TextStyle):void{
+    if(!range||!collapsed(range)||host.composing())return;
+    const previous=pending()??{},next={...previous,...style};
+    if(style.fontFamily!==undefined)for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];
+    typingTemplate(undefined,next); // validate without creating document state
+    state.typingFormat={point:{...range.focus},revision:host.snapshot().revision,style:next};
+    highlight();if(!input.hidden)input.focus({preventScroll:true});
+  }
   function store():void{
-    state.pageRange=range;
+    pending();state.pageRange=range;
     if(range){state.paragraphId=range.focus.paragraphId;state.start=range.anchor.paragraphId===range.focus.paragraphId?Math.min(range.anchor.offset,range.focus.offset):range.focus.offset;state.end=range.anchor.paragraphId===range.focus.paragraphId?Math.max(range.anchor.offset,range.focus.offset):range.focus.offset;}
   }
   function move(point:WriterPoint,extend=false,follow=true,x?:number):void{
     const candidate={anchor:extend&&range?range.anchor:point,focus:point};
-    resolveWriterRange(host.snapshot(),candidate);range=candidate;preferredX=x;store();
+    resolveWriterRange(host.snapshot(),candidate);state.typingFormat=undefined;range=candidate;preferredX=x;store();
     if(follow&&layout){const c=writerCaretBox(layout,point,state.pageIndex,x);if(c&&c.pageIndex!==state.pageIndex){state.pageIndex=c.pageIndex;draw();return;}}
     highlight();
   }
   function caretStyle():DeepReadonly<TextStyle>{
     const d=doc(host.snapshot());if(!range)return d.defaultTextStyle;
     const p=locateParagraph(host.snapshot(),range.focus.paragraphId).paragraph,named=p.styleId??d.defaultParagraphStyleId,base=resolveTextStyle(d.defaultTextStyle,d.styles,named?[named]:[],p.style??{}).style;let cursor=0;
-    for(const run of p.runs){const end=cursor+inlineText(run).length;if(run.type==='text'&&range.focus.offset<=end)return resolveTextStyle(base,d.styles,run.styleId?[run.styleId]:[],run.style??{}).style;cursor=end;}
-    return base;
+    const patch=pending();
+    for(const run of p.runs){const end=cursor+inlineText(run).length;if(run.type==='text'&&range.focus.offset<=end){const template=typingTemplate(run,patch);return resolveTextStyle(base,d.styles,template?.styleId?[template.styleId]:[],template?.style??{}).style;}cursor=end;}
+    return resolveTextStyle(base,d.styles,[],patch??{}).style;
   }
   function highlight():void{
     if(!layout||layout.revision!==host.snapshot().revision||!paper.isConnected)return;
@@ -101,7 +118,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   function goPage(index:number):void{
     if(!layout||composition||host.composing())return;
     assert(Number.isSafeInteger(index)&&index>=0&&index<layout.pages.length,'invalid','Page number outside document');
-    state.pageIndex=index;const first=layout.pages[index]!.lines[0];
+    state.typingFormat=undefined;state.pageIndex=index;const first=layout.pages[index]!.lines[0];
     if(first){const point={paragraphId:first.paragraphId,offset:first.start};range={anchor:point,focus:point};preferredX=undefined;store();}
     else{range=undefined;state.pageRange=undefined;state.paragraphId=undefined;state.start=state.end=0;}
     viewport.scrollTop=0;draw();if(!input.hidden)input.focus({preventScroll:true});
@@ -227,13 +244,16 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   function replace(text:string,soft=false):void{
     if(!range)return;
     const snapshot=host.snapshot();
-    const resolved=resolveWriterRange(snapshot,range);
+    const resolved=resolveWriterRange(snapshot,range),style=text?pending():undefined;
+    const keep=(point:WriterPoint)=>{
+      range={anchor:point,focus:point};state.typingFormat=style?{point:{...point},revision:host.snapshot().revision,style}:undefined;preferredX=undefined;refresh(true);
+    };
     if(soft){
       assert(resolved.first.block===resolved.last.block,'unsupported','Soft break requires one paragraph');
-      if(host.execute(replaceParagraphRange(snapshot,resolved.first.paragraph.id,resolved.start,resolved.end,'\n',crypto.randomUUID()))){const point={paragraphId:resolved.first.paragraph.id,offset:resolved.start+1};range={anchor:point,focus:point};preferredX=undefined;refresh(true);}return;
+      if(host.execute(replaceParagraphRange(snapshot,resolved.first.paragraph.id,resolved.start,resolved.end,'\n',crypto.randomUUID(),style)))keep({paragraphId:resolved.first.paragraph.id,offset:resolved.start+1});return;
     }
-    const result=replaceWriterRange(snapshot,range,text,crypto.randomUUID());
-    if(host.execute(result.command)){range={anchor:result.caret,focus:result.caret};preferredX=undefined;refresh(true);}
+    const result=replaceWriterRange(snapshot,range,text,crypto.randomUUID(),style);
+    if(host.execute(result.command))keep(result.caret);
   }
   function erase(direction:'left'|'right'):void{
     if(!range)return;if(!collapsed(range)){replace('');return;}
@@ -319,12 +339,12 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     if(host.composing()||!range)return;event.preventDefault();safe(()=>{
       const data=event.clipboardData;if(!data)return;
       const rich=data.getData(WRITER_CLIPBOARD_TYPE);
-      if(rich){const r=pasteWriterFragment(host.snapshot(),range!,rich,crypto.randomUUID());if(host.execute(r.command)){range={anchor:r.caret,focus:r.caret};preferredX=undefined;refresh(true);}}
+      if(rich){state.typingFormat=undefined;const r=pasteWriterFragment(host.snapshot(),range!,rich,crypto.randomUUID());if(host.execute(r.command)){range={anchor:r.caret,focus:r.caret};preferredX=undefined;refresh(true);}}
       else replace(data.getData('text/plain'));
     });
   });
   root.append(...(external?[]:[toolbar]),workbench,pagebar);
-  external?.ready({getRange:()=>range,setRange(value,focus=false){range=value;preferredX=undefined;refresh(focus);},refresh});
+  external?.ready({getRange:()=>range,setRange(value,focus=false){state.typingFormat=undefined;range=value;preferredX=undefined;refresh(focus);},refresh,getTypingStyle:pending,setTypingStyle});
   const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return;}layoutPanels();if(state.pageZoom===undefined)applyZoom();});observer.observe(viewport);
   requestAnimationFrame(()=>refresh(true));return root;
 }

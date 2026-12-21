@@ -1,3 +1,4 @@
+import {verifyWriterM16Basics} from './writer-m16-basics-check.mjs';
 import {verifyM14Pdf} from './m14-pdf-check.mjs';
 import {verifyM11Statistics,verifyM12Slides,verifySavedM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
@@ -102,7 +103,7 @@ try{
   console.log('CHECK '+format);const name='preview-check.'+format,path=join(work,name);await (await revealControl(page,'#new-'+format)).click();
   await page.waitForSelector('.tab[aria-selected=true]');
   if(format==='xlsx'){await verifySheetsScrollHeaders(page);record('Sheets headers stay fixed before and after scroll repaint');await verifySheetsFindReplace(page);record('Sheets workbook search, cross-sheet replace and atomic undo/redo');await verifySheetsDataOperations(page);record('Sheets row sorting, filtering, visible copy/find and undo/redo');await verifyM11Statistics(page);record('Sheets visible selection statistics and command search');}
-  if(format==='docx'){await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');await verifyWriterEverydayFormatting(page);record('Writer change case, formatting, paragraph spacing and word count');await verifyWriterM10Completion(page);record('Writer outline, page settings, native highlight and table sizing');await verifyCommandSearch(page,'writer-word-count','word count');await page.locator('#writer-word-count-close').click();record('Writer shared ribbon command search');}
+  if(format==='docx'){await verifyWriterM16Basics(page);record('Writer caret typing formats and native superscript/subscript');await verifyWriterFind(page);record('Writer multi-paragraph search, replace and undo/redo');await verifyWriterEverydayFormatting(page);record('Writer change case, formatting, paragraph spacing and word count');await verifyWriterM10Completion(page);record('Writer outline, page settings, native highlight and table sizing');await verifyCommandSearch(page,'writer-word-count','word count');await page.locator('#writer-word-count-close').click();record('Writer shared ribbon command search');}
   else if(format==='pptx'){await verifySlidesFind(page);record('Slides cross-slide search, replace and undo/redo');m12Layout=await verifyM12Slides(page);record('Slides editable layout and native wipe slideshow');}
   else if(format==='ppt'){await (await revealControl(page,'#slide-insert-text')).click();await (await revealControl(page,'#slide-text-editor')).fill('Packaged Slides test');}
   await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);
