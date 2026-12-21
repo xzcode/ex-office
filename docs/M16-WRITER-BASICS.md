@@ -21,3 +21,15 @@ Exact-source cross-platform CI remains the merge gate. No version, release, bran
 ## Next basics
 
 M16 remains open: expanded underline/character formatting, paragraph editing convenience and native layout workflows (including image wrap and style authoring where safe). Continue M17 EX XLS and M18 EX PPT everyday feature coverage after the bounded Writer batches. Do not equate this batch with complete Microsoft Office parity.
+
+## M16.2 — direct underline variants and range paragraph metrics (2026-12-21 candidate)
+
+Baseline: PR #23 exact-source CI 48707013167 passed verify and all three native platform jobs; merged as bf44600b32e07fe0a0dd28af7107185e411b2aea.
+
+- Add native direct Writer run double, dotted, dashed and wave underline, retaining the ordinary boolean single/none representation and the original DOCX w:u values. The modern-only ribbon selector supports selected text and pending caret formatting. Reapplying single/none removes the extended property; rich clipboard, clear formatting, undo and native original-source roundtrip retain the intended run boundaries. Extended underlines are not enabled for binary DOC, named styles or non-Writer models. Underline color and other OOXML underline variants remain outside this candidate.
+- Chromium displays the underline variants; the estimated canvas draws bounded corresponding decorations. Exact reference Word glyph positioning, decoration offsets and visual fidelity are not claimed.
+- Enable the existing character-spacing and kerning-threshold fields at a collapsed native-page caret. Existing legacy controls stay disabled.
+- Existing paragraph metric fields (indent, right/first-line indent, before/after spacing and exact line height) now apply to the selected paragraph range in one undo transaction, excluding a following paragraph at offset zero. Field validation preserves whole-twip input and source-format controls. No new legacy capability is claimed.
+- Add all six underline choices to all 22 candidate catalogs; human terminology review remains a release gate.
+
+Verification: nine focused M16.1/M16.2 model/roundtrip/clipboard tests passed; typecheck, architecture and desktop build passed. First full run was 413/414: missing pinned font bytes on the fresh workspace. After setup:fonts verified all eight files and both licenses, the four-case PDF policy test passed. Existing packaged native smoke now includes double/wave/none caret input and three undos; that new native UI workflow has not yet been executed. Exact candidate CI is required before merge. M16.3 image wrap and M16.4 style authoring remain open, followed by M17 XLS, M18 PPT, M19 interaction polish. No version, brand, dependency or published release mutation.

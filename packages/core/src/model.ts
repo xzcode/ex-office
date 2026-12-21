@@ -21,7 +21,7 @@ export interface TextStyle {
   slideParagraph?:SlideParagraphFormat;
   characterSpacing?:number; kerningThreshold?:number;
   /** Writer direct run decoration; null explicitly denotes no shading. */
-  writerStrike?:boolean; writerShading?:Color|null; writerHighlight?:WriterHighlight; writerVerticalAlign?:'baseline'|'superscript'|'subscript';
+  writerStrike?:boolean; writerShading?:Color|null; writerHighlight?:WriterHighlight; writerVerticalAlign?:'baseline'|'superscript'|'subscript'; writerUnderlineStyle?:'double'|'dotted'|'dash'|'wave';
   rightIndent?:number; firstLineIndent?:number; contextualSpacing?:boolean;
   paragraphBottomBorder?:WriterParagraphRule|null;
   writerList?:WriterListReference;
@@ -251,7 +251,7 @@ export function validateSlideParagraph(value:unknown):asserts value is SlidePara
   }
 }
 export function validateTextStyle(value: unknown): asserts value is TextStyle {
-  const style = object(value, ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','language','eastAsiaLanguage','bidiLanguage','runDirection','paragraphDirection','slideParagraph','characterSpacing','kerningThreshold','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList','writerStrike','writerShading','writerHighlight','writerVerticalAlign']);
+  const style = object(value, ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','language','eastAsiaLanguage','bidiLanguage','runDirection','paragraphDirection','slideParagraph','characterSpacing','kerningThreshold','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList','writerStrike','writerShading','writerHighlight','writerVerticalAlign','writerUnderlineStyle']);
   for(const key of ['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex'])if(style[key]!==undefined){text(style[key],512,false);assert(!/[\x00-\x1f\x7f]/.test(style[key] as string),'invalid','Invalid font family');}
   if (style.fontSize !== undefined) integer(style.fontSize, 1, 12_700 * 1638);
   if(style.complexFontSize!==undefined)integer(style.complexFontSize,1,12_700*1638);
@@ -263,6 +263,7 @@ export function validateTextStyle(value: unknown): asserts value is TextStyle {
   for (const key of ['bold', 'italic', 'underline']) if (style[key] !== undefined) bool(style[key]);
   if (style.color !== undefined) validateColor(style.color);
   if(style.writerStrike!==undefined)bool(style.writerStrike);
+  if(style.writerUnderlineStyle!==undefined)assert(style.underline===true&&['double','dotted','dash','wave'].includes(String(style.writerUnderlineStyle)),'invalid','Invalid extended Writer underline');
   if(style.writerVerticalAlign!==undefined)assert(['baseline','superscript','subscript'].includes(String(style.writerVerticalAlign)),'invalid','Invalid Writer vertical alignment');
   if(style.writerHighlight!==undefined)assert(typeof style.writerHighlight==='string'&&Object.hasOwn(WRITER_HIGHLIGHTS,style.writerHighlight),'invalid','Invalid Word highlight color');
   if(style.writerShading!==undefined&&style.writerShading!==null){validateColor(style.writerShading);assert(style.writerShading.kind==='rgba'&&style.writerShading.alpha===255,'unsupported','Writer run shading requires opaque RGB');}
@@ -291,7 +292,7 @@ export function validateSlideCrop(value:unknown):asserts value is SlideCrop{
 }
 function writerRunDecoration(style:unknown,allowed:boolean):void{
   const s=style as TextStyle|undefined;
-  assert(allowed||s?.writerStrike===undefined&&s?.writerShading===undefined&&s?.writerHighlight===undefined&&s?.writerVerticalAlign===undefined,'unsupported','Writer run decorations are direct Writer text properties only');
+  assert(allowed||s?.writerStrike===undefined&&s?.writerShading===undefined&&s?.writerHighlight===undefined&&s?.writerVerticalAlign===undefined&&s?.writerUnderlineStyle===undefined,'unsupported','Writer run decorations are direct Writer text properties only');
 }
 export function validateGeometry(value: unknown): asserts value is Geometry {
   const geometry = object(value, ['x', 'y', 'width', 'height', 'rotation']);
@@ -525,7 +526,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         if(s.after!==undefined){assert(s.pageNumber===true,'invalid','Text after missing PAGE field');text(s.after,4096,false);assert(!/[\x00-\x1f\x7f]/.test(String(s.after)),'invalid','Running story must be single-line text');}
         if(s.styleId!==undefined)assert(s.styleId===(kind==='header'?'Header':'Footer'),'invalid','Unexpected running story style');
         if(s.alignment!==undefined)assert(['start','center','end'].includes(String(s.alignment)),'invalid','Invalid story alignment');
-        if(s.runStyle!==undefined){validateTextStyle(s.runStyle);assert(Object.keys(s.runStyle as object).every(k=>['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'].includes(k)),'unsupported','Unsupported running story run format');}
+        if(s.runStyle!==undefined){validateTextStyle(s.runStyle);assert(Object.keys(s.runStyle as object).every(k=>['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign','writerUnderlineStyle'].includes(k)),'unsupported','Unsupported running story run format');}
         }
       }
     }

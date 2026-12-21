@@ -62,6 +62,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   function setTypingStyle(style:TextStyle):void{
     if(!range||!collapsed(range)||host.composing())return;
     const previous=pending()??{},next={...previous,...style};
+    if(style.underline!==undefined&&style.writerUnderlineStyle===undefined)delete next.writerUnderlineStyle;
     if(style.fontFamily!==undefined)for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];
     typingTemplate(undefined,next); // validate without creating document state
     state.typingFormat={point:{...range.focus},revision:host.snapshot().revision,style:next};

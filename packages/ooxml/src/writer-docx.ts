@@ -24,7 +24,7 @@ const ROOT_REL=REL+'/officeDocument';
 const CT='http://schemas.openxmlformats.org/package/2006/content-types',PKG='http://schemas.openxmlformats.org/package/2006/relationships';
 const MAIN_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const DECL='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
+const CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign','writerUnderlineStyle'];
 const PARA_KEYS=['alignment','indent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','pageBreakBefore','outlineLevel','widowControl','paragraphDirection','rightIndent','firstLineIndent','contextualSpacing','paragraphBottomBorder','writerList'];
 const MAX_BLOCKS=10000;
 const MAX_RUNS=50000;
@@ -89,7 +89,7 @@ export function readRunStyle(el:Element,reference?:(id:string)=>void,theme?:Them
         valid(kind==='clear'&&fill!==undefined&&/^[0-9a-fA-F]{6}$/.test(fill),'Only solid RGB run shading is supported');
         style.writerShading={kind:'rgba',red:parseInt(fill.slice(0,2),16),green:parseInt(fill.slice(2,4),16),blue:parseInt(fill.slice(4,6),16),alpha:255};break;
       }
-      case 'u':{attrs(child,['w:val']);empty(child);const value=prop(child,'val');valid(value==='single'||value==='none','Unsupported underline');style.underline=value==='single';break;}
+      case 'u':{attrs(child,['w:val']);empty(child);const value=prop(child,'val');valid(value==='single'||value==='none'||!named&&['double','dotted','dash','wave'].includes(value??''),'Unsupported underline');style.underline=value!=='none';if(value!=='single'&&value!=='none')style.writerUnderlineStyle=value as TextStyle['writerUnderlineStyle'];break;}
       case 'spacing':attrs(child,['w:val']);empty(child);style.characterSpacing=numberProp(child,'val',-31680,31680)*EMU_PER_TWIP;break;
       case 'kern':attrs(child,['w:val']);empty(child);style.kerningThreshold=numberProp(child,'val',0,3276)*6350;break;
       case 'sz':attrs(child,['w:val']);empty(child);style.fontSize=numberProp(child,'val',1,3276)*6350;break;
@@ -550,7 +550,7 @@ function writeRunStyle(style:DeepReadonly<TextStyle>,styleId?:string):string{
   if(style.fontSize!==undefined){const n=Math.round(style.fontSize/6350);valid(n>=1&&n<=3276,'Font size outside DOCX limits');r+=tag('sz',{val:n});}
   if(style.complexFontSize!==undefined){const n=Math.round(style.complexFontSize/6350);valid(n>=1&&n<=3276,'Complex font size outside DOCX limits');r+=tag('szCs',{val:n});}
   if(style.writerHighlight!==undefined)r+=tag('highlight',{val:style.writerHighlight});
-  if(style.underline!==undefined)r+=tag('u',{val:style.underline?'single':'none'});
+  if(style.underline!==undefined)r+=tag('u',{val:style.underline?style.writerUnderlineStyle??'single':'none'});
   if(style.writerShading!==undefined){
     const c=style.writerShading;
     if(c===null)r+=tag('shd',{val:'nil'});

@@ -30,5 +30,19 @@ export async function verifyWriterM16Basics(page){
  for(let i=0;i<4;i++)await page.locator('#undo').click();
  await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')].every(e=>!e.textContent.replace(/\u200b/g,'').trim()));
  assert.equal(await page.locator('#undo').isEnabled(),false);
+ // M16.2: choosing an underline variant stages only the next input.
+ const underline=await revealControl(page,'#writer-underline-style');
+ const status=await page.locator('#document-status').textContent();
+ await underline.selectOption('double');
+ assert.equal(await page.locator('#document-status').textContent(),status);
+ await input.focus();await page.keyboard.insertText('Double');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Double'&&e.style.textDecorationLine==='underline'&&e.style.textDecorationStyle==='double'));
+ await underline.selectOption('wave');await input.focus();await page.keyboard.insertText('Wave');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Wave'&&e.style.textDecorationStyle==='wavy'));
+ await underline.selectOption('none');await input.focus();await page.keyboard.insertText('Plain');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Plain'&&e.style.textDecorationLine==='none'));
+ for(let i=0;i<3;i++)await page.locator('#undo').click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')].every(e=>!e.textContent.replace(/\u200b/g,'').trim()));
+ assert.equal(await page.locator('#undo').isEnabled(),false);
  await input.focus();
 }
