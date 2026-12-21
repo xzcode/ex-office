@@ -2,6 +2,8 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerImageOwnParagraph": "Picture in its own paragraph",
+    "writerPageBreakAtCaret": "Page break",
     "writerUnderlineNone": "No underline",
     "writerUnderlineSingle": "Single",
     "writerUnderlineDouble": "Double",
@@ -92,6 +94,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerImageOwnParagraph": "图片独占段落",
+    "writerPageBreakAtCaret": "分页符",
     "writerUnderlineNone": "无下划线",
     "writerUnderlineSingle": "单线",
     "writerUnderlineDouble": "双线",
@@ -182,6 +186,8 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerImageOwnParagraph": "圖片獨立段落",
+    "writerPageBreakAtCaret": "分頁符號",
     "writerUnderlineNone": "無底線",
     "writerUnderlineSingle": "單線",
     "writerUnderlineDouble": "雙線",
@@ -272,6 +278,8 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerImageOwnParagraph": "画像を独立した段落に",
+    "writerPageBreakAtCaret": "改ページ",
     "writerUnderlineNone": "下線なし",
     "writerUnderlineSingle": "一重線",
     "writerUnderlineDouble": "二重線",
@@ -362,6 +370,8 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerImageOwnParagraph": "이미지를 별도 문단으로",
+    "writerPageBreakAtCaret": "페이지 나누기",
     "writerUnderlineNone": "밑줄 없음",
     "writerUnderlineSingle": "한 줄",
     "writerUnderlineDouble": "두 줄",
@@ -452,6 +462,8 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerImageOwnParagraph": "Image dans son propre paragraphe",
+    "writerPageBreakAtCaret": "Saut de page",
     "writerUnderlineNone": "Sans soulignement",
     "writerUnderlineSingle": "Simple",
     "writerUnderlineDouble": "Double",
@@ -542,6 +554,8 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerImageOwnParagraph": "Bild in eigenen Absatz",
+    "writerPageBreakAtCaret": "Seitenumbruch",
     "writerUnderlineNone": "Keine Unterstreichung",
     "writerUnderlineSingle": "Einfach",
     "writerUnderlineDouble": "Doppelt",
@@ -632,6 +646,8 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerImageOwnParagraph": "Imagen en párrafo propio",
+    "writerPageBreakAtCaret": "Salto de página",
     "writerUnderlineNone": "Sin subrayado",
     "writerUnderlineSingle": "Sencillo",
     "writerUnderlineDouble": "Doble",
@@ -722,6 +738,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerImageOwnParagraph": "Imagem em parágrafo próprio",
+    "writerPageBreakAtCaret": "Quebra de página",
     "writerUnderlineNone": "Sem sublinhado",
     "writerUnderlineSingle": "Simples",
     "writerUnderlineDouble": "Duplo",
@@ -812,6 +830,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerImageOwnParagraph": "Рисунок в отдельном абзаце",
+    "writerPageBreakAtCaret": "Разрыв страницы",
     "writerUnderlineNone": "Без подчёркивания",
     "writerUnderlineSingle": "Одинарное",
     "writerUnderlineDouble": "Двойное",
@@ -902,6 +922,8 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerImageOwnParagraph": "Immagine in un paragrafo separato",
+    "writerPageBreakAtCaret": "Interruzione di pagina",
     "writerUnderlineNone": "Nessuna sottolineatura",
     "writerUnderlineSingle": "Singola",
     "writerUnderlineDouble": "Doppia",
@@ -992,6 +1014,8 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerImageOwnParagraph": "الصورة في فقرة مستقلة",
+    "writerPageBreakAtCaret": "فاصل صفحات",
     "writerUnderlineNone": "بلا تسطير",
     "writerUnderlineSingle": "مفرد",
     "writerUnderlineDouble": "مزدوج",
@@ -1082,6 +1106,8 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerImageOwnParagraph": "תמונה בפסקה נפרדת",
+    "writerPageBreakAtCaret": "מעבר עמוד",
     "writerUnderlineNone": "ללא קו תחתון",
     "writerUnderlineSingle": "יחיד",
     "writerUnderlineDouble": "כפול",
@@ -1172,6 +1198,8 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerImageOwnParagraph": "चित्र अलग अनुच्छेद में",
+    "writerPageBreakAtCaret": "पृष्ठ विराम",
     "writerUnderlineNone": "रेखांकन नहीं",
     "writerUnderlineSingle": "एकल",
     "writerUnderlineDouble": "दोहरा",
@@ -1262,6 +1290,8 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerImageOwnParagraph": "รูปภาพในย่อหน้าแยก",
+    "writerPageBreakAtCaret": "ตัวแบ่งหน้า",
     "writerUnderlineNone": "ไม่ขีดเส้นใต้",
     "writerUnderlineSingle": "เส้นเดี่ยว",
     "writerUnderlineDouble": "เส้นคู่",
@@ -1352,6 +1382,8 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerImageOwnParagraph": "Ảnh trong đoạn riêng",
+    "writerPageBreakAtCaret": "Ngắt trang",
     "writerUnderlineNone": "Không gạch dưới",
     "writerUnderlineSingle": "Đơn",
     "writerUnderlineDouble": "Đôi",
@@ -1442,6 +1474,8 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerImageOwnParagraph": "Gambar di paragraf tersendiri",
+    "writerPageBreakAtCaret": "Hentian halaman",
     "writerUnderlineNone": "Tanpa garis bawah",
     "writerUnderlineSingle": "Tunggal",
     "writerUnderlineDouble": "Ganda",
@@ -1532,6 +1566,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerImageOwnParagraph": "Gambar dalam perenggan sendiri",
+    "writerPageBreakAtCaret": "Pemisah halaman",
     "writerUnderlineNone": "Tiada garis bawah",
     "writerUnderlineSingle": "Tunggal",
     "writerUnderlineDouble": "Berganda",
@@ -1622,6 +1658,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerImageOwnParagraph": "Resim ayrı paragrafta",
+    "writerPageBreakAtCaret": "Sayfa sonu",
     "writerUnderlineNone": "Alt çizgi yok",
     "writerUnderlineSingle": "Tek",
     "writerUnderlineDouble": "Çift",
@@ -1712,6 +1750,8 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerImageOwnParagraph": "Afbeelding in eigen alinea",
+    "writerPageBreakAtCaret": "Pagina-einde",
     "writerUnderlineNone": "Niet onderstrepen",
     "writerUnderlineSingle": "Enkel",
     "writerUnderlineDouble": "Dubbel",
@@ -1802,6 +1842,8 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerImageOwnParagraph": "Obraz w osobnym akapicie",
+    "writerPageBreakAtCaret": "Podział strony",
     "writerUnderlineNone": "Bez podkreślenia",
     "writerUnderlineSingle": "Pojedyncze",
     "writerUnderlineDouble": "Podwójne",
@@ -1892,6 +1934,8 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerImageOwnParagraph": "Зображення в окремому абзаці",
+    "writerPageBreakAtCaret": "Розрив сторінки",
     "writerUnderlineNone": "Без підкреслення",
     "writerUnderlineSingle": "Одинарне",
     "writerUnderlineDouble": "Подвійне",

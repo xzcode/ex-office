@@ -11,11 +11,11 @@ export async function verifyWriterEverydayFormatting(page){
  await (await revealControl(page,'#writer-align-justify')).click();
  assert.equal(await page.locator('#writer-line-spacing').inputValue(),'360');
  await (await revealControl(page,'#writer-strike')).click();
- await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.style.textDecoration.includes('line-through')));
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>getComputedStyle(e).textDecorationLine.includes('line-through')));
  await (await revealControl(page,'#writer-shading-apply')).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.style.backgroundColor==='rgb(255, 242, 168)'));
  await (await revealControl(page,'#writer-clear-character')).click();
- await page.waitForFunction(()=>![...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.style.textDecoration.includes('line-through')||e.style.backgroundColor==='rgb(255, 242, 168)'));
+ await page.waitForFunction(()=>![...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>getComputedStyle(e).textDecorationLine.includes('line-through')||e.style.backgroundColor==='rgb(255, 242, 168)'));
  assert.equal(await page.locator('#writer-line-spacing').inputValue(),'360');
  await page.locator('#writer-word-count-status').click();
  await page.locator('#writer-word-count-dialog').waitFor({state:'visible'});

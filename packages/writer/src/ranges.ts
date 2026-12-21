@@ -54,6 +54,31 @@ export function replaceWriterRange(snapshot:DocumentSnapshot,range:WriterRange,r
   const caret={paragraphId:paragraphs.at(-1)!.id,offset:(lines.length===1?r.start:0)+lines.at(-1)!.length};
   return {command:patchCommand(snapshot,'WRT-03',[{op:'splice',path:r.first.parent,index:r.first.block,deleteCount:r.last.block-r.first.block+1,items:paragraphs}]),caret};
 }
+/** Word-style page break at the active selection, rather than after the whole
+ * paragraph. Keep the following paragraph editable, with a stable caret.
+ * Selection replacement and page-break insertion are a single transaction. */
+export function insertWriterPageBreak(snapshot:DocumentSnapshot,range:WriterRange,operationId:string):{command:DocumentCommand;caret:WriterPoint}{
+ const r=resolveWriterRange(snapshot,range);
+ assert(!r.first.inCell&&!r.last.inCell,'unsupported','Page breaks inside cells are not supported');
+ const allocate=writerIdAllocator(operationId),breakBlock={id:allocate(),type:'page-break' as const};
+ // A collapsed break at the first caret needs no synthetic empty paragraph.
+ if(r.first.block===r.last.block&&r.start===0&&r.end===0){
+  return {command:patchCommand(snapshot,'WRT-03',[{op:'splice',path:r.first.parent,index:r.first.block,deleteCount:0,items:[breakBlock]}]),caret:{paragraphId:r.first.paragraph.id,offset:0}};
+ }
+ assert(r.segments.every(s=>!s.paragraph.nativeBookmarks&&!s.paragraph.nativeMissingStyleId),'unsupported','Cannot split paragraphs carrying source-only metadata');
+ // Do not remove an embedded workbook preview as a side effect of page layout.
+ for(const segment of r.segments){let at=0;for(const run of segment.paragraph.runs){
+  const end=at+(run.type==='text'?run.text.length:1);
+  assert(!(run.type==='image'&&run.nativeEmbeddedWorkbookId&&segment.start<end&&segment.end>at),'unsupported','Cannot replace embedded workbook with a page break');at=end;
+ }}
+ const used=new Set<string>(),template=templateAt(r.first.runs,r.start);
+ const left=sliceWriterRuns(r.first.runs,0,r.start,used,allocate),right=sliceWriterRuns(r.last.runs,r.end,r.last.text.length,used,allocate);
+ const tailId=r.first.block===r.last.block&&r.start>0?allocate():r.last.paragraph.id;
+ const tail:Paragraph={...cloneData(r.last.paragraph),id:tailId,runs:nonEmpty(right,templateAt(r.last.runs,r.end)??template,allocate)};
+ const prefix:Paragraph={...cloneData(r.first.paragraph),runs:nonEmpty(left,template,allocate)};
+ const items=r.start===0?[breakBlock,tail]:[prefix,breakBlock,tail];
+ return {command:patchCommand(snapshot,'WRT-03',[{op:'splice',path:r.first.parent,index:r.first.block,deleteCount:r.last.block-r.first.block+1,items}]),caret:{paragraphId:tail.id,offset:0}};
+}
 export function formatWriterRange(snapshot:DocumentSnapshot,range:WriterRange,style:TextStyle,operationId:string):DocumentCommand{
   const r=resolveWriterRange(snapshot,range);const operations:PatchOperation[]=[];const allocate=writerIdAllocator(operationId);
   for(const s of r.segments){
