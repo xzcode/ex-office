@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Presentation commands use stable IDs and one atomic patch per user action. */
 import { assert, assertId, assertUnicode, graphemeBoundaries } from '@office-ex/contracts';
-import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, assertPlainData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, validateSlideTransition, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableFont, type SlideTableRichParagraph, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type SlideTransition, type ImageResource, type PatchOperation } from '@office-ex/core';
+import { DEFAULT_SLIDE_TABLE_STYLE, slideTableCoverage, validateSlideTableData, cloneData, assertPlainData, patchCommand, DEFAULT_SLIDE_THEME_COLORS, validateColor, validateGeometry, validateSlideCrop, validateSlideTransition, validateSlideObjectName, walkSlideShapes, resolveSlideConnector, isConnectorTarget, nearestSlideConnections, connectorGeometry, validateTextStyle, validateSlideParagraph, resolveTextStyle, splitSlideParagraphs, firstSlideParagraphRun, validateImageResource, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type SlidesDocument, type Slide, type Shape, type Geometry, type Color, type TextRun, type TextStyle, type SlideTextFrame, type SlideTableData, type SlideTableRange, type SlideTableCellFormat, type SlideTableFont, type SlideTableRichParagraph, type SlideTableRichRun, type SlideCrop, type SlideStroke, type SlideConnections, type ModelPath, type SlideParagraphFormat, type SlideTheme, type SlideTransition, type ImageResource, type PatchOperation } from '@office-ex/core';
 
 export type PresentationSnapshot = DeepReadonly<SlidesDocument>;
 export type SlideSnapshot = DeepReadonly<Slide>;
@@ -138,6 +138,17 @@ export function reorderShapes(snapshot:DocumentSnapshot,slideId:string,shapeIds:
   if(move==='forward')for(let i=shapes.length-2;i>=0;i--){if(selected.has(shapes[i]!.id)&&!selected.has(shapes[i+1]!.id))[shapes[i],shapes[i+1]]=[shapes[i+1]!,shapes[i]!];}
   else for(let i=1;i<shapes.length;i++){if(selected.has(shapes[i]!.id)&&!selected.has(shapes[i-1]!.id))[shapes[i],shapes[i-1]]=[shapes[i-1]!,shapes[i]!];}
   return command(snapshot,[{op:'set',path:container.path,value:shapes}]);
+}
+export function renameSlideObject(snapshot:DocumentSnapshot,slideId:string,shapeId:string,name:string):DocumentCommand{
+ validateSlideObjectName(name);const loc=locateShape(snapshot,slideId,shapeId);return command(snapshot,[{op:'set',path:[...loc.path,'name'],value:name.trim()}]);
+}
+/** Drop one sibling immediately in front of or behind another. Keep stable
+ * object IDs and connected endpoints, reject cross-group drops. */
+export function moveSlideObjectLayer(snapshot:DocumentSnapshot,slideId:string,shapeId:string,targetId:string,before:boolean):DocumentCommand{
+ assert(shapeId!==targetId,'invalid','Choose another object');const source=locateShape(snapshot,slideId,shapeId),target=locateShape(snapshot,slideId,targetId);
+ assert(source.siblings===target.siblings,'unsupported','Layer drops must stay in the same group');
+ const shapes=source.siblings.filter(s=>s.id!==shapeId),at=shapes.findIndex(s=>s.id===targetId);
+ shapes.splice(at+(before?1:0),0,source.shape);return command(snapshot,[{op:'set',path:source.containerPath,value:shapes}]);
 }
 export type ShapeAlignment='left'|'center'|'right'|'top'|'middle'|'bottom';
 export function alignShapes(snapshot:DocumentSnapshot,slideId:string,shapeIds:readonly string[],alignment:ShapeAlignment,toSlide=false):DocumentCommand {

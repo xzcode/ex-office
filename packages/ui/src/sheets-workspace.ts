@@ -3,7 +3,7 @@ import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextComm
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -515,6 +515,22 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     });
     management.append(label(key, input));
   }
+  function setHidden(axis:'rows'|'columns',hidden:boolean){
+    if(host.readOnly||filterResult)return;
+    const range=selectionRange(),start=axis==='rows'?range.row:range.column,count=axis==='rows'?range.rowCount:range.columnCount,max=axis==='rows'?limits.rows:limits.columns;
+    const cmd=setSheetDimensionsHidden(host.snapshot(),sheet.id,axis,start,count,hidden,max);
+    if(host.execute(cmd)){
+      state2.calculatedRevision=undefined;
+      if(hidden){
+        const dims=axis==='rows'?sheet.rows:sheet.columns;
+        let next=start+count;while(next<=max&&dims[next]?.hidden)next++;
+        if(next>max){next=start-1;while(next>0&&dims[next]?.hidden)next--;}
+        if(axis==='rows')state2.row=state2.anchorRow=next;else state2.column=state2.anchorColumn=next;
+      }
+      host.render();
+    }
+  }
+  for(const [key,id,axis,hidden] of [['sheetHideRows','sheet-hide-rows','rows',true],['sheetUnhideRows','sheet-unhide-rows','rows',false],['sheetHideColumns','sheet-hide-columns','columns',true],['sheetUnhideColumns','sheet-unhide-columns','columns',false]] as const)management.append(button(key,id,()=>setHidden(axis,hidden),!!host.readOnly||!!filterResult));
   const dates = make("select");
   dates.id = "sheet-date-system";
   dates.disabled = Boolean(host.readOnly);
@@ -727,7 +743,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   root2.append(status, make("p", t(host.readOnly ? "sheetSourceProtected" : "sheetHelp"), "muted sheets-help"));
   let editing = false, formulaDirty = false, addressDirty = false, frame = 0, dragging = false, summaryKey = "", controlsKey = "";
   let suggestedSum:CellRange|undefined;
-  let fillGesture:{pointerId:number;revision:number;seed:CellRange;expanded?:CellRange}|undefined;
+  let fillGesture:{pointerId:number;revision:number;seed:CellRange;expanded?:CellRange;point?:{x:number;y:number};frame?:number;axis?:'rows'|'columns';edgeSince?:number}|undefined;
   function fillBox(range:CellRange){
     const left=screenX(range.column)-scroll.scrollLeft,top=screenY(range.row)-scroll.scrollTop;
     const endRow=range.row+range.rowCount-1,endCol=range.column+range.columnCount-1;
@@ -745,8 +761,36 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(expanded){const b=fillBox(expanded);Object.assign(fillOutline.style,{left:Math.max(headerWidth,b.left)+'px',top:Math.max(headerHeight,b.top)+'px',width:Math.max(0,Math.min(scroll.clientWidth,b.right)-Math.max(headerWidth,b.left))+'px',height:Math.max(0,Math.min(scroll.clientHeight,b.bottom)-Math.max(headerHeight,b.top))+'px'});}
   }
   function cancelFill(){
-    const gesture=fillGesture;fillGesture=undefined;
+    const gesture=fillGesture;fillGesture=undefined;if(gesture?.frame!==undefined)cancelAnimationFrame(gesture.frame);
     if(gesture&&scroll.hasPointerCapture(gesture.pointerId))scroll.releasePointerCapture(gesture.pointerId);paintFill();
+  }
+  function fillTarget(x:number,y:number):void{
+    if(!fillGesture)return;
+    const rect=scroll.getBoundingClientRect(),width=scroll.clientWidth,height=scroll.clientHeight;
+    const px=Math.max(headerWidth+1,Math.min(width-2,x-rect.left)),py=Math.max(headerHeight+1,Math.min(height-2,y-rect.top));
+    const fr=sheet.view?.frozenRows??0,fc=sheet.view?.frozenColumns??0;
+    const hit=document.elementFromPoint(rect.left+px,rect.top+py)?.closest<HTMLElement>('[data-row][data-column]');
+    const r=hit&&layer.contains(hit)?Number(hit.dataset.row):rows.at(py-headerHeight+(py-headerHeight<rows.start(fr+1)?0:scroll.scrollTop*displayRowScale)),c=hit&&layer.contains(hit)?Number(hit.dataset.column):columns.at(px-headerWidth+(px-headerWidth<columns.start(fc+1)?0:scroll.scrollLeft*displayColScale));
+    const seed=fillGesture.seed,endRow=seed.row+seed.rowCount-1,endCol=seed.column+seed.columnCount-1;
+    const dr=r<seed.row?r-seed.row:r>endRow?r-endRow:0,dc=c<seed.column?c-seed.column:c>endCol?c-endCol:0;
+    if(!fillGesture.axis&&(dr||dc))fillGesture.axis=dr!==0&&Math.abs(dr)>=Math.abs(dc)?'rows':'columns';
+    const next=fillGesture.axis==='rows'&&dr!==0?{...seed,row:Math.min(r,seed.row),rowCount:seed.rowCount+Math.abs(dr)}:fillGesture.axis==='columns'&&dc!==0?{...seed,column:Math.min(c,seed.column),columnCount:seed.columnCount+Math.abs(dc)}:undefined;
+    fillGesture.expanded=next&&next.rowCount*next.columnCount<=100000?next:undefined;paintFill();
+  }
+  function animateFill():void{
+    const g=fillGesture;if(!g?.point||g.frame!==undefined)return;
+    g.frame=requestAnimationFrame(()=>{
+      g.frame=undefined;if(fillGesture!==g||!scroll.isConnected||!host.isCurrent())return;
+      if(g.revision!==host.snapshot().revision||host.composing()){cancelFill();return;}
+      const rect=scroll.getBoundingClientRect(),x=g.point!.x-rect.left,y=g.point!.y-rect.top,edge=24;
+      const speed=(v:number,min:number,max:number)=>v<min+edge?-Math.min(24,Math.max(2,(min+edge-v)/3)):v>max-edge?Math.min(24,Math.max(2,(v-max+edge)/3)):0;
+      const dx=g.axis==='columns'?speed(x,headerWidth,scroll.clientWidth):0,dy=g.axis==='rows'?speed(y,headerHeight,scroll.clientHeight):0;
+      if(!dx&&!dy){g.edgeSince=undefined;return;}
+      g.edgeSince??=performance.now();if(performance.now()-g.edgeSince<180){animateFill();return;}
+      if(dx||dy){const oldX=scroll.scrollLeft,oldY=scroll.scrollTop;scroll.scrollLeft+=dx;scroll.scrollTop+=dy;
+        if(scroll.scrollLeft!==oldX||scroll.scrollTop!==oldY){state2.scrollLeft=scroll.scrollLeft;state2.scrollTop=scroll.scrollTop;paint();fillTarget(g.point!.x,g.point!.y);animateFill();}
+      }
+    });
   }
   const options = ():CellInputOptions => ({ mode: state2.inputMode, locale: host.locale(), dateSystem: model.dateSystem });
   const rangeAddress = () => {
@@ -1153,13 +1197,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   scroll.onpointermove = (event) => {
     if(fillGesture&&fillGesture.pointerId===event.pointerId){
-      const node=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLElement>('[data-row][data-column]'),seed=fillGesture.seed;
-      if(node&&layer.contains(node)){
-        const r=Number(node.dataset.row),c=Number(node.dataset.column),endRow=seed.row+seed.rowCount-1,endCol=seed.column+seed.columnCount-1;
-        const dr=r<seed.row?r-seed.row:r>endRow?r-endRow:0,dc=c<seed.column?c-seed.column:c>endCol?c-endCol:0;
-        fillGesture.expanded=dr!==0&&Math.abs(dr)>=Math.abs(dc)?{...seed,row:Math.min(r,seed.row),rowCount:seed.rowCount+Math.abs(dr)}:dc!==0?{...seed,column:Math.min(c,seed.column),columnCount:seed.columnCount+Math.abs(dc)}:undefined;
-      }else fillGesture.expanded=undefined;
-      paintFill();return;
+      fillGesture.point={x:event.clientX,y:event.clientY};fillTarget(event.clientX,event.clientY);animateFill();return;
     }
     if (!dragging || !event.buttons) return;
     const node = (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row]") : null);
@@ -1198,9 +1236,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   function showSheetContext(position:{x:number;y:number},axis?:'rows'|'columns'){
     if(host.composing()||!flush()||!root2.isConnected)return;
-    const commands:ContextCommand[]=axis==='rows'?[{id:'sheet-insert-rows'},{id:'sheet-delete-rows'}]:axis==='columns'?[{id:'sheet-insert-columns'},{id:'sheet-delete-columns'}]:[
+    const commands:ContextCommand[]=axis==='rows'?[{id:'sheet-insert-rows'},{id:'sheet-delete-rows'},{id:'sheet-hide-rows',separator:true},{id:'sheet-unhide-rows'}]:axis==='columns'?[{id:'sheet-insert-columns'},{id:'sheet-delete-columns'},{id:'sheet-hide-columns',separator:true},{id:'sheet-unhide-columns'}]:[
       {id:'sheet-paste-special'},{id:'sheet-clear',separator:true},{id:'sheet-fill-down'},{id:'sheet-fill-right'},{id:'sheet-fill-series'},{id:'sheet-autosum'},
-      {id:'sheet-bold',separator:true},{id:'sheet-italic'},{id:'sheet-underline'},{id:'sheet-merge'},{id:'sheet-unmerge'},
+      {id:'sheet-bold',quick:true},{id:'sheet-italic',quick:true},{id:'sheet-underline',quick:true},{id:'sheet-merge'},{id:'sheet-unmerge'},
       {id:'sheet-insert-rows',separator:true},{id:'sheet-delete-rows'},{id:'sheet-insert-columns'},{id:'sheet-delete-columns'}
     ];
     openOfficeContextMenu(root2,scroll,position,commands,t('officeContextMenu'));
@@ -1233,6 +1271,13 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     else if (key === "Home") column = 1;
     else if (key === "PageDown") row += Math.max(1, Math.floor(scroll.clientHeight / 24) - 2);
     else if (key === "PageUp") row -= Math.max(1, Math.floor(scroll.clientHeight / 24) - 2);
+    const findVisible=(index:number,axis:'rows'|'columns',step:number)=>{
+      const max=axis==='rows'?limits.rows:limits.columns,dims=axis==='rows'?sheet.rows:sheet.columns;
+      let n=Math.max(1,Math.min(max,index));while(n>=1&&n<=max&&(dims[n]?.hidden||axis==='rows'&&filteredRows?.has(n)))n+=step;
+      if(n<1||n>max){n=Math.max(1,Math.min(max,index));while(n>=1&&n<=max&&(dims[n]?.hidden||axis==='rows'&&filteredRows?.has(n)))n-=step;}
+      return Math.max(1,Math.min(max,n));
+    };
+    row=findVisible(row,'rows',row<state2.row?-1:1);column=findVisible(column,'columns',column<state2.column?-1:1);
     select(row, column, extend);
   };
   const clear = () => {
@@ -1448,8 +1493,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]},{label:'sheetAutoSum',rows:[pick('sheet-autosum')]}
     ]},
     {id:'cells',label:'ribbonCells',groups:[
-      {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},
-      {label:'ribbonColumns',rows:[pick('sheet-insert-columns','sheet-delete-columns'),pick('sheet-column-width')]},
+      {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height'),pick('sheet-hide-rows','sheet-unhide-rows')]},
+      {label:'ribbonColumns',rows:[pick('sheet-insert-columns','sheet-delete-columns'),pick('sheet-column-width'),pick('sheet-hide-columns','sheet-unhide-columns')]},
       {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right','sheet-duplicate')]}
     ]},
     {id:'data',label:'ribbonData',groups:[

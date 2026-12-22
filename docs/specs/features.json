@@ -277,6 +277,8 @@
       "acceptance": "桌面主题与标签",
       "status": "implemented",
       "evidence": [
+        "docs/M26-M29-OFFICE-INTERACTION.md",
+        "scripts/m26-m29-interaction-check.mjs",
         "docs/M25-FILL-OBJECT-VISIBILITY.md",
         "scripts/m25-fill-visibility-check.mjs",
         "docs/M21-M24-OFFICE-INTERACTION.md",
@@ -666,6 +668,8 @@
       "acceptance": "表格、图片及输入",
       "status": "implemented",
       "evidence": [
+        "tests/m26-m29-interaction.test.ts",
+        "scripts/m26-m29-interaction-check.mjs",
         "scripts/m21-m24-interaction-check.mjs",
         "tests/m20-office-essentials.test.ts",
         "scripts/m20-office-essentials-check.mjs",
@@ -1158,6 +1162,7 @@
       "acceptance": "引用及增量重算",
       "status": "implemented",
       "evidence": [
+        "tests/m26-m29-interaction.test.ts",
         "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
         "tests/m20-office-essentials.test.ts",
@@ -1230,6 +1235,7 @@
       "acceptance": "幻灯片场景和编辑",
       "status": "implemented",
       "evidence": [
+        "tests/m26-m29-interaction.test.ts",
         "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
         "scripts/m20-office-essentials-check.mjs",
@@ -1253,6 +1259,7 @@
       "acceptance": "PPTX 往返",
       "status": "implemented",
       "evidence": [
+        "tests/m17_m19_interop.py",
         "tests/m17_m19_interop.py",
         "docs/M4-SLIDES-PDF.md",
         "tests/slides_interop.py",
