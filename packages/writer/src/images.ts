@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {assert,assertId,EMU_PER_CSS_PIXEL} from '@office-ex/contracts';
-import {patchCommand,validateImageResource,cloneData,assertParagraphRange,writerEffectiveStyle,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type WriterDocument,type ImageResource,type Paragraph,type Inline,type PatchOperation} from '@office-ex/core';
+import {patchCommand,validateImageResource,cloneData,assertParagraphRange,writerEffectiveStyle,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type WriterDocument,type ImageResource,type Paragraph,type Inline,type PatchOperation,type WriterPictureFloat} from '@office-ex/core';
 import {locateParagraph,sliceWriterRuns,writerIdAllocator} from './paragraphs.js';
 type ImageInline=Extract<Inline,{type:'image'}>;
 function writer(s:DocumentSnapshot):DeepReadonly<WriterDocument>{assert(s.document.kind==='writer','invalid','Expected Writer document');return s.document;}
@@ -54,7 +54,8 @@ export function moveWriterImageToOwnParagraph(s:DocumentSnapshot,id:string,opera
  const originalStyle=writerEffectiveStyle(d,p);
  assert(!originalStyle.writerList?.numId&&!originalStyle.pageBreakBefore,'unsupported','Picture layout does not split numbered or page-break-before paragraphs');
  const allocate=writerIdAllocator(operationId),left=loc.runs.slice(0,loc.run).map(cloneData),right=loc.runs.slice(loc.run+1).map(cloneData);
- const imageId=allocate(),picture:Paragraph={id:imageId,type:'paragraph',...(d.defaultParagraphStyleId?{styleId:d.defaultParagraphStyleId}:{}),style:{alignment:'center'},runs:[cloneData(loc.image)]};
+ const ownImage=cloneData(loc.image) as ImageInline;delete ownImage.writerFloat;
+ const imageId=allocate(),picture:Paragraph={id:imageId,type:'paragraph',...(d.defaultParagraphStyleId?{styleId:d.defaultParagraphStyleId}:{}),style:{alignment:'center'},runs:[ownImage]};
  const base=writerEffectiveStyle(d,picture);
  if(base.writerList?.numId)picture.style!.writerList={numId:0,level:0};
  if(base.pageBreakBefore)picture.style!.pageBreakBefore=false;
@@ -66,9 +67,35 @@ export function moveWriterImageToOwnParagraph(s:DocumentSnapshot,id:string,opera
  // At the end of a non-final section a real paragraph remains the final block.
  return {command:patchCommand(s,'WRT-03',[{op:'splice',path:loc.parent,index:loc.block,deleteCount:1,items:blocks}]),paragraphId:imageId};
 }
+/** Convert to a real floating square-wrap anchor, or back to inline.
+ * A bounded anchor is moved to the paragraph's first logical position;
+ * surrounding text and picture resource/run identity are retained. */
+export function writerPictureFloatBounds(s:DocumentSnapshot,id:string){const loc=locate(s,id);return {width:loc.contentWidth,height:loc.contentHeight};}
+function floatGeometry(loc:ReturnType<typeof locate>,f:DeepReadonly<WriterPictureFloat>,width:number,height:number):void{
+ const remaining=f.side==='left'?loc.contentWidth-f.x-width-f.gap:f.x-f.gap;
+ assert(Number.isSafeInteger(f.x)&&Number.isSafeInteger(f.y)&&Number.isSafeInteger(f.gap)&&f.x>=0&&f.y>=0&&f.gap>=0&&f.gap<=72*12700&&f.x+width<=loc.contentWidth&&f.y+height<=loc.contentHeight-12700*24&&remaining>=12700*24,'invalid','Floating picture leaves insufficient text or page space');
+}
+export function setWriterImageFloat(s:DocumentSnapshot,id:string,placement:WriterPictureFloat|null):{command:DocumentCommand;paragraphId:string;offset:number}{
+ const loc=locate(s,id),p=loc.paragraph;assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');
+ const image=cloneData(loc.image) as ImageInline;
+ if(placement===null){
+  delete image.writerFloat;
+  const offset=loc.runs.slice(0,loc.run).reduce((n,r)=>n+(r.type==='text'?r.text.length:1),0);
+  return {command:patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:image}]),paragraphId:p.id,offset};
+ }
+ assert(!loc.inCell&&!p.nativeBookmarks&&!p.nativeMissingStyleId,'unsupported','Floating picture requires an ordinary body paragraph');
+ const style=writerEffectiveStyle(writer(s),p);
+ assert(!style.writerList?.numId&&style.paragraphDirection!=='rtl'&&!style.indent&&!style.rightIndent&&!style.firstLineIndent,'unsupported','Floating picture requires an unindented non-list LTR paragraph');
+ assert(placement.side==='left'||placement.side==='right','invalid','Invalid picture wrap side');
+ assert(!loc.runs.some(r=>r.id!==id&&r.type==='image'&&r.writerFloat),'unsupported','Only one floating picture per paragraph is supported');
+ floatGeometry(loc,placement,image.width,image.height);
+ image.writerFloat=cloneData(placement);
+ const runs=[image,...loc.runs.filter(r=>r.id!==id).map(cloneData)];
+ return {command:patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs'],value:runs}]),paragraphId:p.id,offset:0};
+}
 export function resizeInlineImage(s:DocumentSnapshot,id:string,width:number):DocumentCommand{
   const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
-  const height=Math.max(1,Math.round(width*r.pixelHeight/r.pixelWidth));geometry(loc.contentWidth,loc.contentHeight,width,height);
+  const height=Math.max(1,Math.round(width*r.pixelHeight/r.pixelWidth));geometry(loc.contentWidth,loc.contentHeight,width,height);if(loc.image.writerFloat)floatGeometry(loc,loc.image.writerFloat,width,height);
   return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
 }
 export function removeInlineImage(s:DocumentSnapshot,id:string):DocumentCommand{
@@ -86,7 +113,7 @@ export function removeInlineImage(s:DocumentSnapshot,id:string):DocumentCommand{
 export function resizeInlineImageHeight(s:DocumentSnapshot,id:string,height:number):DocumentCommand{
  const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');
  const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
- const width=Math.max(1,Math.round(height*r.pixelWidth/r.pixelHeight));geometry(loc.contentWidth,loc.contentHeight,width,height);
+ const width=Math.max(1,Math.round(height*r.pixelWidth/r.pixelHeight));geometry(loc.contentWidth,loc.contentHeight,width,height);if(loc.image.writerFloat)floatGeometry(loc,loc.image.writerFloat,width,height);
  return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
 }
 export function fitWriterImage(s:DocumentSnapshot,id:string,mode:'fit'|'original'):DocumentCommand{
@@ -101,11 +128,12 @@ export function fitWriterImage(s:DocumentSnapshot,id:string,mode:'fit'|'original
  const verticalPadding=table?.type==='table'?(table.cellPadding?.top??38100)+(table.cellPadding?.bottom??38100):0;
  const border=style.paragraphBottomBorder;
  const availableHeight=loc.contentHeight-verticalPadding-(style.spaceBefore??0)-(style.spaceAfter??0)-(border?border.space+border.width:0);
- const maxWidth=loc.contentWidth-Math.max(0,style.indent??0)-(style.rightIndent??0)-Math.max(0,style.firstLineIndent??0);
- const maxHeight=Math.floor(availableHeight/Math.max(1,(style.lineMultiple??240)/240)-(style.fontSize??152400)*.4-EMU_PER_CSS_PIXEL);
+ let maxWidth=loc.contentWidth-Math.max(0,style.indent??0)-(style.rightIndent??0)-Math.max(0,style.firstLineIndent??0);
+ let maxHeight=Math.floor(availableHeight/Math.max(1,(style.lineMultiple??240)/240)-(style.fontSize??152400)*.4-EMU_PER_CSS_PIXEL);
+ const f=loc.image.writerFloat;if(f){maxWidth=Math.min(maxWidth,loc.contentWidth-f.x-(f.side==='left'?f.gap+24*12700:0));maxHeight=Math.min(maxHeight,loc.contentHeight-f.y-24*12700);}
  assert(maxWidth>0&&maxHeight>0,'invalid','No usable image area in paragraph');
  const scale=Math.min(mode==='original'?1:Number.POSITIVE_INFINITY,maxWidth/naturalWidth,maxHeight/naturalHeight);
  const width=Math.max(1,Math.floor(naturalWidth*scale)),height=Math.max(1,Math.floor(naturalHeight*scale));
- geometry(loc.contentWidth,loc.contentHeight,width,height);
+ geometry(loc.contentWidth,loc.contentHeight,width,height);if(loc.image.writerFloat)floatGeometry(loc,loc.image.writerFloat,width,height);
  return patchCommand(s,'WRT-03',[{op:'set',path:[...loc.parent,loc.block,'runs',loc.run],value:{...loc.image,width,height}}]);
 }

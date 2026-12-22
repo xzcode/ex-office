@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { EMU_PER_CSS_PIXEL, EMU_PER_POINT, EMU_PER_TWIP, graphemeBoundaries, OfficeError } from '@office-ex/contracts';
 import { WRITER_HIGHLIGHTS, resolveTextStyle, writerEffectiveStyle, inlineText, paragraphBoundaries, OBJECT_REPLACEMENT, type DocumentSnapshot, type DocumentCommand, type DeepReadonly, type TextStyle, type WriterDocument, type WriterStoryParagraph, type WriterStoryVariant, type WriterBlock, type Paragraph, type Table, type ImageResource } from '@office-ex/core';
-import { paragraphText, replaceParagraphRange, splitParagraphRange, joinParagraphs, formatParagraphRange, setParagraphAlignment, setParagraphNamedStyle, setCharacterNamedStyle, insertWriterPageBreak, paragraphEditDiff, insertTableAfter, insertTableRow, deleteTableRow, insertTableColumn, deleteTableColumn, resizeTableColumn, setTableBorder, deleteTable, tableCellLocation, hasMergedTableCells, mergeTableCells, splitTableCell, insertImageAfter, insertImageAt, resizeInlineImage, removeInlineImage, moveWriterImageToOwnParagraph, setWriterPage, splitWriterSectionAfter, effectivePageStory, setWriterPageStory, setParagraphMetrics, setWriterList, restartWriterList, setParagraphDirection, locateParagraph, writerTextGroup, textGroupPoint, textGroupOffset, replaceWriterRange, resolveWriterRange, formatWriterRange, type WriterRange, type WriterPoint, type WriterTextGroup } from '@office-ex/writer';
+import { paragraphText, replaceParagraphRange, splitParagraphRange, joinParagraphs, formatParagraphRange, setParagraphAlignment, setParagraphNamedStyle, setCharacterNamedStyle, insertWriterPageBreak, paragraphEditDiff, insertTableAfter, insertTableRow, deleteTableRow, insertTableColumn, deleteTableColumn, resizeTableColumn, setTableBorder, deleteTable, tableCellLocation, hasMergedTableCells, mergeTableCells, splitTableCell, insertImageAfter, insertImageAt, resizeInlineImage, removeInlineImage, moveWriterImageToOwnParagraph, setWriterImageFloat, writerPictureFloatBounds, setWriterPage, splitWriterSectionAfter, effectivePageStory, setWriterPageStory, setParagraphMetrics, setWriterList, restartWriterList, setParagraphDirection, locateParagraph, writerTextGroup, textGroupPoint, textGroupOffset, replaceWriterRange, resolveWriterRange, formatWriterRange, type WriterRange, type WriterPoint, type WriterTextGroup } from '@office-ex/writer';
 import { layoutWriter, writerScriptMetrics, hitTestWriterPage, writerCaretBox, writerSelectionBoxes, type WriterLayout } from '@office-ex/render';
 import type { MessageKey } from '@office-ex/i18n';
 import { CanvasFontMetrics } from './font-metrics.js';
@@ -645,6 +645,29 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     for(const [mode,key]of [['fit','writerFitImage'],['original','writerOriginalImage']] as const)tool(key,'writer-image-'+mode,()=>{const img=chosenImage();if(img&&!host.composing()&&host.execute(fitWriterImage(host.snapshot(),img.id,mode)))scheduleLayout();},false,()=>!!chosenImage(),pictureBar);
     imageWidth.onchange=()=>safe(()=>{const img=chosenImage();if(img&&!host.composing()&&host.execute(resizeInlineImage(host.snapshot(),img.id,Math.round(imageWidth.valueAsNumber*20)*EMU_PER_TWIP)))scheduleLayout();});
     tool('writerImageOwnParagraph','writer-image-own-paragraph',()=>{const img=chosenImage();if(!img||host.composing())return;const plan=moveWriterImageToOwnParagraph(host.snapshot(),img.id,crypto.randomUUID());if(host.execute(plan.command)){const range={anchor:{paragraphId:plan.paragraphId,offset:0},focus:{paragraphId:plan.paragraphId,offset:1}};restoreRange(range,true);}},false,()=>{const img=chosenImage(),sel=currentSelection();if(!img||!sel||contextTable()||host.legacyWriter)return false;const p=locateParagraph(host.snapshot(),sel.id).paragraph,style=writerEffectiveStyle(modelOf(host.snapshot()),p);return p.runs.length>1&&!p.nativeBookmarks&&!p.nativeMissingStyleId&&!style.writerList?.numId&&!style.pageBreakBefore;},pictureBar);
+    tool('writerPictureWrap','writer-picture-wrap',()=>{
+      const img=chosenImage();if(!img||host.legacyWriter||host.composing()||root.querySelector('dialog[open]'))return;
+      const revision=host.snapshot().revision,bounds=writerPictureFloatBounds(host.snapshot(),img.id),dialog=node('dialog');dialog.id='writer-picture-wrap-dialog';
+      const heading=node('h3',t('writerPictureWrap')),note=node('p',t('writerPictureWrapNote'),'muted');
+      const mode=node('select');mode.id='writer-picture-wrap-mode';mode.setAttribute('aria-label',t('writerPictureWrap'));
+      for(const [value,label]of [['inline','writerPictureInline'],['left','writerPictureFloatLeft'],['right','writerPictureFloatRight']] as const){const item=node('option',t(label));item.value=value;mode.append(item);}
+      mode.value=img.writerFloat?.side??'inline';
+      function metric(key:MessageKey,id:string,initial:number,max:number){const label=node('label','','writer-format-field'),field=node('input');field.id=id;field.type='number';field.min='0';field.max=String(Math.floor(max/635)/20);field.step='.05';field.value=String(Math.round(initial/635)/20);field.setAttribute('aria-label',t(key));label.append(node('span',t(key)),field);return {label,field};}
+      const x=metric('writerPictureOffsetX','writer-picture-offset-x',img.writerFloat?.x??0,Math.max(0,bounds.width-img.width));
+      const y=metric('writerPictureOffsetY','writer-picture-offset-y',img.writerFloat?.y??0,Math.max(0,bounds.height-img.height-24*EMU_PER_POINT));
+      const gap=metric('writerPictureGap','writer-picture-wrap-gap',img.writerFloat?.gap??6*EMU_PER_POINT,72*EMU_PER_POINT);
+      function sync(reset=false){const inline=mode.value==='inline';for(const f of [x,y,gap])f.field.disabled=inline;if(reset&&!inline)x.field.value=mode.value==='right'?String(Math.floor(Math.max(0,bounds.width-img!.width)/635)/20):'0';}
+      mode.onchange=()=>sync(true);sync();
+      const apply=button(t('writerApplyPage'),()=>safe(()=>{
+        if(!host.isCurrent()||host.snapshot().revision!==revision||host.composing())throw new OfficeError('conflict','Document changed while positioning the picture');
+        if(mode.value!=='inline'&&[x,y,gap].some(f=>!Number.isFinite(f.field.valueAsNumber)||!f.field.checkValidity()))throw new OfficeError('invalid','Invalid picture position');
+        const position=mode.value==='inline'?null:{side:mode.value as 'left'|'right',x:Math.round(x.field.valueAsNumber*20)*635,y:Math.round(y.field.valueAsNumber*20)*635,gap:Math.round(gap.field.valueAsNumber*20)*635};
+        const plan=setWriterImageFloat(host.snapshot(),img.id,position);
+        if(host.execute(plan.command)){dialog.close();restoreRange({anchor:{paragraphId:plan.paragraphId,offset:plan.offset},focus:{paragraphId:plan.paragraphId,offset:plan.offset+1}},true);}
+      }),'writer-picture-wrap-apply');
+      dialog.append(heading,note,mode,x.label,y.label,gap.label,button(t('cancel'),()=>dialog.close(),'writer-picture-wrap-cancel'),apply);
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
+    },false,()=>!!chosenImage()&&!host.legacyWriter&&!contextTable(),pictureBar);
     tool('writerRemoveImage','writer-native-image-remove',()=>{const img=chosenImage();if(img&&!host.composing()&&host.execute(removeInlineImage(host.snapshot(),img.id))){state.pageRange=undefined;state.focus=false;host.render();}},false,()=>!!chosenImage(),pictureBar);
     nativeImageSync=()=>{const img=chosenImage();for(const [control,key]of [[imageWidth,'width'],[imageHeight,'height']] as const){control.disabled=!img||host.composing();if(document.activeElement!==control)control.value=img?String(Math.round(img[key]/EMU_PER_TWIP)/20):'';}};
   }
@@ -1065,7 +1088,7 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
       {label:'writerMergeCells',rows:[pick('writer-table-merge-rows','writer-table-merge-columns'),pick('writer-table-merge','writer-table-split-cell')]},
       {label:'ribbonTableFormat',rows:[pick('writer-table-width','writer-table-total-width','writer-table-distribute'),pick('writer-table-border','writer-table-padding','writer-table-delete')]},
       {label:'ribbonPictures',rows:[pick('writer-insert-image','writer-insert-inline-image'),pick('writer-native-image-remove','writer-image-own-paragraph')]},
-      {label:'ribbonArrange',rows:[pick('writer-native-image-width','writer-native-image-height'),pick('writer-image-fit','writer-image-original')]},
+      {label:'ribbonArrange',rows:[pick('writer-native-image-width','writer-native-image-height'),pick('writer-image-fit','writer-image-original','writer-picture-wrap')]},
       {label:'ribbonBreaks',rows:[pick('writer-split','writer-section-break')]}
     ]},
     {id:'layout',label:'ribbonLayout',groups:[

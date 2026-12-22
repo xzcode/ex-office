@@ -38,6 +38,12 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   for(const d of para.diagnostics)warnings.add(d.code);
   const style=writerEffectiveStyle(model,p);
   const geometry=writerParagraphGeometry(style,width),indent=geometry.origin;if(style.indent!==undefined&&style.indent<0)warnings.add('writer.negative-indent-limited');
+  const floating=p.runs[0]?.type==='image'&&p.runs[0].writerFloat?p.runs[0]:undefined;
+  if(floating){
+    const f=floating.writerFloat!;
+    assert(!style.indent&&!style.rightIndent&&!style.firstLineIndent&&!style.writerList?.numId&&style.paragraphDirection!=='rtl'&&f.x+floating.width<=geometry.bodyWidth&&(f.side==='left'?geometry.bodyWidth-f.x-floating.width-f.gap:f.x-f.gap)>=24*12700,'unsupported','Floating picture exceeds supported text-column geometry');
+    warnings.add('writer.floating-picture-wrap-estimated');
+  }
   const previewRuns=p.runs.map(run=>{
     if(run.type!=='image')return run;
     const fitted=fitWriterPreviewImage(run,geometry.bodyWidth-Math.max(0,geometry.first));
@@ -55,7 +61,7 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   let natural=Math.ceil((style.fontSize??152400)*1.55);
   for(let i=0;i<p.runs.length;i++){
     const run=previewRuns[i]!;
-    natural=Math.max(natural,run.type==='image'?run.height+Math.ceil((style.fontSize??152400)*0.4):Math.ceil((resolved[i]!.fontSize??152400)*1.55));
+    natural=Math.max(natural,run.type==='image'?(run.writerFloat?0:run.height+Math.ceil((style.fontSize??152400)*0.4)):Math.ceil((resolved[i]!.fontSize??152400)*1.55));
   }
   const pitch=Math.max(1,Math.ceil(Math.max(natural*(style.lineMultiple??240)/240,style.lineHeight??0,style.minLineHeight??0,natural)/PX*64)/64);
   warnings.add('writer.native-browser-line-metrics');
@@ -66,6 +72,7 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
   element.style.whiteSpace='pre-wrap';element.style.overflowWrap='anywhere';element.style.wordBreak='normal';element.style.lineBreak='strict';
   element.style.tabSize='4';element.style.unicodeBidi='normal';element.dir=style.paragraphDirection??(style.firstLineIndent!==undefined?'ltr':'auto');
   element.style.textAlign=style.alignment??'start';
+  if(floating){element.style.display='flow-root';element.dir='ltr';element.style.minHeight=(Math.ceil((floating.writerFloat!.y+floating.height)/PX/pitch)*pitch)+'px';}
   const pieces:Piece[]=[];let offset=0;
   for(let i=0;i<p.runs.length;i++){
     const run=previewRuns[i]!,content=inlineText(run);
@@ -73,7 +80,18 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
       const resource=model.resources[run.resourceId];assert(resource?.dataBase64&&(resource.mimeType==='image/png'||resource.mimeType==='image/jpeg'),'unsupported','Missing image bytes');
       assert(run.width<=geometry.bodyWidth-Math.max(0,geometry.first),'unsupported','Image exceeds paragraph width');
       const img=document.createElement('img');img.alt='';img.draggable=false;img.style.width=px(run.width);img.style.height=px(run.height);img.style.verticalAlign='top';img.style.objectFit='fill';img.style.display='inline-block';img.src='data:'+resource.mimeType+';base64,'+resource.dataBase64;
-      element.append(img);pieces.push({start:offset,end:offset+1,node:img,image:run});offset++;
+      if(run.writerFloat){
+        const f=run.writerFloat,wrappedWidth=f.side==='left'?f.x+run.width+f.gap:geometry.bodyWidth-f.x+f.gap;
+        const wrap=document.createElement('div');wrap.className='writer-floating-picture';wrap.dataset.wrapSide=f.side;
+        wrap.style.cssFloat=f.side;wrap.style.position='relative';wrap.style.width=px(wrappedWidth);
+        wrap.style.height=(Math.ceil((f.y+run.height)/PX/pitch)*pitch)+'px';
+        // A rectangle excludes text only where the physical image exists.
+        // Include the margin up to the column edge to match one-sided wrap.
+        wrap.style.shapeOutside='polygon(0 '+px(f.y)+', 100% '+px(f.y)+', 100% '+px(f.y+run.height)+', 0 '+px(f.y+run.height)+')';
+        img.style.position='absolute';img.style.left=px(f.side==='left'?f.x:f.gap);img.style.top=px(f.y);img.style.display='block';
+        wrap.append(img);element.append(wrap);
+      }else element.append(img);
+      pieces.push({start:offset,end:offset+1,node:img,image:run});offset++;
     }else if(content.length){
       assert(!content.includes('\r'),'unsupported','Raw carriage return cannot be shaped without normalization');
       const span=document.createElement('span');styleText(span,resolved[i]!);span.style.lineHeight='inherit';span.style.verticalAlign='top';const text=document.createTextNode(content);if(resolved[i]!.underline&&resolved[i]!.writerStrike){const strike=document.createElement('span');strike.style.textDecoration='line-through solid';strike.append(text);span.append(strike);}else span.append(text);element.append(span);
@@ -129,6 +147,15 @@ export class BrowserParagraphShaper implements WriterParagraphShaper{
         const start=boundaries[i]!,end=boundaries[i+1]!;
         while(pieceIndex<q.pieces.length-1&&start>=q.pieces[pieceIndex]!.end)pieceIndex++;
         const first=q.pieces[pieceIndex]!;assert(first&&start>=first.start,'invalid','Native position missing');
+        if(first.image?.writerFloat){
+          // The floating drawing is logically anchored at offset 0, even
+          // if its ink is lower or further right than the first text row.
+          const img=first.image,rect=(first.node as HTMLImageElement).getBoundingClientRect(),line=lines[0]!;
+          const left=emu(rect.left-box.left)+q.indent,right=left+img.width;
+          line.start=start;line.end=end;addCaret(line,start,left);addCaret(line,end,right);
+          line.images.push({paragraphId:p.id,imageId:img.id,resourceId:img.resourceId,x:left,y:emu(rect.top-box.top),width:img.width,height:img.height,floating:true});
+          lastOffset=end;lastRow=0;continue;
+        }
         let lastIndex=pieceIndex;while(end>q.pieces[lastIndex]!.end)lastIndex++;
         const last=q.pieces[lastIndex]!,a=endpoint(first,start),b=endpoint(last,end);
         range.setStart(a.node,a.offset);range.setEnd(b.node,b.offset);
@@ -152,12 +179,18 @@ export class BrowserParagraphShaper implements WriterParagraphShaper{
         if(r===undefined&&l!==undefined)r=l===left?right:left;
         if(l===undefined||r===undefined||l===r&&right>left){const rtl=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}]/u.test(chars);l=rtl?right:left;r=rtl?left:right;}
         if(!line.carets.length)line.start=start;
+        if(p.runs[0]?.type==='image'&&p.runs[0].writerFloat&&start===1&&row===0)line.carets=line.carets.filter(c=>c.offset!==1);
         line.end=end;addCaret(line,start,l);addCaret(line,end,r);
         line.visualClusters!.push({start,end,x:left,width:Math.max(0,right-left)});
         if(first.image){
           const img=first.image;line.images.push({paragraphId:p.id,imageId:img.id,resourceId:img.resourceId,x:left,y:emu(rect.top-box.top-row*pitch),width:img.width,height:img.height});
         }
         lastOffset=end;lastRow=row;
+      }
+      if(p.runs[0]?.type==='image'&&p.runs[0].writerFloat){
+        // Flow-root reserves the picture's full extent even when there is
+        // little text. Represent that padding as height, not empty caret rows.
+        while(lines.length>1&&!lines.at(-1)!.carets.length){const last=lines.pop()!;lines.at(-1)!.height+=last.height;}
       }
       // Empty paragraphs and trailing hard lines still have caret positions.
       for(let i=0;i<lines.length;i++){

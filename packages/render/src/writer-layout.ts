@@ -16,7 +16,7 @@ export interface WriterParagraphDecoration {x:number;width:number;rule:DeepReado
 export interface WriterListMarkerBox {text:string;x:number;width:number;style:DeepReadonly<TextStyle>;request:FontRequest}
 export interface WriterLine {paragraphId:string;start:number;end:number;x:number;y:number;width:number;height:number;baseline:number;carets:WriterCaret[];fragments:WriterFragment[];images:WriterImageBox[];visualClusters?:WriterVisualCluster[];native?:WriterNativeSlice;contentHeight?:number;bottomBorder?:WriterParagraphDecoration;listMarker?:WriterListMarkerBox}
 export interface WriterTableCellBox {tableId:string;rowId:string;cellId:string;paragraphIds:string[];x:number;y:number;width:number;height:number;border?:DeepReadonly<NonNullable<Table['border']>>}
-export interface WriterImageBox {paragraphId:string;imageId:string;resourceId:string;x:number;y:number;width:number;height:number}
+export interface WriterImageBox {paragraphId:string;imageId:string;resourceId:string;x:number;y:number;width:number;height:number;floating?:true}
 export interface WriterRunningStoryBox {kind:'header'|'footer';storyId:string;variant?:WriterStoryVariant;paragraphIndex?:number;paragraph:Paragraph;paragraphWidth:number;x:number;y:number;width:number;height:number;text:string;fragment?:WriterFragment;baseline?:number}
 export interface WriterPage {displayPageNumber?:number;runningStories?:WriterRunningStoryBox[];sectionId:string;width:number;height:number;margins:DeepReadonly<WriterSection['page']['margins']>;lines:WriterLine[];tableCells:WriterTableCellBox[];images:WriterImageBox[]}
 export interface WriterLayout {revision:number;contentId:string;environmentId:string;pages:WriterPage[];warnings:string[]}
@@ -202,6 +202,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
         }
         finish();return;
       }
+      if(block.runs.some(r=>r.type==='image'&&r.writerFloat))warnings.add('writer.floating-picture-estimated-inline');
       const {glyphs,style,minimum}=glyphsFor(model,block,provider,warnings,charge,check);
       for(const glyph of glyphs)if(glyph.image){
         const fit=fitWriterPreviewImage(glyph.image,g.bodyWidth-Math.max(0,g.first));
@@ -280,15 +281,24 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
     }
     // Count only complete line boxes. This also works for variable line
     // heights and inline images, not just fixed-height paragraphs.
+    function floatChunk(plan:ParagraphPlan):{count:number;height:number}{
+      const image=plan.lines[0]?.images.find(i=>i.floating);
+      if(!image)return {count:0,height:0};
+      const bottom=image.y+image.height;let height=0,count=0;
+      for(const line of plan.lines){height+=line.height;count++;if(height>=bottom)break;}
+      assert(height>=bottom&&height<=usableHeight,'unsupported','Floating picture cannot fit on a single page');
+      return {count,height};
+    }
     function firstChunkHeight(plan:ParagraphPlan):number{
+      const floating=floatChunk(plan).height;
       if(plan.style.keepLines&&plan.height<=usableHeight)return plan.height;
       if(plan.style.widowControl!==false&&plan.lines.length>1){
         // For a three-line paragraph there is no legal 2+2 split.
         if(plan.lines.length===3&&plan.height<=usableHeight)return plan.height;
         const firstTwo=plan.lines[0]!.height+plan.lines[1]!.height;
-        if(firstTwo<=usableHeight)return firstTwo;
+        if(firstTwo<=usableHeight)return Math.max(floating,firstTwo);
       }
-      return plan.lines[0]!.height;
+      return Math.max(floating,plan.lines[0]!.height);
     }
     function reserve(height:number):boolean{
       if(height>usableHeight)return false;
@@ -296,7 +306,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
       return true;
     }
     function flowParagraph(plan:ParagraphPlan):void{
-      const {lines,style}=plan;
+      const {lines,style}=plan,initialFloat=floatChunk(plan);
       const minStart=firstChunkHeight(plan);
       if(y+plan.before+minStart>bottom&&hasContent())advancePage();
       // Large before/after spacing cannot generate empty overflow pages or
@@ -314,7 +324,8 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
           assert(hasContent(),'unsupported','Line cannot fit on empty page');
           advancePage();continue;
         }
-        const remaining=lines.length-at;
+        if(at===0&&fit<initialFloat.count){assert(hasContent(),'unsupported','Floating picture cannot fit on a single page');advancePage();continue;}
+        const remaining=lines.length-at,availableFit=fit;
         if(fit<remaining&&style.widowControl!==false){
           // At least two lines on either side of a break when possible.
           // A fresh page is tried at most once for an impossible pair.
@@ -327,6 +338,7 @@ export function layoutWriter(snapshot:DocumentSnapshot,provider:FontMetrics,opti
             else warnings.add('writer.widow-control-limited');
           }
         }
+        if(at===0&&fit<initialFloat.count){fit=Math.min(availableFit,initialFloat.count);warnings.add('writer.widow-control-limited');}
         for(let i=0;i<fit;i++){const line=lines[at++]!;placeLine(line,y);y+=line.height;}
         if(at<lines.length)advancePage();
       }
@@ -520,6 +532,8 @@ type ReadLayout=DeepReadonly<WriterLayout>;
 export function hitTestWriterPage(layout:ReadLayout,pageIndex:number,point:Point):WriterPosition|undefined{
   assert(Number.isFinite(point.x)&&Number.isFinite(point.y),'invalid','Invalid Writer hit point');
   const page=layout.pages[pageIndex];if(!page?.lines.length)return undefined;
+  const floating=page.images.find(i=>i.floating&&point.x>=i.x&&point.x<=i.x+i.width&&point.y>=i.y&&point.y<=i.y+i.height);
+  if(floating)return {paragraphId:floating.paragraphId,offset:point.x<floating.x+floating.width/2?0:1};
   const cell=page.tableCells.find(c=>point.x>=c.x&&point.x<c.x+c.width&&point.y>=c.y&&point.y<c.y+c.height);
   const candidates=cell?page.lines.filter(l=>cell.paragraphIds.includes(l.paragraphId)):page.lines;
   if(!candidates.length)return undefined;
@@ -535,6 +549,7 @@ export interface WriterSelectionBox {pageIndex:number;x:number;y:number;width:nu
 export function writerSelectionBoxes(layout:ReadLayout,paragraphId:string,start:number,end:number):WriterSelectionBox[]{
   assert(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>=start,'invalid','Invalid Writer selection');
   const output:WriterSelectionBox[]=[];
+  if(start===0&&end>=1)for(let pageIndex=0;pageIndex<layout.pages.length;pageIndex++)for(const image of layout.pages[pageIndex]!.images)if(image.floating&&image.paragraphId===paragraphId)output.push({pageIndex,x:image.x,y:image.y,width:image.width,height:image.height});
   for(let pageIndex=0;pageIndex<layout.pages.length;pageIndex++)for(const line of layout.pages[pageIndex]!.lines){
     if(line.paragraphId!==paragraphId||start===end||end<=line.start||start>=line.end)continue;
     const a=Math.max(start,line.start),b=Math.min(end,line.end);

@@ -245,6 +245,10 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   function replace(text:string,soft=false):void{
     if(!range)return;
     const snapshot=host.snapshot();
+    if(text&&collapsed(range)&&range.focus.offset===0){
+      const p=locateParagraph(snapshot,range.focus.paragraphId).paragraph;
+      if(p.runs[0]?.type==='image'&&p.runs[0].writerFloat){const point={paragraphId:p.id,offset:1};range={anchor:point,focus:point};}
+    }
     const resolved=resolveWriterRange(snapshot,range),style=text?pending():undefined;
     const keep=(point:WriterPoint)=>{
       range={anchor:point,focus:point};state.typingFormat=style?{point:{...point},revision:host.snapshot().revision,style}:undefined;preferredX=undefined;refresh(true);

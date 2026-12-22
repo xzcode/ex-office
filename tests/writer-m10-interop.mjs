@@ -4,7 +4,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DocumentSession,projectParagraph} from '@office-ex/core';
 import {inspectForEditor,prepareWriterDocxSave,serializeDraft} from '@office-ex/format-service';
-import {writerOutline,setWriterOutlineLevel,formatWriterRange,setWriterParagraphFormatting,setWriterTableWidth,setWriterTablePadding,resizeInlineImageHeight,createWriterStyleFromSelection,applyWriterParagraphStyle,setCharacterNamedStyle,renameWriterCustomStyle,updateWriterCustomStyle,deleteWriterCustomStyle} from '@office-ex/writer';
+import {writerOutline,setWriterOutlineLevel,formatWriterRange,setWriterParagraphFormatting,setWriterTableWidth,setWriterTablePadding,resizeInlineImageHeight,createWriterStyleFromSelection,applyWriterParagraphStyle,setCharacterNamedStyle,renameWriterCustomStyle,updateWriterCustomStyle,deleteWriterCustomStyle,setWriterImageFloat} from '@office-ex/writer';
 const root=process.argv[2],source=await readFile(join(root,'m10-independent.docx')),id='m10-independent';
 const inspection=await inspectForEditor(source,'m10-independent.docx',id);
 assert.ok(inspection.editableWriter&&!inspection.report.readOnly,inspection.semanticFailure?.detail);
@@ -62,3 +62,11 @@ assert.ok(unusedInspection.editableWriter);
 const deleting=new DocumentSession(unusedInspection.editableWriter,{saved:true});
 deleting.execute(deleteWriterCustomStyle(deleting.snapshot(),'OexStyle-InteropUnused'));
 await writeFile(join(root,'m16-independent-managed.docx'),prepareWriterDocxSave(serializeDraft(deleting.snapshot().document),id,withUnused));
+
+// Real floating anchor in an independent Word producer package.
+const floated=new DocumentSession(inspection.editableWriter,{saved:true});
+const raster=floated.snapshot().document.sections[0].blocks.flatMap(b=>b.type==='paragraph'?b.runs:[]).find(r=>r.type==='image');
+assert.ok(raster);
+floated.execute(setWriterImageFloat(floated.snapshot(),raster.id,{side:'left',x:20*12700,y:12*12700,gap:6*12700}).command);
+const floatingOutput=prepareWriterDocxSave(serializeDraft(floated.snapshot().document),id,source);
+await writeFile(join(root,'m16-independent-floating.docx'),floatingOutput);

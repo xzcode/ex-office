@@ -2,6 +2,14 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerPictureWrap": "Picture wrap",
+    "writerPictureInline": "Inline",
+    "writerPictureFloatLeft": "Float left; text right",
+    "writerPictureFloatRight": "Float right; text left",
+    "writerPictureOffsetX": "Horizontal offset",
+    "writerPictureOffsetY": "Vertical offset",
+    "writerPictureGap": "Text gap",
+    "writerPictureWrapNote": "Position one ordinary body-paragraph picture within the text column. Offsets are relative to the column and paragraph.",
     "writerManageStyles": "Manage styles",
     "writerRenameStyle": "Rename style",
     "writerUpdateStyle": "Update from selection",
@@ -102,6 +110,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerPictureWrap": "图片环绕",
+    "writerPictureInline": "嵌入型",
+    "writerPictureFloatLeft": "左浮动，文字在右",
+    "writerPictureFloatRight": "右浮动，文字在左",
+    "writerPictureOffsetX": "水平偏移",
+    "writerPictureOffsetY": "垂直偏移",
+    "writerPictureGap": "文字间距",
+    "writerPictureWrapNote": "在正文段落内定位单张图片。偏移量分别相对于文字栏和锚点段落。",
     "writerManageStyles": "管理样式",
     "writerRenameStyle": "重命名样式",
     "writerUpdateStyle": "从选区更新",
@@ -202,6 +218,14 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerPictureWrap": "圖片環繞",
+    "writerPictureInline": "嵌入型",
+    "writerPictureFloatLeft": "靠左浮動，文字在右",
+    "writerPictureFloatRight": "靠右浮動，文字在左",
+    "writerPictureOffsetX": "水平位移",
+    "writerPictureOffsetY": "垂直位移",
+    "writerPictureGap": "文字間距",
+    "writerPictureWrapNote": "在正文段落內定位單張圖片。位移量分別相對於文字欄及錨點段落。",
     "writerManageStyles": "管理樣式",
     "writerRenameStyle": "重新命名樣式",
     "writerUpdateStyle": "從選取範圍更新",
@@ -302,6 +326,14 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerPictureWrap": "画像の折り返し",
+    "writerPictureInline": "行内",
+    "writerPictureFloatLeft": "左に配置、文字は右",
+    "writerPictureFloatRight": "右に配置、文字は左",
+    "writerPictureOffsetX": "水平オフセット",
+    "writerPictureOffsetY": "垂直オフセット",
+    "writerPictureGap": "文字との間隔",
+    "writerPictureWrapNote": "本文の段落内で画像を1枚配置します。位置はテキスト列とアンカー段落からの相対値です。",
     "writerManageStyles": "スタイル管理",
     "writerRenameStyle": "スタイル名の変更",
     "writerUpdateStyle": "選択範囲から更新",
@@ -402,6 +434,14 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerPictureWrap": "그림 배치",
+    "writerPictureInline": "글자처럼 취급",
+    "writerPictureFloatLeft": "왼쪽 배치, 오른쪽 텍스트",
+    "writerPictureFloatRight": "오른쪽 배치, 왼쪽 텍스트",
+    "writerPictureOffsetX": "가로 오프셋",
+    "writerPictureOffsetY": "세로 오프셋",
+    "writerPictureGap": "텍스트 간격",
+    "writerPictureWrapNote": "본문 문단 내 그림 하나를 배치합니다. 오프셋은 텍스트 열과 앵커 문단을 기준으로 합니다.",
     "writerManageStyles": "스타일 관리",
     "writerRenameStyle": "스타일 이름 변경",
     "writerUpdateStyle": "선택 영역에서 업데이트",
@@ -502,6 +542,14 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerPictureWrap": "Habillage de l’image",
+    "writerPictureInline": "Aligné sur le texte",
+    "writerPictureFloatLeft": "Image à gauche, texte à droite",
+    "writerPictureFloatRight": "Image à droite, texte à gauche",
+    "writerPictureOffsetX": "Décalage horizontal",
+    "writerPictureOffsetY": "Décalage vertical",
+    "writerPictureGap": "Distance du texte",
+    "writerPictureWrapNote": "Positionnez une image dans un paragraphe du corps. Les décalages sont relatifs à la colonne et au paragraphe d’ancrage.",
     "writerManageStyles": "Gérer les styles",
     "writerRenameStyle": "Renommer le style",
     "writerUpdateStyle": "Mettre à jour depuis la sélection",
@@ -602,6 +650,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerPictureWrap": "Bildumbruch",
+    "writerPictureInline": "Mit Text in Zeile",
+    "writerPictureFloatLeft": "Bild links, Text rechts",
+    "writerPictureFloatRight": "Bild rechts, Text links",
+    "writerPictureOffsetX": "Horizontaler Versatz",
+    "writerPictureOffsetY": "Vertikaler Versatz",
+    "writerPictureGap": "Textabstand",
+    "writerPictureWrapNote": "Ein Bild innerhalb eines Textabsatzes positionieren. Versatz relativ zur Textspalte und zum Ankerabsatz.",
     "writerManageStyles": "Formatvorlagen verwalten",
     "writerRenameStyle": "Vorlage umbenennen",
     "writerUpdateStyle": "Aus Auswahl aktualisieren",
@@ -702,6 +758,14 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerPictureWrap": "Ajuste de imagen",
+    "writerPictureInline": "En línea",
+    "writerPictureFloatLeft": "Imagen a la izquierda, texto a la derecha",
+    "writerPictureFloatRight": "Imagen a la derecha, texto a la izquierda",
+    "writerPictureOffsetX": "Desplazamiento horizontal",
+    "writerPictureOffsetY": "Desplazamiento vertical",
+    "writerPictureGap": "Separación del texto",
+    "writerPictureWrapNote": "Coloca una imagen en un párrafo del cuerpo. Los desplazamientos son relativos a la columna y al párrafo de anclaje.",
     "writerManageStyles": "Administrar estilos",
     "writerRenameStyle": "Cambiar nombre del estilo",
     "writerUpdateStyle": "Actualizar desde selección",
@@ -802,6 +866,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerPictureWrap": "Disposição da imagem",
+    "writerPictureInline": "Em linha",
+    "writerPictureFloatLeft": "Imagem à esquerda, texto à direita",
+    "writerPictureFloatRight": "Imagem à direita, texto à esquerda",
+    "writerPictureOffsetX": "Deslocamento horizontal",
+    "writerPictureOffsetY": "Deslocamento vertical",
+    "writerPictureGap": "Distância do texto",
+    "writerPictureWrapNote": "Posicione uma imagem em um parágrafo do corpo. Deslocamentos relativos à coluna e ao parágrafo de âncora.",
     "writerManageStyles": "Gerenciar estilos",
     "writerRenameStyle": "Renomear estilo",
     "writerUpdateStyle": "Atualizar da seleção",
@@ -902,6 +974,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerPictureWrap": "Обтекание рисунка",
+    "writerPictureInline": "В тексте",
+    "writerPictureFloatLeft": "Рисунок слева, текст справа",
+    "writerPictureFloatRight": "Рисунок справа, текст слева",
+    "writerPictureOffsetX": "Смещение по горизонтали",
+    "writerPictureOffsetY": "Смещение по вертикали",
+    "writerPictureGap": "Расстояние до текста",
+    "writerPictureWrapNote": "Разместите один рисунок в абзаце основного текста. Смещения относительно колонки и абзаца привязки.",
     "writerManageStyles": "Управление стилями",
     "writerRenameStyle": "Переименовать стиль",
     "writerUpdateStyle": "Обновить из выделения",
@@ -1002,6 +1082,14 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerPictureWrap": "Disposizione immagine",
+    "writerPictureInline": "In linea",
+    "writerPictureFloatLeft": "Immagine a sinistra, testo a destra",
+    "writerPictureFloatRight": "Immagine a destra, testo a sinistra",
+    "writerPictureOffsetX": "Spostamento orizzontale",
+    "writerPictureOffsetY": "Spostamento verticale",
+    "writerPictureGap": "Distanza dal testo",
+    "writerPictureWrapNote": "Posiziona un’immagine in un paragrafo del corpo. Spostamenti relativi alla colonna e al paragrafo di ancoraggio.",
     "writerManageStyles": "Gestisci stili",
     "writerRenameStyle": "Rinomina stile",
     "writerUpdateStyle": "Aggiorna da selezione",
@@ -1102,6 +1190,14 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerPictureWrap": "التفاف الصورة",
+    "writerPictureInline": "ضمن السطر",
+    "writerPictureFloatLeft": "الصورة يسارًا والنص يمينًا",
+    "writerPictureFloatRight": "الصورة يمينًا والنص يسارًا",
+    "writerPictureOffsetX": "الإزاحة الأفقية",
+    "writerPictureOffsetY": "الإزاحة الرأسية",
+    "writerPictureGap": "المسافة عن النص",
+    "writerPictureWrapNote": "ضع صورة واحدة ضمن فقرة المتن. الإزاحات بالنسبة إلى عمود النص وفقرة الارتساء.",
     "writerManageStyles": "إدارة الأنماط",
     "writerRenameStyle": "إعادة تسمية النمط",
     "writerUpdateStyle": "تحديث من التحديد",
@@ -1202,6 +1298,14 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerPictureWrap": "גלישת טקסט סביב תמונה",
+    "writerPictureInline": "בשורה",
+    "writerPictureFloatLeft": "תמונה משמאל, טקסט מימין",
+    "writerPictureFloatRight": "תמונה מימין, טקסט משמאל",
+    "writerPictureOffsetX": "היסט אופקי",
+    "writerPictureOffsetY": "היסט אנכי",
+    "writerPictureGap": "מרווח מהטקסט",
+    "writerPictureWrapNote": "מיקום תמונה אחת בפסקת גוף. ההיסטים יחסיים לעמודת הטקסט ולפסקת העוגן.",
     "writerManageStyles": "ניהול סגנונות",
     "writerRenameStyle": "שינוי שם סגנון",
     "writerUpdateStyle": "עדכון מהבחירה",
@@ -1302,6 +1406,14 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerPictureWrap": "चित्र के चारों ओर पाठ",
+    "writerPictureInline": "पंक्ति में",
+    "writerPictureFloatLeft": "चित्र बाएँ, पाठ दाएँ",
+    "writerPictureFloatRight": "चित्र दाएँ, पाठ बाएँ",
+    "writerPictureOffsetX": "क्षैतिज ऑफसेट",
+    "writerPictureOffsetY": "ऊर्ध्वाधर ऑफसेट",
+    "writerPictureGap": "पाठ से अंतर",
+    "writerPictureWrapNote": "मुख्य पाठ के अनुच्छेद में एक चित्र रखें। ऑफसेट पाठ स्तंभ और एंकर अनुच्छेद के सापेक्ष हैं।",
     "writerManageStyles": "शैलियाँ प्रबंधित करें",
     "writerRenameStyle": "शैली का नाम बदलें",
     "writerUpdateStyle": "चयन से अद्यतन करें",
@@ -1402,6 +1514,14 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerPictureWrap": "การตัดข้อความรอบรูป",
+    "writerPictureInline": "ในบรรทัด",
+    "writerPictureFloatLeft": "รูปอยู่ซ้าย ข้อความอยู่ขวา",
+    "writerPictureFloatRight": "รูปอยู่ขวา ข้อความอยู่ซ้าย",
+    "writerPictureOffsetX": "ออฟเซตแนวนอน",
+    "writerPictureOffsetY": "ออฟเซตแนวตั้ง",
+    "writerPictureGap": "ระยะห่างจากข้อความ",
+    "writerPictureWrapNote": "จัดวางรูปภาพหนึ่งรูปในย่อหน้าเนื้อหา ออฟเซตอ้างอิงคอลัมน์ข้อความและย่อหน้าจุดยึด",
     "writerManageStyles": "จัดการสไตล์",
     "writerRenameStyle": "เปลี่ยนชื่อสไตล์",
     "writerUpdateStyle": "อัปเดตจากส่วนที่เลือก",
@@ -1502,6 +1622,14 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerPictureWrap": "Bao chữ quanh ảnh",
+    "writerPictureInline": "Trong dòng",
+    "writerPictureFloatLeft": "Ảnh bên trái, chữ bên phải",
+    "writerPictureFloatRight": "Ảnh bên phải, chữ bên trái",
+    "writerPictureOffsetX": "Độ lệch ngang",
+    "writerPictureOffsetY": "Độ lệch dọc",
+    "writerPictureGap": "Khoảng cách chữ",
+    "writerPictureWrapNote": "Đặt một ảnh trong đoạn thân văn bản. Độ lệch tính từ cột chữ và đoạn neo.",
     "writerManageStyles": "Quản lý kiểu",
     "writerRenameStyle": "Đổi tên kiểu",
     "writerUpdateStyle": "Cập nhật từ vùng chọn",
@@ -1602,6 +1730,14 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerPictureWrap": "Pembungkusan gambar",
+    "writerPictureInline": "Sebaris",
+    "writerPictureFloatLeft": "Gambar kiri, teks kanan",
+    "writerPictureFloatRight": "Gambar kanan, teks kiri",
+    "writerPictureOffsetX": "Offset horizontal",
+    "writerPictureOffsetY": "Offset vertikal",
+    "writerPictureGap": "Jarak teks",
+    "writerPictureWrapNote": "Posisikan satu gambar pada paragraf isi. Offset relatif terhadap kolom teks dan paragraf jangkar.",
     "writerManageStyles": "Kelola gaya",
     "writerRenameStyle": "Ubah nama gaya",
     "writerUpdateStyle": "Perbarui dari pilihan",
@@ -1702,6 +1838,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerPictureWrap": "Balutan gambar",
+    "writerPictureInline": "Sebaris",
+    "writerPictureFloatLeft": "Gambar kiri, teks kanan",
+    "writerPictureFloatRight": "Gambar kanan, teks kiri",
+    "writerPictureOffsetX": "Ofset mendatar",
+    "writerPictureOffsetY": "Ofset menegak",
+    "writerPictureGap": "Jarak teks",
+    "writerPictureWrapNote": "Letakkan satu gambar dalam perenggan isi. Ofset relatif kepada lajur teks dan perenggan sauh.",
     "writerManageStyles": "Urus gaya",
     "writerRenameStyle": "Namakan semula gaya",
     "writerUpdateStyle": "Kemas kini daripada pilihan",
@@ -1802,6 +1946,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerPictureWrap": "Resim metin kaydırma",
+    "writerPictureInline": "Satır içi",
+    "writerPictureFloatLeft": "Resim solda, metin sağda",
+    "writerPictureFloatRight": "Resim sağda, metin solda",
+    "writerPictureOffsetX": "Yatay konum",
+    "writerPictureOffsetY": "Dikey konum",
+    "writerPictureGap": "Metin aralığı",
+    "writerPictureWrapNote": "Gövde paragrafında bir resim konumlandırın. Konumlar metin sütunu ve bağlantı paragrafına göredir.",
     "writerManageStyles": "Stilleri yönet",
     "writerRenameStyle": "Stili yeniden adlandır",
     "writerUpdateStyle": "Seçimden güncelle",
@@ -1902,6 +2054,14 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerPictureWrap": "Tekstterugloop afbeelding",
+    "writerPictureInline": "In regel",
+    "writerPictureFloatLeft": "Afbeelding links, tekst rechts",
+    "writerPictureFloatRight": "Afbeelding rechts, tekst links",
+    "writerPictureOffsetX": "Horizontale verschuiving",
+    "writerPictureOffsetY": "Verticale verschuiving",
+    "writerPictureGap": "Tekstafstand",
+    "writerPictureWrapNote": "Plaats één afbeelding in een hoofdtekst-alinea. Verschuivingen zijn relatief aan de tekstkolom en ankeralinea.",
     "writerManageStyles": "Stijlen beheren",
     "writerRenameStyle": "Stijl hernoemen",
     "writerUpdateStyle": "Bijwerken vanuit selectie",
@@ -2002,6 +2162,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerPictureWrap": "Zawijanie tekstu wokół obrazu",
+    "writerPictureInline": "Równo z tekstem",
+    "writerPictureFloatLeft": "Obraz po lewej, tekst po prawej",
+    "writerPictureFloatRight": "Obraz po prawej, tekst po lewej",
+    "writerPictureOffsetX": "Przesunięcie poziome",
+    "writerPictureOffsetY": "Przesunięcie pionowe",
+    "writerPictureGap": "Odstęp od tekstu",
+    "writerPictureWrapNote": "Umieść jeden obraz w akapicie tekstu głównego. Przesunięcia względem kolumny tekstu i akapitu kotwicy.",
     "writerManageStyles": "Zarządzaj stylami",
     "writerRenameStyle": "Zmień nazwę stylu",
     "writerUpdateStyle": "Aktualizuj z zaznaczenia",
@@ -2102,6 +2270,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerPictureWrap": "Обтікання зображення",
+    "writerPictureInline": "У рядку",
+    "writerPictureFloatLeft": "Зображення ліворуч, текст праворуч",
+    "writerPictureFloatRight": "Зображення праворуч, текст ліворуч",
+    "writerPictureOffsetX": "Горизонтальне зміщення",
+    "writerPictureOffsetY": "Вертикальне зміщення",
+    "writerPictureGap": "Відстань до тексту",
+    "writerPictureWrapNote": "Розташуйте одне зображення в абзаці основного тексту. Зміщення відносно колонки й абзацу прив’язки.",
     "writerManageStyles": "Керувати стилями",
     "writerRenameStyle": "Перейменувати стиль",
     "writerUpdateStyle": "Оновити з виділення",

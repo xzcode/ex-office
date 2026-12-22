@@ -5,7 +5,7 @@
  */
 import type { Element, Document } from '@xmldom/xmldom';
 import { OfficeError, assert, EMU_PER_TWIP } from '@office-ex/contracts';
-import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors, validateWriterAuthoredStyle } from '@office-ex/core';
+import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerEffectiveStyle, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors, validateWriterAuthoredStyle } from '@office-ex/core';
 import { openOpc, writeOpc, type OpcPackage } from './opc.js';
 import { parseXml, serializeXml } from './xml.js';
 import { writeZip } from './zip.js';
@@ -743,6 +743,10 @@ function mainXml(candidate:unknown,profile:DocxStyleProfile|undefined,media:Medi
       valid(++totalRuns<=MAX_RUNS,'Run budget exceeded');
       if(inline.type==='image'){
         valid(inline.width<=section.page.width-section.page.margins.left-section.page.margins.right&&inline.height<=section.page.height-section.page.margins.top-section.page.margins.bottom,'Inline image exceeds page bounds');
+        if(inline.writerFloat){
+          const f=inline.writerFloat,style=writerEffectiveStyle(checked,block),usable=section.page.width-section.page.margins.left-section.page.margins.right,high=section.page.height-section.page.margins.top-section.page.margins.bottom;
+          valid(!inCell&&!style.indent&&!style.rightIndent&&!style.firstLineIndent&&!style.writerList?.numId&&style.paragraphDirection!=='rtl'&&f.x+inline.width<=usable&&f.y+inline.height<=high-24*12700&&(f.side==='left'?usable-f.x-inline.width-f.gap:f.x-f.gap)>=24*12700,'Floating picture exceeds supported paragraph geometry');
+        }
         body+='<w:r>'+writeInlinePicture(inline,media,++imageCount)+'</w:r>';
       }else if(inline.type==='text'){
         if(inline.styleId)requireStyleReference(profile,inline.styleId,'character');totalText+=inline.text.length;valid(totalText<=MAX_TEXT,'Text budget exceeded');

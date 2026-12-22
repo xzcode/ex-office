@@ -52,7 +52,10 @@ export interface DocumentBase {
   resources: Record<string, ResourceRef>; styles: Record<string, NamedStyle>; defaultTextStyle: TextStyle;
 }
 export interface TextRun { id: string; type: 'text'; text: string; styleId?: string; style?: TextStyle }
-export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string; nativePictureAspectLock?:true; /** Source-owned DOCX embedded workbook, rendered as its passive raster preview. */ nativeEmbeddedWorkbookId?:string };
+/** A bounded body-paragraph floating picture, positioned relative to the
+ * text column (x) and anchor paragraph (y), with text on the opposite side. */
+export interface WriterPictureFloat {side:'left'|'right';x:number;y:number;gap:number}
+export type Inline = TextRun | { id: string; type: 'tab' | 'line-break' } | { id: string; type: 'image'; resourceId: string; width: number; height: number; drawingName?:string; pictureName?:string; nativePictureAspectLock?:true; writerFloat?:WriterPictureFloat; /** Source-owned DOCX embedded workbook, rendered as its passive raster preview. */ nativeEmbeddedWorkbookId?:string };
 /** Source-owned, zero-width Word bookmark marker at a paragraph edge. */
 export type WriterBookmarkMarker = {edge:"start"|"end";kind:"start";id:number;name:string}|{edge:"start"|"end";kind:"end";id:number};
 export interface Paragraph { id: string; type: 'paragraph'; styleId?: string; /** Dangling DOCX paragraph style reference, not an invented named style. */ nativeMissingStyleId?:string; nativeBookmarks?:readonly WriterBookmarkMarker[]; style?: TextStyle; runs: Inline[] }
@@ -449,14 +452,18 @@ export function validateDocument(value: unknown): OfficeDocument {
   const resources = model.resources;
   const embeddedWorkbooks=new Set<string>();
   const run = (candidate: unknown, textOnly = false): void => {
-    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock']); id(inline.id);
+    const inline = object(candidate, ['id', 'type', 'text', 'styleId', 'style', 'resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock','writerFloat']); id(inline.id);
     if (inline.type === 'text') {
-      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
+      assert(!['resourceId', 'width', 'height', 'drawingName', 'pictureName','nativeEmbeddedWorkbookId','nativePictureAspectLock','writerFloat'].some((key) => key in inline), 'invalid', 'Unexpected text run fields');
       text(inline.text); optionalId(inline.styleId, styles); if(inline.styleId!==undefined){const ref=styles[String(inline.styleId)];assert(isRecord(ref)&&(ref.kind===undefined||ref.kind==='character'),'invalid','Text run requires a character style');} if (inline.style !== undefined){validateTextStyle(inline.style);writerRunDecoration(inline.style,model.kind==='writer');listReference(inline.style,false);}
     } else if (inline.type === 'image' && !textOnly) {
       assert(!['text', 'style', 'styleId'].some((key) => key in inline), 'invalid', 'Unexpected image fields');
       assert(inline.resourceId !== undefined, 'invalid', 'Missing image resource'); optionalId(inline.resourceId, resources);
       integer(inline.width, 1); integer(inline.height, 1);if(inline.nativeEmbeddedWorkbookId!==undefined){const id=inline.nativeEmbeddedWorkbookId;assert(model.kind==='writer'&&typeof id==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id)&&!embeddedWorkbooks.has(id)&&embeddedWorkbooks.size<32&&inline.drawingName===undefined&&inline.pictureName===undefined,'invalid','Invalid or duplicate source embedded workbook');embeddedWorkbooks.add(id);}if(inline.drawingName!==undefined)text(inline.drawingName,512);if(inline.pictureName!==undefined)text(inline.pictureName,512);if(inline.nativePictureAspectLock!==undefined)assert(inline.nativePictureAspectLock===true&&!inline.nativeEmbeddedWorkbookId,'invalid','Invalid picture aspect lock');
+      if(inline.writerFloat!==undefined){
+        assert(model.kind==='writer'&&!inline.nativeEmbeddedWorkbookId,'unsupported','Floating placement requires an ordinary Writer picture');
+        const f=object(inline.writerFloat,['side','x','y','gap']);assert(f.side==='left'||f.side==='right','invalid','Invalid picture wrap side');integer(f.x,0,100000000);integer(f.y,0,100000000);integer(f.gap,0,12700*72);
+      }
     } else {
       assert(!textOnly && (inline.type === 'tab' || inline.type === 'line-break') && Object.keys(inline).length === 2, 'invalid', 'Unsupported inline model');
     }
@@ -481,7 +488,9 @@ export function validateDocument(value: unknown): OfficeDocument {
         }
       }
       optionalId(value.styleId, styles); if(value.styleId!==undefined){const ref=styles[String(value.styleId)];assert(isRecord(ref)&&(ref.kind===undefined||ref.kind==='paragraph'),'invalid','Paragraph requires a paragraph style');} if (value.style !== undefined){validateTextStyle(value.style);writerRunDecoration(value.style,false);listReference(value.style,true);}
-      list(value.runs).forEach((item) => run(item));
+      const runs=list(value.runs);runs.forEach((item) => run(item));
+      const floating=runs.filter(item=>(item as Inline).type==='image'&&(item as Extract<Inline,{type:'image'}>).writerFloat!==undefined);
+      if(floating.length)assert(depth===0&&floating.length===1&&floating[0]===runs[0]&&!value.nativeBookmarks&&!value.nativeMissingStyleId,'unsupported','Floating picture must be the first run of an ordinary body paragraph');
     } else if (value.type === 'table') {
       assert(!['runs', 'style', 'styleId','nativeMissingStyleId','nativeBookmarks'].some((key) => key in value), 'invalid', 'Unexpected table fields');
       if(value.nativeTable!==undefined){const n=object(value.nativeTable,['styleId','autoWidth','autoLayout','directPadding','directBorder','look','producerFixed','indent','preferredWidths','cellMargins','implicitBorderSize']);assert(Object.keys(n).length>0,'invalid','Empty native table metadata');if(n.styleId!==undefined)assert(n.styleId==='TableNormal'||n.styleId==='TableGrid','invalid','Unsupported native table style');for(const key of ['autoWidth','autoLayout','directPadding','directBorder','producerFixed','cellMargins','implicitBorderSize'])if(n[key]!==undefined)assert(n[key]===true,'invalid','Invalid native table flag');if(n.look!==undefined){integer(n.look,0,0x7e0);assert((Number(n.look)&~0x7e0)===0,'invalid','Invalid table look mask');}}
@@ -563,7 +572,19 @@ export function validateDocument(value: unknown): OfficeDocument {
       integer(margins.top, 0); integer(margins.right, 0); integer(margins.bottom, 0); integer(margins.left, 0);
       assert(margins.left + margins.right < page.width && margins.top + margins.bottom < page.height, 'invalid', 'Margins leave no content area');
       if(section.nativeImplicitMargins!==undefined)assert(section.nativeImplicitMargins===true&&Object.values(margins).every(n=>n===WRITER_IMPLICIT_MARGIN)&&(!stories||Object.values(stories).every(raw=>{const story=raw as WriterPageStory;return [story,...story.additionalParagraphs??[]].every(p=>!p.text&&!p.pageNumber&&!p.after);}))&&!(section.pageExtras as WriterSection['pageExtras'])?.headerDistance&&!(section.pageExtras as WriterSection['pageExtras'])?.footerDistance,'invalid','Implicit page margins require default preview geometry and only blank running stories');
-      list(section.blocks, 1).forEach((candidate) => block(candidate));
+      const blocks=list(section.blocks, 1);blocks.forEach((candidate) => block(candidate));
+      const usableWidth=page.width-margins.left-margins.right,usableHeight=page.height-margins.top-margins.bottom;
+      for(const candidate of blocks){
+        const p=candidate as WriterBlock;if(p.type!=='paragraph')continue;
+        const image=p.runs[0];if(image?.type!=='image'||!image.writerFloat)continue;
+        const f=image.writerFloat,format={...(model.defaultTextStyle as TextStyle)},chain:TextStyle[]=[];
+        let styleId=p.styleId??model.defaultParagraphStyleId;
+        while(typeof styleId==='string'){const named=styles[styleId] as NamedStyle;chain.unshift(named.properties);styleId=named.basedOn;}
+        for(const named of chain)Object.assign(format,named);
+        Object.assign(format,p.style??{});
+        assert(!format.indent&&!format.rightIndent&&!format.firstLineIndent&&!format.writerList?.numId&&format.paragraphDirection!=='rtl','unsupported','Floating picture requires an unindented non-list LTR paragraph');
+        assert(f.x+image.width<=usableWidth&&f.y+image.height<=usableHeight-24*12700&&(f.side==='left'?usableWidth-f.x-image.width-f.gap:f.x-f.gap)>=24*12700,'invalid','Floating picture leaves insufficient page or text space');
+      }
     });
     assert(openBookmarks.size===0,'invalid','Unmatched bookmark start');
   } else if (model.kind === 'sheets') {
