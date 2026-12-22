@@ -277,6 +277,8 @@
       "acceptance": "桌面主题与标签",
       "status": "implemented",
       "evidence": [
+        "docs/M25-FILL-OBJECT-VISIBILITY.md",
+        "scripts/m25-fill-visibility-check.mjs",
         "docs/M21-M24-OFFICE-INTERACTION.md",
         "scripts/m21-m24-interaction-check.mjs",
         "docs/M20-OFFICE-ESSENTIALS.md",
@@ -1156,6 +1158,7 @@
       "acceptance": "引用及增量重算",
       "status": "implemented",
       "evidence": [
+        "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
         "tests/m20-office-essentials.test.ts",
         "tests/sheets-calculation-recovery.test.ts",
@@ -1227,6 +1230,7 @@
       "acceptance": "幻灯片场景和编辑",
       "status": "implemented",
       "evidence": [
+        "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
         "scripts/m20-office-essentials-check.mjs",
         "docs/M4-SLIDES-PDF.md",
@@ -1249,6 +1253,7 @@
       "acceptance": "PPTX 往返",
       "status": "implemented",
       "evidence": [
+        "tests/m17_m19_interop.py",
         "docs/M4-SLIDES-PDF.md",
         "tests/slides_interop.py",
         "tests/office_external_compat.py",

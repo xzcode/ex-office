@@ -554,3 +554,8 @@ body{-webkit-user-select:none;user-select:none}
 .slides-snap-guide{position:absolute;pointer-events:none;background:#e95b8a;z-index:3}
 .slides-snap-guide[data-axis=x]{top:0;bottom:0;width:1px}
 .slides-snap-guide[data-axis=y]{left:0;right:0;height:1px}
+
+/* M25: hidden objects remain in the document/selection pane, never on the canvas. */
+.slides-scene-shape[hidden]{display:none!important}
+.slide-selection-row[data-hidden=true]{opacity:.65}
+.slide-selection-row[data-hidden=true] .slide-selection-name{text-decoration:line-through}

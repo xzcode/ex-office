@@ -451,13 +451,13 @@ export function setDimensions(snapshot:DocumentSnapshot, sheetId:string, axis:Ax
 }
 /** Extend a rectangular seed along one axis, repeating full seed cells and
  * shifting relative formulas. A one-dimensional two-or-more-number arithmetic
- * seed extends its series. Never overwrite nonblank cells without a distinct
- * explicit editing operation. No hidden/merged/table/filter fill. */
-export function extendCellFill(snapshot:DocumentSnapshot,sheetId:string,seed:CellRange,expanded:CellRange):DocumentCommand{
+ * seed extends its series. Nonblank destinations require explicit confirmation.
+ * No hidden/merged/table/filter fill. */
+export function extendCellFill(snapshot:DocumentSnapshot,sheetId:string,seed:CellRange,expanded:CellRange,overwrite=false):DocumentCommand{
  assertCellRange(seed,100000);assertCellRange(expanded,100000);
- const vertical=expanded.row===seed.row&&expanded.column===seed.column&&expanded.columnCount===seed.columnCount&&expanded.rowCount>seed.rowCount;
- const horizontal=expanded.row===seed.row&&expanded.column===seed.column&&expanded.rowCount===seed.rowCount&&expanded.columnCount>seed.columnCount;
- assert(vertical||horizontal,'invalid','Extend the seed down or right along one axis');
+ const vertical=expanded.column===seed.column&&expanded.columnCount===seed.columnCount&&expanded.rowCount>seed.rowCount&&(expanded.row===seed.row||expanded.row+expanded.rowCount===seed.row+seed.rowCount);
+ const horizontal=expanded.row===seed.row&&expanded.rowCount===seed.rowCount&&expanded.columnCount>seed.columnCount&&(expanded.column===seed.column||expanded.column+expanded.columnCount===seed.column+seed.columnCount);
+ assert(vertical||horizontal,'invalid','Extend the seed along one axis in one direction');
  const sheet=book(snapshot).sheets[sheetIndex(snapshot,sheetId)]!;
  assert(!sheet.autoFilter?.criteria.length&&!sheet.merges.some(m=>overlap(m,expanded))&&!sheet.tables?.some(t=>overlap(t.range,expanded)),'unsupported','Fill requires an ordinary unmerged, unfiltered range');
  assert(!Object.entries(sheet.rows).some(([r,d])=>d.hidden&&Number(r)>=expanded.row&&Number(r)<expanded.row+expanded.rowCount)&&!Object.entries(sheet.columns).some(([c,d])=>d.hidden&&Number(c)>=expanded.column&&Number(c)<expanded.column+expanded.columnCount),'unsupported','Fill cannot cross hidden rows or columns');
@@ -474,8 +474,8 @@ export function extendCellFill(snapshot:DocumentSnapshot,sheetId:string,seed:Cel
  for(let r=expanded.row;r<expanded.row+expanded.rowCount;r++)for(let c=expanded.column;c<expanded.column+expanded.columnCount;c++){
   if(inside(seed,r,c))continue;
   const old=sheet.cells[cellKey(r,c)];
-  assert(!old||old.value.kind==='blank','conflict','Fill would overwrite existing data');
-  const offset=vertical?r-seed.row:c-seed.column,sr=vertical?seed.row+offset%count:r,sc=horizontal?seed.column+offset%count:c,source=sheet.cells[cellKey(sr,sc)];
+  assert(overwrite||!old||old.value.kind==='blank','conflict','Fill would overwrite existing data');
+  const offset=vertical?r-seed.row:c-seed.column,repeat=((offset%count)+count)%count,sr=vertical?seed.row+repeat:r,sc=horizontal?seed.column+repeat:c,source=sheet.cells[cellKey(sr,sc)];
   let cell=source?cloneData(source) as Cell:null;
   if(series){const value=series.start+offset*series.step;assert(Number.isFinite(value),'invalid','Series overflow');cell={...(cell??{}),value:{kind:'number',value}};}
   else if(cell?.value.kind==='formula')cell={...cell,value:{kind:'formula',source:shiftFormula(cell.value.source,r-sr,c-sc)}};

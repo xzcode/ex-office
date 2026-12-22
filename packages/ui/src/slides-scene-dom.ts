@@ -53,7 +53,7 @@ function paintVector(svg:SVGSVGElement,shape:SlideSceneShape,g:DeepReadonly<Geom
  if(shape.type==='line'&&stroke){if(stroke.head)arrowGeometry(svg,shape,stroke.head,'head',g);if(stroke.tail)arrowGeometry(svg,shape,stroke.tail,'tail',g);}
 }
 export function createSlideShapeElement(shape:SlideSceneShape,fitOverride?:number):HTMLElement {
-  const element=document.createElement('div');element.className='slides-scene-shape';element.dataset.shapeId=shape.id;element.dataset.shapeType=shape.type;const g=shape.geometry;
+  const element=document.createElement('div');element.className='slides-scene-shape';element.dataset.shapeId=shape.id;element.dataset.shapeType=shape.type;element.hidden=!!shape.hidden;const g=shape.geometry;
   Object.assign(element.style,{position:'absolute',left:px(g.x),top:px(g.y),width:px(g.width),height:px(g.height),transform:`rotate(${g.rotation/ROTATION_UNITS_PER_DEGREE}deg)`,transformOrigin:'50% 50%',boxSizing:'border-box',overflow:'visible'});
   if(shape.type==='group'){
     const inner=document.createElement('div');inner.className='slides-group-content';Object.assign(inner.style,{position:'absolute',left:'0',top:'0',width:px(shape.childSpace.width),height:px(shape.childSpace.height),transformOrigin:'0 0',overflow:'visible'});
@@ -119,7 +119,7 @@ export function createSlideSceneElement(scene:SlideScene):HTMLDivElement {
 }
 /** Measured only after attachment/font readiness; no measured data mutates the model. */
 export function overflowingSlideText(sceneElement:HTMLElement):string[] {
-  const result:string[]=[];for(const frame of sceneElement.querySelectorAll<HTMLElement>('[data-text-frame]')){const body=frame.firstElementChild as HTMLElement|null;if(!body)continue;const css=getComputedStyle(frame),height=frame.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom),width=frame.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);if(body.scrollHeight>height+1||body.scrollWidth>width+1)result.push(frame.dataset.textFrame!);}return result;
+  const result:string[]=[];for(const frame of sceneElement.querySelectorAll<HTMLElement>('[data-text-frame]')){const body=frame.firstElementChild as HTMLElement|null;if(!body||frame.closest('[hidden]'))continue;const css=getComputedStyle(frame),height=frame.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom),width=frame.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);if(body.scrollHeight>height+1||body.scrollWidth>width+1)result.push(frame.dataset.textFrame!);}return result;
 }
 
 
@@ -127,7 +127,7 @@ export function overflowingSlideText(sceneElement:HTMLElement):string[] {
  * A bounded measurement never mutates the model or starts a background task. */
 export function measureSlideTextFit(shape:TextScene):number{
  const probe=document.createElement('div');Object.assign(probe.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',width:px(shape.geometry.width),height:px(shape.geometry.height)});document.body.append(probe);
- const fits=(scale:number)=>{const node=createSlideShapeElement(shape,scale);node.style.left='0';node.style.top='0';node.style.transform='none';probe.replaceChildren(node);return overflowingSlideText(probe).length===0;};
+ const fits=(scale:number)=>{const node=createSlideShapeElement({...shape,hidden:undefined},scale);node.style.left='0';node.style.top='0';node.style.transform='none';probe.replaceChildren(node);return overflowingSlideText(probe).length===0;};
  try{
   if(fits(100000))return 100000;
   if(!fits(10000))return 0;
@@ -147,7 +147,7 @@ export function measureSlideShapeGrowth(shape:TextScene):{width:number;height:nu
  Object.assign(probe.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none'});
  document.body.append(probe);
  try{
-  const node=createSlideShapeElement(shape);node.style.left='0';node.style.top='0';node.style.transform='none';probe.append(node);
+  const node=createSlideShapeElement({...shape,hidden:undefined});node.style.left='0';node.style.top='0';node.style.transform='none';probe.append(node);
   const body=node.querySelector<HTMLElement>('.slides-text-body')!;
   let width=shape.geometry.width;
   if(!shape.wrap){body.style.width='max-content';width=Math.max(width,Math.ceil(body.scrollWidth*EMU_PER_CSS_PIXEL+shape.margins.left+shape.margins.right));body.style.width='';node.style.width=px(width);}

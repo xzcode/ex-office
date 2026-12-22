@@ -2,6 +2,11 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "sheetFillOverwrite": "Overwrite cells",
+    "sheetFillOverwriteNote": "This fill will replace existing cell contents. Continue?",
+    "slideHideObject": "Hide object",
+    "slideShowObject": "Show object",
+    "slideObjectHidden": "Hidden",
     "writerInsertRowBelow": "Insert row below",
     "writerInsertColumnRight": "Insert column right",
     "officeContextMenu": "Context menu",
@@ -149,6 +154,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "sheetFillOverwrite": "覆盖单元格",
+    "sheetFillOverwriteNote": "此次填充将替换已有单元格内容。是否继续？",
+    "slideHideObject": "隐藏对象",
+    "slideShowObject": "显示对象",
+    "slideObjectHidden": "已隐藏",
     "writerInsertRowBelow": "在下方插入行",
     "writerInsertColumnRight": "在右侧插入列",
     "officeContextMenu": "快捷菜单",
@@ -296,6 +306,11 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "sheetFillOverwrite": "覆寫儲存格",
+    "sheetFillOverwriteNote": "此次填滿將取代現有儲存格內容。是否繼續？",
+    "slideHideObject": "隱藏物件",
+    "slideShowObject": "顯示物件",
+    "slideObjectHidden": "已隱藏",
     "writerInsertRowBelow": "在下方插入列",
     "writerInsertColumnRight": "在右側插入欄",
     "officeContextMenu": "快捷選單",
@@ -443,6 +458,11 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "sheetFillOverwrite": "セルの上書き",
+    "sheetFillOverwriteNote": "既存のセル内容が置き換えられます。続行しますか？",
+    "slideHideObject": "オブジェクトを非表示",
+    "slideShowObject": "オブジェクトを表示",
+    "slideObjectHidden": "非表示",
     "writerInsertRowBelow": "下に行を挿入",
     "writerInsertColumnRight": "右に列を挿入",
     "officeContextMenu": "コンテキストメニュー",
@@ -590,6 +610,11 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "sheetFillOverwrite": "셀 덮어쓰기",
+    "sheetFillOverwriteNote": "기존 셀 내용이 바뀝니다. 계속하시겠습니까?",
+    "slideHideObject": "개체 숨기기",
+    "slideShowObject": "개체 표시",
+    "slideObjectHidden": "숨김",
     "writerInsertRowBelow": "아래에 행 삽입",
     "writerInsertColumnRight": "오른쪽에 열 삽입",
     "officeContextMenu": "바로 가기 메뉴",
@@ -737,6 +762,11 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "sheetFillOverwrite": "Remplacer les cellules",
+    "sheetFillOverwriteNote": "Le remplissage remplacera le contenu existant. Continuer ?",
+    "slideHideObject": "Masquer l’objet",
+    "slideShowObject": "Afficher l’objet",
+    "slideObjectHidden": "Masqué",
     "writerInsertRowBelow": "Insérer une ligne en dessous",
     "writerInsertColumnRight": "Insérer une colonne à droite",
     "officeContextMenu": "Menu contextuel",
@@ -884,6 +914,11 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "sheetFillOverwrite": "Zellen überschreiben",
+    "sheetFillOverwriteNote": "Die Füllung ersetzt vorhandene Zellinhalte. Fortfahren?",
+    "slideHideObject": "Objekt ausblenden",
+    "slideShowObject": "Objekt einblenden",
+    "slideObjectHidden": "Ausgeblendet",
     "writerInsertRowBelow": "Zeile unterhalb einfügen",
     "writerInsertColumnRight": "Spalte rechts einfügen",
     "officeContextMenu": "Kontextmenü",
@@ -1031,6 +1066,11 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "sheetFillOverwrite": "Sobrescribir celdas",
+    "sheetFillOverwriteNote": "El relleno reemplazará el contenido existente. ¿Continuar?",
+    "slideHideObject": "Ocultar objeto",
+    "slideShowObject": "Mostrar objeto",
+    "slideObjectHidden": "Oculto",
     "writerInsertRowBelow": "Insertar fila debajo",
     "writerInsertColumnRight": "Insertar columna a la derecha",
     "officeContextMenu": "Menú contextual",
@@ -1178,6 +1218,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "sheetFillOverwrite": "Sobrescrever células",
+    "sheetFillOverwriteNote": "O preenchimento substituirá o conteúdo existente. Continuar?",
+    "slideHideObject": "Ocultar objeto",
+    "slideShowObject": "Mostrar objeto",
+    "slideObjectHidden": "Oculto",
     "writerInsertRowBelow": "Inserir linha abaixo",
     "writerInsertColumnRight": "Inserir coluna à direita",
     "officeContextMenu": "Menu de contexto",
@@ -1325,6 +1370,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "sheetFillOverwrite": "Перезаписать ячейки",
+    "sheetFillOverwriteNote": "Заполнение заменит существующее содержимое. Продолжить?",
+    "slideHideObject": "Скрыть объект",
+    "slideShowObject": "Показать объект",
+    "slideObjectHidden": "Скрыт",
     "writerInsertRowBelow": "Вставить строку ниже",
     "writerInsertColumnRight": "Вставить столбец справа",
     "officeContextMenu": "Контекстное меню",
@@ -1472,6 +1522,11 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "sheetFillOverwrite": "Sovrascrivi celle",
+    "sheetFillOverwriteNote": "Il riempimento sostituirà i contenuti esistenti. Continuare?",
+    "slideHideObject": "Nascondi oggetto",
+    "slideShowObject": "Mostra oggetto",
+    "slideObjectHidden": "Nascosto",
     "writerInsertRowBelow": "Inserisci riga sotto",
     "writerInsertColumnRight": "Inserisci colonna a destra",
     "officeContextMenu": "Menu contestuale",
@@ -1619,6 +1674,11 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "sheetFillOverwrite": "استبدال الخلايا",
+    "sheetFillOverwriteNote": "سيستبدل التعبئة محتوى الخلايا الحالي. هل تريد المتابعة؟",
+    "slideHideObject": "إخفاء الكائن",
+    "slideShowObject": "إظهار الكائن",
+    "slideObjectHidden": "مخفي",
     "writerInsertRowBelow": "إدراج صف أسفل",
     "writerInsertColumnRight": "إدراج عمود يمينًا",
     "officeContextMenu": "قائمة السياق",
@@ -1766,6 +1826,11 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "sheetFillOverwrite": "דריסת תאים",
+    "sheetFillOverwriteNote": "המילוי יחליף את התוכן הקיים. להמשיך?",
+    "slideHideObject": "הסתר אובייקט",
+    "slideShowObject": "הצג אובייקט",
+    "slideObjectHidden": "מוסתר",
     "writerInsertRowBelow": "הוסף שורה מתחת",
     "writerInsertColumnRight": "הוסף עמודה מימין",
     "officeContextMenu": "תפריט הקשר",
@@ -1913,6 +1978,11 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "sheetFillOverwrite": "सेल अधिलेखित करें",
+    "sheetFillOverwriteNote": "भरने से मौजूदा सेल सामग्री बदल जाएगी। जारी रखें?",
+    "slideHideObject": "ऑब्जेक्ट छिपाएँ",
+    "slideShowObject": "ऑब्जेक्ट दिखाएँ",
+    "slideObjectHidden": "छिपा हुआ",
     "writerInsertRowBelow": "नीचे पंक्ति डालें",
     "writerInsertColumnRight": "दाईं ओर स्तंभ डालें",
     "officeContextMenu": "संदर्भ मेनू",
@@ -2060,6 +2130,11 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "sheetFillOverwrite": "เขียนทับเซลล์",
+    "sheetFillOverwriteNote": "การเติมจะเปลี่ยนเนื้อหาเซลล์ที่มีอยู่ ดำเนินการต่อหรือไม่?",
+    "slideHideObject": "ซ่อนวัตถุ",
+    "slideShowObject": "แสดงวัตถุ",
+    "slideObjectHidden": "ซ่อนอยู่",
     "writerInsertRowBelow": "แทรกแถวด้านล่าง",
     "writerInsertColumnRight": "แทรกคอลัมน์ด้านขวา",
     "officeContextMenu": "เมนูบริบท",
@@ -2207,6 +2282,11 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "sheetFillOverwrite": "Ghi đè ô",
+    "sheetFillOverwriteNote": "Thao tác điền sẽ thay thế nội dung hiện có. Tiếp tục?",
+    "slideHideObject": "Ẩn đối tượng",
+    "slideShowObject": "Hiện đối tượng",
+    "slideObjectHidden": "Đã ẩn",
     "writerInsertRowBelow": "Chèn hàng phía dưới",
     "writerInsertColumnRight": "Chèn cột bên phải",
     "officeContextMenu": "Menu ngữ cảnh",
@@ -2354,6 +2434,11 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "sheetFillOverwrite": "Timpa sel",
+    "sheetFillOverwriteNote": "Pengisian akan mengganti isi sel yang ada. Lanjutkan?",
+    "slideHideObject": "Sembunyikan objek",
+    "slideShowObject": "Tampilkan objek",
+    "slideObjectHidden": "Tersembunyi",
     "writerInsertRowBelow": "Sisipkan baris di bawah",
     "writerInsertColumnRight": "Sisipkan kolom di kanan",
     "officeContextMenu": "Menu konteks",
@@ -2501,6 +2586,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "sheetFillOverwrite": "Tulis ganti sel",
+    "sheetFillOverwriteNote": "Pengisian akan menggantikan kandungan sel sedia ada. Teruskan?",
+    "slideHideObject": "Sembunyikan objek",
+    "slideShowObject": "Paparkan objek",
+    "slideObjectHidden": "Tersembunyi",
     "writerInsertRowBelow": "Sisip baris di bawah",
     "writerInsertColumnRight": "Sisip lajur di kanan",
     "officeContextMenu": "Menu konteks",
@@ -2648,6 +2738,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "sheetFillOverwrite": "Hücrelerin üzerine yaz",
+    "sheetFillOverwriteNote": "Doldurma mevcut hücre içeriğini değiştirecek. Devam edilsin mi?",
+    "slideHideObject": "Nesneyi gizle",
+    "slideShowObject": "Nesneyi göster",
+    "slideObjectHidden": "Gizli",
     "writerInsertRowBelow": "Alta satır ekle",
     "writerInsertColumnRight": "Sağa sütun ekle",
     "officeContextMenu": "Bağlam menüsü",
@@ -2795,6 +2890,11 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "sheetFillOverwrite": "Cellen overschrijven",
+    "sheetFillOverwriteNote": "Het vullen vervangt bestaande celinhoud. Doorgaan?",
+    "slideHideObject": "Object verbergen",
+    "slideShowObject": "Object weergeven",
+    "slideObjectHidden": "Verborgen",
     "writerInsertRowBelow": "Rij onder invoegen",
     "writerInsertColumnRight": "Kolom rechts invoegen",
     "officeContextMenu": "Contextmenu",
@@ -2942,6 +3042,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "sheetFillOverwrite": "Zastąp komórki",
+    "sheetFillOverwriteNote": "Wypełnianie zastąpi istniejącą zawartość. Kontynuować?",
+    "slideHideObject": "Ukryj obiekt",
+    "slideShowObject": "Pokaż obiekt",
+    "slideObjectHidden": "Ukryty",
     "writerInsertRowBelow": "Wstaw wiersz poniżej",
     "writerInsertColumnRight": "Wstaw kolumnę z prawej",
     "officeContextMenu": "Menu kontekstowe",
@@ -3089,6 +3194,11 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "sheetFillOverwrite": "Перезаписати клітинки",
+    "sheetFillOverwriteNote": "Заповнення замінить наявний вміст. Продовжити?",
+    "slideHideObject": "Приховати об’єкт",
+    "slideShowObject": "Показати об’єкт",
+    "slideObjectHidden": "Приховано",
     "writerInsertRowBelow": "Вставити рядок нижче",
     "writerInsertColumnRight": "Вставити стовпець праворуч",
     "officeContextMenu": "Контекстне меню",
