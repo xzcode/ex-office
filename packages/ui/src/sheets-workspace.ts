@@ -2,7 +2,7 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -391,6 +391,34 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   second.append(label("sheetFormulaMode", mode));
   second.append(button("sheetMerge", "sheet-merge", () => changed(mergeCells(host.snapshot(), sheet.id, selectionRange()))), button("sheetUnmerge", "sheet-unmerge", () => changed(unmergeCells(host.snapshot(), sheet.id, selectionRange()))));
   second.append(button("sheetClear", "sheet-clear", () => changed(clearCells(host.snapshot(), sheet.id, selectionRange()))), button("sheetFillDown", "sheet-fill-down", () => changed(fillCells(host.snapshot(), sheet.id, selectionRange(), "down"))), button("sheetFillRight", "sheet-fill-right", () => changed(fillCells(host.snapshot(), sheet.id, selectionRange(), "right"))));
+  const sameCopy=()=>!!copied&&copied.documentId===model.documentId&&copied.contentId===host.snapshot().contentId;
+  const pasteSpecial=button('sheetPasteSpecial','sheet-paste-special',()=>{
+    if(!sameCopy()||filterResult)throw new OfficeError('unsupported',t('sheetPasteCopyFirst'));
+    const source={...copied!},destination={row:state2.row,column:state2.column},revision=host.snapshot().revision;
+    assertCellRange({...source.range,...destination});if(destination.row+source.range.rowCount-1>limits.rows||destination.column+source.range.columnCount-1>limits.columns)throw new OfficeError('limit','Paste exceeds native format dimensions');
+    const dialog=make('dialog');dialog.id='sheet-paste-special-dialog';
+    const mode=make('select');mode.id='sheet-paste-special-mode';mode.setAttribute('aria-label',t('sheetPasteSpecial'));
+    for(const [value,key] of [['values','sheetPasteValues'],['formats','sheetPasteFormats']] as const){const option=make('option',t(key));option.value=value;mode.append(option);}
+    const sourceName=model.sheets.find(s=>s.id===source.sheetId)?.name??'';
+    const sourceLabel=sourceName+' · '+cellLabel(source.range.row,source.range.column)+':'+cellLabel(source.range.row+source.range.rowCount-1,source.range.column+source.range.columnCount-1);
+    dialog.append(make('h2',t('sheetPasteSpecial')),make('p',sourceLabel),make('p',t('sheetPasteSpecialNote'),'muted'),label('sheetPasteSpecial',mode));
+    dialog.append(button('cancel','sheet-paste-special-cancel',()=>dialog.close(),false),button('dataApply','sheet-paste-special-apply',()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision||!sameCopy())throw new OfficeError('conflict','Copied range changed');
+      const calculation={revision:state2.calculatedRevision??-1,get:(sid:string,r:number,c:number)=>state2.calculation?.get(calculationKey(sid,r,c))??{state:'stale' as const}};
+      if(changed(pasteCellsSpecial(host.snapshot(),source.sheetId,source.range,sheet.id,destination.row,destination.column,mode.value as 'values'|'formats',calculation)))dialog.close();
+    }));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+  },!!host.readOnly||!sameCopy()||!!filterResult);
+  const fillSeries=button('sheetFillSeries','sheet-fill-series',()=>{
+    const range=selectionRange(),revision=host.snapshot().revision,dialog=make('dialog');dialog.id='sheet-fill-series-dialog';
+    const step=make('input');step.type='number';step.step='any';step.value='1';step.id='sheet-series-step';
+    dialog.append(make('h2',t('sheetFillSeries')),make('p',t('sheetSeriesNote'),'muted'),label('sheetSeriesStep',step),button('cancel','sheet-series-cancel',()=>dialog.close(),false),button('dataApply','sheet-series-apply',()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision)throw new OfficeError('conflict','Selection changed');
+      if(changed(fillNumericSeries(host.snapshot(),sheet.id,range,step.valueAsNumber)))dialog.close();
+    }));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();step.focus();
+  },!!host.readOnly||!!filterResult);
+  second.append(pasteSpecial,fillSeries);
   root2.append(second);
   const conditionalDialog=make('dialog');conditionalDialog.id='sheet-conditional-dialog';
   const conditionalTitle=make('header');conditionalTitle.append(make('h2',t('sheetConditionalRules')),button('close','sheet-conditional-close',()=>conditionalDialog.close(),false));conditionalDialog.append(conditionalTitle);
@@ -440,6 +468,19 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.row = state2.anchorRow = state2.column = state2.anchorColumn = 1;
     changed(deleteSheet(host.snapshot(), sheet.id));
   }), button("sheetMoveLeft", "sheet-move-left", () => changed(moveSheet(host.snapshot(), sheet.id, Math.max(0, model.sheets.findIndex((s) => s.id === sheet.id) - 1)))), button("sheetMoveRight", "sheet-move-right", () => changed(moveSheet(host.snapshot(), sheet.id, Math.min(model.sheets.length - 1, model.sheets.findIndex((s) => s.id === sheet.id) + 1)))));
+  management.append(button('sheetDuplicate','sheet-duplicate',()=>{
+    if(filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
+    const revision=host.snapshot().revision,dialog=make('dialog');dialog.id='sheet-duplicate-dialog';
+    const name=make('input');name.id='sheet-copy-name';name.maxLength=31;name.required=true;
+    const suffix=(i:number)=>' ('+i+')';let n=2;name.value=sheet.name.slice(0,31-suffix(n).length)+suffix(n);
+    while(model.sheets.some(s=>s.name.toLowerCase()===name.value.toLowerCase())){n++;name.value=sheet.name.slice(0,31-suffix(n).length)+suffix(n);}
+    dialog.append(make('h2',t('sheetDuplicate')),label('sheetName',name),button('cancel','sheet-duplicate-cancel',()=>dialog.close(),false),button('dataApply','sheet-duplicate-apply',()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision)throw new OfficeError('conflict','Worksheet changed');
+      const id=crypto.randomUUID(),command=duplicateSheet(host.snapshot(),sheet.id,name.value.trim(),id);
+      if(host.execute(command)){dialog.close();state2.sheetId=id;state2.row=state2.column=state2.anchorRow=state2.anchorColumn=1;state2.scrollTop=state2.scrollLeft=0;state2.calculatedRevision=undefined;host.render();}
+    }));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();name.select();
+  },!!host.readOnly||!!filterResult));
   for (const [key, id, fn, axis] of [["sheetInsertRows", "sheet-insert-rows", insertRows, "rows"], ["sheetDeleteRows", "sheet-delete-rows", deleteRows, "rows"], ["sheetInsertColumns", "sheet-insert-columns", insertColumns, "columns"], ["sheetDeleteColumns", "sheet-delete-columns", deleteColumns, "columns"]] as const) management.append(button(key, id, () => {
     const range = selectionRange();
     changed(fn(host.snapshot(), sheet.id, axis === "rows" ? range.row : range.column, axis === "rows" ? range.rowCount : range.columnCount));
@@ -605,6 +646,16 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     b.dataset.sheetId = current.id;
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", String(current.id === sheet.id));
+    b.tabIndex=current.id===sheet.id?0:-1;
+    b.onkeydown=event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey)return;
+      event.preventDefault();event.stopPropagation();
+      if(host.composing()||!flush())return;
+      const index=model.sheets.findIndex(s=>s.id===current.id),direction=document.documentElement.dir==='rtl'?-1:1;
+      const next=event.key==='Home'?0:event.key==='End'?model.sheets.length-1:Math.max(0,Math.min(model.sheets.length-1,index+(event.key==='ArrowRight'?direction:-direction)));
+      const nextId=model.sheets[next]!.id;state2.sheetId=nextId;state2.row=state2.column=state2.anchorRow=state2.anchorColumn=1;state2.scrollTop=state2.scrollLeft=0;
+      host.render();queueMicrotask(()=>{if(host.isCurrent()){const target=[...document.querySelectorAll<HTMLButtonElement>('.sheet-tabs [data-sheet-id]')].find(b=>b.dataset.sheetId===nextId);target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});}});
+    };
     b.onclick = () => {
       if (host.composing() || !flush()) return;
       state2.sheetId = current.id;
@@ -1091,6 +1142,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   scroll.onkeydown = (event) => {
     if (event.target === editor || host.composing()) return;
     if (event.ctrlKey || event.metaKey) {
+      const key=event.key.toLowerCase();
+      if(!host.readOnly&&!event.shiftKey&&(key==='d'||key==='r')){
+        event.preventDefault();guard(()=>changed(fillCells(host.snapshot(),sheet.id,selectionRange(),key==='d'?'down':'right')));return;
+      }
+      if(!host.readOnly&&event.shiftKey&&key==='v'&&sameCopy()&&!filterResult){event.preventDefault();pasteSpecial.click();return;}
       if (event.key.toLowerCase() === "a") {
         event.preventDefault();
         state2.anchorRow = state2.anchorColumn = 1;
@@ -1211,6 +1267,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         copied = { nonce, documentId: model.documentId, contentId: snapshot.contentId, sheetId: sheet.id, range };
         event.clipboardData!.setData("application/x-office-ex-sheets-range", nonce);
       }
+      pasteSpecial.disabled=!!host.readOnly||!sameCopy()||!!filterResult;
       event.preventDefault();
     });
   };
@@ -1284,12 +1341,12 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonNumbers',rows:[pick('sheet-number-format'),pick('sheet-custom-format')]},
       {label:'ribbonStyles',rows:[pick('sheet-named-style','sheet-conditional-open')]},
       {label:'sheetCharts',rows:[pick('sheet-chart-open')]},
-      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right')]}
+      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]}
     ]},
     {id:'cells',label:'ribbonCells',groups:[
       {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},
       {label:'ribbonColumns',rows:[pick('sheet-insert-columns','sheet-delete-columns'),pick('sheet-column-width')]},
-      {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right')]}
+      {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right','sheet-duplicate')]}
     ]},
     {id:'data',label:'ribbonData',groups:[
       {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},

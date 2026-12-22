@@ -171,7 +171,7 @@ export type Shape = (ShapeBase & {type:'table';table:SlideTableData}) | (ShapeBa
 /** Native transitional PresentationML subset. The setting describes
  * entrance into this slide. No external sound, timing graphs or scripts. */
 export type SlideTransition={kind:'fade';speed:'slow'|'med'|'fast'}|{kind:'wipe';speed:'slow'|'med'|'fast';direction:'l'|'r'|'u'|'d'};
-export interface Slide { id: string; background: Color; shapes: Shape[];transition?:SlideTransition }
+export interface Slide { id: string; background: Color; shapes: Shape[];transition?:SlideTransition;hidden?:true }
 export function validateSlideTransition(value:unknown):asserts value is SlideTransition{
  const t=object(value,['kind','speed','direction']);
  assert(['fade','wipe'].includes(String(t.kind))&&['slow','med','fast'].includes(String(t.speed)),'invalid','Unsupported slide transition');
@@ -726,7 +726,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     }
     let shapeCount=0;
     list(model.slides).forEach((candidate) => {
-      const slide = object(candidate, ['id', 'background', 'shapes','transition']); id(slide.id); validateColor(slide.background);if(slide.transition!==undefined)validateSlideTransition(slide.transition);
+      const slide = object(candidate, ['id', 'background', 'shapes','transition','hidden']); id(slide.id); validateColor(slide.background);if(slide.transition!==undefined)validateSlideTransition(slide.transition);if(slide.hidden!==undefined)assert(slide.hidden===true,'invalid','Invalid hidden slide flag');
       const validateShape=(candidate:unknown,depth:number):void=>{
         const shape = object(candidate, ['id', 'type', 'geometry', 'fill', 'stroke', 'runs', 'resourceId', 'textStyle', 'textFrame','flipH','flipV','connector','connections','crop','childSpace','children','table']); id(shape.id); validateGeometry(shape.geometry);
         assert(++shapeCount<=100000&&depth<=16,'limit','Presentation shape tree budget exceeded');

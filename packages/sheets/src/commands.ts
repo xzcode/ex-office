@@ -1,9 +1,9 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
-import { assert, assertCellAddress } from '@office-ex/contracts';
+import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
 import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
-import type { WorkbookSnapshot, CalculationResult } from './calculation.js';
+import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
 export interface CellRange { row:number;column:number;rowCount:number;columnCount:number }
 export interface CellEdit { row:number;column:number;cell:Cell|null }
 type SheetSnapshot = WorkbookSnapshot['sheets'][number];
@@ -134,6 +134,28 @@ export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, ind
   assert(!sheets.some((s) => s.id === identifier), "invalid", "Duplicate sheet ID");
   sheets.splice(target, 0, { id: identifier, name, cells: {}, rows: {}, columns: {}, merges: [] });
   return setSheets(snapshot, sheets);
+}
+/** Duplicate the represented worksheet graph in one undoable edit. Local
+ * references stay local; explicit self references are retargeted to the copy.
+ * Workbook-wide table IDs/names are allocated instead of duplicated. */
+export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:string,id:string):DocumentCommand{
+ const d=book(snapshot),index=sheetIndex(snapshot,sheetId),source=d.sheets[index]!;
+ assertId(id);assert(d.sheets.length<128&&!d.sheets.some(s=>s.id===id||s.name.toLowerCase()===name.toLowerCase()),'invalid','Duplicate worksheet identity or sheet count limit');
+ const copy=cloneData(source) as Sheet;copy.id=id;copy.name=name;
+ for(const [key,c]of Object.entries(copy.cells))if(c.value.kind==='formula'){
+  const ast=checkedAst(c.value.source),next=transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r);
+  if(JSON.stringify(ast)!==JSON.stringify(next))copy.cells[key]={...c,value:{kind:'formula',source:serializeFormula(next)}};
+ }
+ const tables=d.sheets.flatMap(s=>s.tables??[]),ids=new Set(tables.map(t=>t.id)),names=new Set(tables.map(t=>t.name.toLowerCase())),remap=new Map<number,number>();let nextId=1;
+ for(const table of copy.tables??[]){
+  while(ids.has(nextId))nextId++;assert(nextId<=2147483647,'limit','Table ID exhausted');
+  const original=table.id;table.id=nextId;ids.add(nextId);remap.set(original,nextId);
+  const prefix=table.name.slice(0,230);let n=1,newName=prefix+'_Copy';
+  while(names.has(newName.toLowerCase()))newName=prefix+'_Copy'+(++n);
+  names.add(newName.toLowerCase());table.name=newName;
+ }
+ if(copy.autoFilter?.tableId!==undefined){const tableId=remap.get(copy.autoFilter.tableId);assert(tableId!==undefined,'invalid','Missing copied table');copy.autoFilter.tableId=tableId;}
+ return edit(snapshot,[{op:'splice',path:['sheets'],index:index+1,deleteCount:0,items:[copy]}]);
 }
 export function deleteSheet(snapshot:DocumentSnapshot, sheetId:string):DocumentCommand {
   const document2 = book(snapshot), index = sheetIndex(snapshot, sheetId);
@@ -297,6 +319,51 @@ export function copyCells(snapshot:DocumentSnapshot, sourceSheetId:string, range
   }
   const merges = [...target.merges.filter((m) => !overlap(m, destination)), ...source.merges.filter((m) => contains(range, m)).map((m) => ({ ...m, row: m.row + row - range.row, column: m.column + column - range.column }))];
   return edit(snapshot, [...cellMapOperations(snapshot,targetIndex,cells), { op: "set", path: ["sheets", targetIndex, "merges"], value: merges }]);
+}
+export type PasteSpecialMode='values'|'formats';
+/** Paste only typed values or represented cell format properties. This is an
+ * explicit same-workbook range operation, not a re-parse of displayed TSV.
+ * Formulas must have a verified current result for values-only paste. */
+export function pasteCellsSpecial(snapshot:DocumentSnapshot,sourceSheetId:string,range:CellRange,targetSheetId:string,row:number,column:number,mode:PasteSpecialMode,calculation?:{revision:number;get(sheetId:string,row:number,column:number):CalculationCell}):DocumentCommand{
+ assert(mode==='values'||mode==='formats','invalid','Invalid paste special mode');assertCellRange(range,100000);
+ const destination={...range,row,column};assertCellRange(destination,100000);
+ const source=book(snapshot).sheets[sheetIndex(snapshot,sourceSheetId)]!,target=book(snapshot).sheets[sheetIndex(snapshot,targetSheetId)]!;
+ assert(!source.merges.some(m=>overlap(m,range))&&!target.merges.some(m=>overlap(m,destination)),'unsupported','Paste special requires unmerged cells');
+ const edits:CellEdit[]=[];
+ for(let r=0;r<range.rowCount;r++)for(let c=0;c<range.columnCount;c++){
+  const sr=range.row+r,sc=range.column+c,tr=row+r,tc=column+c,from=source.cells[cellKey(sr,sc)],to=target.cells[cellKey(tr,tc)];
+  let next:Cell;
+  if(mode==='values'){
+   let value=from?.value??{kind:'blank' as const};
+   if(value.kind==='formula'){
+    assert(calculation?.revision===snapshot.revision,'conflict','Recalculate copied formulas before pasting values');
+    const result=calculation.get(sourceSheetId,sr,sc);assert((result.state==='valid'||result.state==='error')&&result.value,'unsupported','Copied formula has no current result');value=result.value;
+   }
+   const {richText,...rest}=to??{value:{kind:'blank' as const}};next={...cloneData(rest),value:cloneData(value)};
+  }else{
+   const {style,styleId,numberFormat,namedStyle,...rest}=to??{value:{kind:'blank' as const}};
+   next={...cloneData(rest),...(from?.style?{style:cloneData(from.style)}:{}),...(from?.styleId?{styleId:from.styleId}:{}),...(from?.numberFormat!==undefined?{numberFormat:from.numberFormat}:{}),...(from?.namedStyle?{namedStyle:from.namedStyle}:{})};
+  }
+  edits.push({row:tr,column:tc,cell:next.value.kind==='blank'&&Object.keys(next).length===1?null:next});
+ }
+ return setCells(snapshot,targetSheetId,edits);
+}
+/** Explicit numeric series. Existing target formatting stays in place.
+ * Reject multiple seed columns/rows, merged ranges and non-finite values. */
+export function fillNumericSeries(snapshot:DocumentSnapshot,sheetId:string,range:CellRange,step:number):DocumentCommand{
+ assertCellRange(range,100000);assert((range.rowCount===1)!==(range.columnCount===1),'invalid','Select one row or column with at least two cells');
+ assert(Number.isFinite(step)&&step!==0,'invalid','Series step must be a finite nonzero number');
+ const sheet=book(snapshot).sheets[sheetIndex(snapshot,sheetId)]!;
+ assert(!sheet.merges.some(m=>overlap(m,range)),'unsupported','Unmerge the fill range first');
+ const first=sheet.cells[cellKey(range.row,range.column)]?.value;assert(first?.kind==='number','invalid','Series must start with a numeric cell');
+ const count=Math.max(range.rowCount,range.columnCount),edits:CellEdit[]=[];
+ for(let i=1;i<count;i++){
+  const row=range.row+(range.columnCount===1?i:0),column=range.column+(range.rowCount===1?i:0),value=first.value+step*i;
+  assert(Number.isFinite(value),'invalid','Numeric series overflow');
+  const {richText,...rest}=sheet.cells[cellKey(row,column)]??{value:{kind:'blank' as const}};
+  edits.push({row,column,cell:{...cloneData(rest),value:{kind:'number',value}}});
+ }
+ return setCells(snapshot,sheetId,edits);
 }
 export function clearCells(snapshot:DocumentSnapshot, sheetId:string, range:CellRange):DocumentCommand {
   assertCellRange(range);

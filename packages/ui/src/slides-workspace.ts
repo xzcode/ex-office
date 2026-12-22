@@ -5,7 +5,7 @@ import { addSlide, duplicateSlide, deleteSlide, moveSlide, locateSlide, locateSh
 import { buildSlideScene, walkSlideScene, hitTest, shapeTransform, inverse, transform, multiply, IDENTITY, groupChildTransform, slideShapeParentTransform, type Matrix, type SlideScene, type Point } from '@office-ex/render';
 import type { MessageKey } from '@office-ex/i18n';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
-import {findPresentationText,replacePresentationText,insertLayoutSlide,setSlideTransition,type SlideLayoutPreset} from '@office-ex/slides';
+import {findPresentationText,replacePresentationText,insertLayoutSlide,setSlideTransition,setSlideHidden,slideshowOrder,setSlideSizePreset,SLIDE_SIZE_PRESETS,type SlideLayoutPreset} from '@office-ex/slides';
 import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 import {createPanelSplitter,panelWidth,panelCollapsed,persistPanelCollapsed} from './panel-splitter.js';
 import { createSlideSceneElement, slideCssColor, applySlideTextStyle, overflowingSlideText, measureSlideTextFit, measureSlideShapeGrowth, updateSlideShapeGeometry } from './slides-scene-dom.js';
@@ -292,7 +292,10 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       if(apply(insertSlideImage(snap(),slideId,slide.shapes.length,shapeId,resource,{x:Math.round((m.size.width-fit.width)/2),y:Math.round((m.size.height-fit.height)/2),...fit,rotation:0})))choose([shapeId]);
     }catch(error){if(!disposed&&request===imageRequest&&host.isCurrent())host.error(error);}})();
   });
-  button('slidePresent',()=>present(),toolbar,'slide-present',false,false);
+  const presentCurrent=button('slidePresent',()=>present(false),toolbar,'slide-present',false,false);
+  const presentBeginning=button('slidePresentBeginning',()=>present(true),toolbar,'slide-present-beginning',false,false);
+  const hiddenSlide=button('slideHide',()=>{const slide=locateSlide(snap(),state.slideId!).slide;apply(setSlideHidden(snap(),slide.id,!slide.hidden));},toolbar,'slide-hide');
+  presentBeginning.setAttribute('aria-keyshortcuts','F5');presentCurrent.setAttribute('aria-keyshortcuts','Shift+F5');
   button('menuZoomOut',()=>{state.zoom=Math.max(.1,zoom/1.25);resize();},toolbar,'slide-zoom-out',false,false);
   button('menuResetZoom',()=>{state.zoom=0;resize();},toolbar,'slide-zoom-fit',false,false);
   button('menuZoomIn',()=>{state.zoom=Math.min(4,zoom*1.25);resize();},toolbar,'slide-zoom-in',false,false);
@@ -410,6 +413,16 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   const updateTransition=(all=false)=>{if(host.legacyPresentation||!flush())return;apply(setSlideTransition(snap(),all?doc().slides.map(s=>s.id):[state.slideId!],transitionValue()));};
   transition.onchange=()=>safe(()=>updateTransition());transitionSpeed.onchange=()=>safe(()=>updateTransition());transitionDirection.onchange=()=>safe(()=>updateTransition());
   const applyTransitions=button('slideTransitionAll',()=>updateTransition(true),slideGroup,'slide-transition-all');
+  const sizePreset=element('select');sizePreset.id='slide-size-preset';field('slideSizePreset',sizePreset,slideGroup);
+  for(const [value,key]of [['','slideSizePreset'],['wide','slideSizeWide'],['standard','slideSizeStandard'],['portrait','slideSizePortrait']] as const){const o=element('option',t(key));o.value=value;sizePreset.append(o);}
+  sizePreset.onchange=()=>safe(()=>{
+    if(!sizePreset.value||!flush())return;
+    const dialog=element('dialog');dialog.id='slide-size-confirm';dialog.append(element('h2',t('slideSizePreset')),element('p',t('slideSizeNote'),'muted'));
+    const preset=sizePreset.value as keyof typeof SLIDE_SIZE_PRESETS,revision=snap().revision;
+    const cancel=element('button',t('cancel')),confirm=element('button',t('dataApply'));cancel.type=confirm.type='button';cancel.id='slide-size-cancel';confirm.id='slide-size-confirm-apply';
+    cancel.onclick=()=>dialog.close();confirm.onclick=()=>safe(()=>{if(snap().revision!==revision||!host.isCurrent())throw new OfficeError('conflict','Presentation changed');if(apply(setSlideSizePreset(snap(),preset)))dialog.close();});
+    dialog.append(cancel,confirm);dialog.addEventListener('close',()=>{dialog.remove();if(!disposed)syncInspector();},{once:true});root.append(dialog);dialog.showModal();
+  });
   const slideWidth=element('input');slideWidth.type='number';slideWidth.min='1';slideWidth.max='10000';slideWidth.step='.1';field('writerPageWidth',slideWidth,slideGroup);
   const slideHeight=element('input');slideHeight.type='number';slideHeight.min='1';slideHeight.max='10000';slideHeight.step='.1';field('writerPageHeight',slideHeight,slideGroup);
   button('writerApplyPage',()=>apply(setSlideSize(snap(),emu(slideWidth.value),emu(slideHeight.value))),slideGroup,'slide-size-apply');
@@ -486,6 +499,13 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     transition.disabled=applyTransitions.disabled=!!host.readOnly||!!host.legacyPresentation;
     transitionSpeed.disabled=transition.disabled||transition.value==='none';transitionDirection.disabled=transition.disabled||transition.value!=='wipe';
     layoutPreset.disabled=!!host.readOnly||!!host.legacyPresentation;
+    sizePreset.disabled=!!host.readOnly;
+    sizePreset.value=Object.entries(SLIDE_SIZE_PRESETS).find(([,s])=>s.width===m.size.width&&s.height===m.size.height)?.[0]??'';
+    hiddenSlide.disabled=!!host.readOnly||!!host.legacyPresentation;
+    hiddenSlide.setAttribute('aria-pressed',String(!!current.slide.hidden));
+    const hideLabel=t(current.slide.hidden?'slideUnhide':'slideHide');hiddenSlide.title=hideLabel;hiddenSlide.setAttribute('aria-label',hideLabel);
+    const hideText=hiddenSlide.querySelector('.office-command-label');if(hideText)hideText.textContent=hideLabel;
+    presentCurrent.disabled=presentBeginning.disabled=!m.slides.some(s=>!s.hidden);
     background.value=colorHex(current.slide.background,'#ffffff');themeAccent.value=colorHex(m.theme?.colors.accent1??DEFAULT_SLIDE_THEME.colors.accent1);slideWidth.value=String(Math.round(m.size.width/EMU_PER_POINT*100)/100);slideHeight.value=String(Math.round(m.size.height/EMU_PER_POINT*100)/100);
     position.textContent=t('slidePageNumber',{current:host.number(current.index+1),total:host.number(m.slides.length)});for(const thumb of rail.querySelectorAll<HTMLButtonElement>('[data-slide-id]')){thumb.setAttribute('aria-current',String(thumb.dataset.slideId===state.slideId));thumb.classList.toggle('is-current',thumb.dataset.slideId===state.slideId);}
   }
@@ -540,14 +560,21 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
         const image=element('div','','slides-thumbnail-image'),label=element('span');image.setAttribute('aria-hidden','true');
         thumb.append(image,label);
         thumb.onclick=()=>safe(()=>changeSlide(slideId));
+        thumb.onkeydown=event=>safe(()=>{
+          const index=doc().slides.findIndex(s=>s.id===slideId);
+          if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey)return;
+          event.preventDefault();event.stopPropagation();
+          const target=event.key==='Home'?0:event.key==='End'?doc().slides.length-1:Math.max(0,Math.min(doc().slides.length-1,index+(event.key==='ArrowUp'?-1:1)));
+          const next=doc().slides[target]!.id;changeSlide(next);thumbnails.get(next)?.button.focus({preventScroll:true});thumbnails.get(next)?.button.scrollIntoView({block:'nearest'});
+        });
         thumb.ondragstart=event=>{if(!flush()){event.preventDefault();return;}event.dataTransfer?.setData('application/x-office-ex-slide',slideId);if(event.dataTransfer)event.dataTransfer.effectAllowed='move';};
         thumb.ondragover=event=>{if(!host.readOnly&&event.dataTransfer?.types.includes('application/x-office-ex-slide'))event.preventDefault();};
         thumb.ondrop=event=>{event.preventDefault();const source=event.dataTransfer?.getData('application/x-office-ex-slide'),target=doc().slides.findIndex(s=>s.id===slideId);if(source&&target>=0&&doc().slides.some(s=>s.id===source))safe(()=>{if(flush())apply(moveSlide(snap(),source,target));});};
         entry={button:thumb,image,label,visible:!thumbObserver};thumbnails.set(slideId,entry);rail.append(thumb);thumbObserver?.observe(thumb);
       }
       const {button:thumb,image,label}=entry;
-      thumb.draggable=!host.readOnly;thumb.setAttribute('aria-label',t('slidePageNumber',{current:host.number(index+1),total:host.number(m.slides.length)}));thumb.setAttribute('aria-current',String(slideId===state.slideId));thumb.classList.toggle('is-current',slideId===state.slideId);
-      image.style.width='128px';image.style.height=128*m.size.height/m.size.width+'px';label.textContent=host.number(index+1);
+      thumb.draggable=!host.readOnly;thumb.setAttribute('aria-label',t('slidePageNumber',{current:host.number(index+1),total:host.number(m.slides.length)})+(slide.hidden?' · '+t('slideHidden'):''));thumb.classList.toggle('is-hidden-slide',!!slide.hidden);thumb.dataset.hidden=String(!!slide.hidden);thumb.setAttribute('aria-current',String(slideId===state.slideId));thumb.classList.toggle('is-current',slideId===state.slideId);
+      image.style.width='128px';image.style.height=128*m.size.height/m.size.width+'px';label.textContent=host.number(index+1)+(slide.hidden?' · '+t('slideHidden'):'');
       if(rail.children[index]!==thumb)rail.insertBefore(thumb,rail.children[index]??null);
       renderThumbnail(entry);
     }
@@ -597,10 +624,10 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   stage.onpointerup=event=>safe(()=>{if(!gesture||gesture.pointerId!==event.pointerId)return;const current=gesture;gesture=undefined;if(current.frame!==undefined)cancelAnimationFrame(current.frame);if(stage.hasPointerCapture(event.pointerId))stage.releasePointerCapture(event.pointerId);if(current.revision!==snap().revision){refresh();return;}if(Object.entries(current.preview).every(([id,g])=>JSON.stringify(g)===JSON.stringify(current.geometries[id]))){paintGeometry();return;}apply(setShapeGeometries(snap(),state.slideId!,current.preview));});
   stage.onpointercancel=()=>cancelGesture();stage.onlostpointercapture=()=>{if(gesture)cancelGesture();};stage.ondblclick=event=>safe(()=>{const shapeId=scopeHit(point(event),4/zoom*EMU_PER_CSS_PIXEL);if(shapeId){choose([shapeId]);const shape=selected()[0];if(shape?.type==='group')enterGroup(shape);else if(shape?.type==='table'&&!host.readOnly)openTable(true);else if(selectedText()){focusTextEditor();textEditor.setSelectionRange(0,textEditor.value.length);}}});
   root.addEventListener('keydown',event=>safe(()=>{
-    if(tableDialog.open)return;
-    if(event.key==='Escape'&&gesture){event.preventDefault();event.stopPropagation();cancelGesture();return;}if(host.composing()||isTyping(event.target)||host.readOnly)return;
+    if(root.querySelector('dialog[open]')||event.isComposing||host.composing())return;
+    if(event.key==='F5'){event.preventDefault();if(flush())present(!event.shiftKey);return;}
+    if(event.key==='Escape'&&gesture){event.preventDefault();event.stopPropagation();cancelGesture();return;}if(isTyping(event.target)||host.readOnly)return;
     if(event.key==='Escape'){if(state.selectedIds.length)choose([]);else leaveGroup();event.preventDefault();return;}
-    if(event.key==='F5'){event.preventDefault();if(flush())present();return;}
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){choose(scopeShapes().map(s=>s.id));event.preventDefault();return;}
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='d'){event.preventDefault();if(flush()&&state.selectedIds.length)duplicateSelection();return;}
     if(!state.selectedIds.length)return;if(['Delete','Backspace'].includes(event.key)){event.preventDefault();if(flush()&&apply(removeShapes(snap(),state.slideId!,state.selectedIds)))choose([]);return;}
@@ -612,20 +639,20 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   root.addEventListener('cut',event=>safe(()=>{if(isTyping(event.target)||host.readOnly||!state.selectedIds.length||!flush())return;const copy=new ClipboardEvent('copy',{bubbles:true,clipboardData:event.clipboardData});stage.dispatchEvent(copy);if(copiedShapes&&event.clipboardData?.getData('application/x-office-ex-shapes')===copiedShapes.nonce){event.preventDefault();if(apply(removeShapes(snap(),state.slideId!,state.selectedIds)))choose([]);}}));
   root.addEventListener('paste',event=>safe(()=>{if(isTyping(event.target)||!copiedShapes||event.clipboardData?.getData('application/x-office-ex-shapes')!==copiedShapes.nonce||host.readOnly||!flush())return;event.preventDefault();if(host.legacyPresentation&&copiedShapes.shapes.some(s=>!['rect','ellipse','line','image','text'].includes(s.type)||s.flipH||s.flipV||s.type==='image'&&s.crop||s.type==='line'&&s.connector||s.stroke?.dash&&s.stroke.dash!=='solid'||s.stroke?.head||s.stroke?.tail))throw new OfficeError('unsupported','Clipboard graphics cannot be preserved in legacy PPT');const count=scopeShapes().length;if(apply(pasteShapes(snap(),state.slideId!,copiedShapes.shapes,copiedShapes.resources,id,state.groupId)))choose(scopeShapes().slice(count).map(s=>s.id));}));
 
-  function present():void {
-    if(!flush())return;const snapshot=snap(),m=presentation(snapshot);let page=Math.max(0,m.slides.findIndex(s=>s.id===state.slideId));const dialog=element('dialog','','slides-presentation'),screen=element('div','','slides-presentation-screen'),bar=element('div','','slides-presentation-bar'),caption=element('span','');presentationDialog=dialog;dialog.tabIndex=-1;dialog.dataset.revision=String(snapshot.revision);root.append(dialog);dialog.append(screen,bar);
+  function present(fromBeginning=false):void {
+    if(!flush()||presentationDialog?.open)return;const snapshot=snap(),m=presentation(snapshot),order=slideshowOrder(snapshot,fromBeginning?undefined:state.slideId),visible=order.ids.map(id=>m.slides.find(s=>s.id===id)!);let page=order.start;const dialog=element('dialog','','slides-presentation'),screen=element('div','','slides-presentation-screen'),bar=element('div','','slides-presentation-bar'),caption=element('span','');presentationDialog=dialog;dialog.tabIndex=-1;dialog.dataset.revision=String(snapshot.revision);root.append(dialog);dialog.append(screen,bar);
     const previous=element('button',t('slidePrevious')),next=element('button',t('slideNext')),exit=element('button',t('slideExitPresentation'));for(const b of [previous,next,exit])b.type='button';bar.append(previous,caption,next,exit);
     screen.classList.add('slides-transition-screen');
     let running:Animation|undefined,previousPage=-1;
     const resizePresentation=()=>{const scale=Math.min(screen.clientWidth/(m.size.width/EMU_PER_CSS_PIXEL),screen.clientHeight/(m.size.height/EMU_PER_CSS_PIXEL));for(const node of Array.from(screen.children) as HTMLElement[])node.style.transform='scale('+Math.max(.01,scale)+')';};
     const paint=()=>{
-      const slide=m.slides[page]!,node=createSlideSceneElement(buildSlideScene(snapshot,slide.id));
+      const slide=visible[page]!,node=createSlideSceneElement(buildSlideScene(snapshot,slide.id));
       node.style.transformOrigin='center center';node.style.gridArea='1 / 1';
       running?.cancel();running=undefined;
       const prior=screen.lastElementChild as HTMLElement|null,transition=slide.transition;
       const animated=!!prior&&page!==previousPage&&!!transition&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
       screen.replaceChildren(...(animated?[prior!,node]:[node]));previousPage=page;
-      caption.textContent=t('slidePageNumber',{current:host.number(page+1),total:host.number(m.slides.length)});previous.disabled=page===0;next.disabled=page===m.slides.length-1;resizePresentation();
+      caption.textContent=t('slidePageNumber',{current:host.number(page+1),total:host.number(visible.length)});screen.dataset.slideId=slide.id;previous.disabled=page===0;next.disabled=page===visible.length-1;resizePresentation();
       screen.dataset.transition=animated?transition!.kind:'none';
       if(animated){
         const duration=transition!.speed==='slow'?1100:transition!.speed==='med'?650:300;
@@ -634,7 +661,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
         running=animation;animation.onfinish=()=>{if(running===animation){prior?.remove();running=undefined;}};
       }
     };
-    const close=()=>{running?.cancel();running=undefined;closePresentation=undefined;if(document.fullscreenElement===dialog)void document.exitFullscreen().catch(()=>{});dialog.close();dialog.remove();presentationDialog=undefined;window.removeEventListener('resize',resizePresentation);stage.focus();};closePresentation=close;previous.onclick=()=>{page=Math.max(0,page-1);paint();};next.onclick=()=>{page=Math.min(m.slides.length-1,page+1);paint();};exit.onclick=close;dialog.oncancel=event=>{event.preventDefault();close();};dialog.onkeydown=event=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(event.key)){event.preventDefault();page=Math.min(m.slides.length-1,page+1);paint();}else if(['ArrowLeft','ArrowUp','PageUp'].includes(event.key)){event.preventDefault();page=Math.max(0,page-1);paint();}else if(event.key==='Home'){event.preventDefault();page=0;paint();}else if(event.key==='End'){event.preventDefault();page=m.slides.length-1;paint();}else if(event.key==='Escape'){event.preventDefault();close();}};dialog.showModal();dialog.focus();paint();window.addEventListener('resize',resizePresentation);if(dialog.requestFullscreen)void dialog.requestFullscreen().then(()=>{resizePresentation();if(dialog.isConnected)dialog.focus();}).catch(()=>{});
+    const close=()=>{running?.cancel();running=undefined;closePresentation=undefined;if(document.fullscreenElement===dialog)void document.exitFullscreen().catch(()=>{});dialog.close();dialog.remove();presentationDialog=undefined;window.removeEventListener('resize',resizePresentation);stage.focus();};closePresentation=close;previous.onclick=()=>{page=Math.max(0,page-1);paint();};next.onclick=()=>{page=Math.min(visible.length-1,page+1);paint();};exit.onclick=close;dialog.oncancel=event=>{event.preventDefault();close();};dialog.onkeydown=event=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(event.key)){event.preventDefault();page=Math.min(visible.length-1,page+1);paint();}else if(['ArrowLeft','ArrowUp','PageUp'].includes(event.key)){event.preventDefault();page=Math.max(0,page-1);paint();}else if(event.key==='Home'){event.preventDefault();page=0;paint();}else if(event.key==='End'){event.preventDefault();page=visible.length-1;paint();}else if(event.key==='Escape'){event.preventDefault();close();}};dialog.showModal();dialog.focus();paint();window.addEventListener('resize',resizePresentation);if(dialog.requestFullscreen)void dialog.requestFullscreen().then(()=>{resizePresentation();if(dialog.isConnected)dialog.focus();}).catch(()=>{});
   }
   state.dispose=()=>{if(disposed)return;cancelGesture();disposed=true;if(textTimer!==undefined)clearTimeout(textTimer);observer?.disconnect();thumbObserver?.disconnect();thumbnails.clear();thumbnailSnapshot=undefined;thumbnailGlobals=undefined;closePresentation?.();presentationDialog?.close();presentationDialog?.remove();};
   function openFind(){
@@ -667,7 +694,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       {label:'ribbonFont',rows:[pick('slide-font-family','slide-font-size'),pick('slide-text-bold','slide-text-italic','slide-text-underline','slide-font-color')]},
       {label:'ribbonParagraph',rows:[pick('slide-text-start','slide-text-center','slide-text-end')]},
       {label:'ribbonInsert',rows:[pick('slide-insert-text','slide-insert-image')]},
-      {label:'ribbonEditing',rows:[[findButton]]},{label:'ribbonPresentation',rows:[pick('slide-present')]}
+      {label:'ribbonEditing',rows:[[findButton]]},{label:'ribbonPresentation',rows:[pick('slide-present-beginning','slide-present'),pick('slide-hide')]}
     ]},
     {id:'insert',label:'ribbonInsert',groups:[
       {label:'slideTable',rows:[pick('slide-insert-table','slide-edit-table')]},
@@ -680,7 +707,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       {label:'ribbonGrouping',rows:[pick('slide-group','slide-ungroup','slide-edit-group','slide-exit-group'),pick('slide-flipH','slide-flipV','slide-connect-objects','slide-detach-connector')]}
     ]},
     {id:'design',label:'ribbonDesign',groups:[
-      {label:'ribbonSlide',rows:[[background.closest('label')!,themeAccent.closest('label')!],[slideWidth.closest('label')!,slideHeight.closest('label')!,...pick('slide-size-apply')]]}
+      {label:'ribbonSlide',rows:[[background.closest('label')!,themeAccent.closest('label')!]]},{label:'slideSizePreset',rows:[pick('slide-size-preset'),[slideWidth.closest('label')!,slideHeight.closest('label')!,...pick('slide-size-apply')]]}
     ]},
     {id:'transitions',label:'slideTransitions',groups:[
       {label:'slideTransitions',rows:[pick('slide-transition-kind','slide-transition-speed','slide-transition-direction'),pick('slide-transition-all')]}
