@@ -3,10 +3,10 @@
  * truth; every formatting/case operation is one validated undo transaction. */
 import {assert,graphemeBoundaries} from '@office-ex/contracts';
 import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,writerEffectiveStyle,resolveTextStyle,type DeepReadonly,type DocumentCommand,type DocumentSnapshot,type Inline,type ModelPath,type Paragraph,type PatchOperation,type TextStyle,type WriterBlock} from '@office-ex/core';
-import {locateParagraph,nonEmpty,templateAt,writerIdAllocator} from './paragraphs.js';
+import {locateParagraph,nonEmpty,templateAt,writerIdAllocator,setParagraphMetrics} from './paragraphs.js';
 import {resolveWriterRange,type WriterRange} from './ranges.js';
 
-const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
+const CHARACTER_KEYS:readonly (keyof TextStyle)[]=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign','writerUnderlineStyle'];
 
 /** Partition once, retaining zero-length runs and all atomic objects. The
  * selected text's grapheme-safe boundaries were already validated. */
@@ -140,6 +140,18 @@ export function setWriterParagraphFormatting(snapshot:DocumentSnapshot,range:Wri
   if(patch.lineMultiple!==undefined||patch.lineHeight!==undefined||patch.minLineHeight!==undefined){delete style.lineHeight;delete style.lineMultiple;delete style.minLineHeight;}
   Object.assign(style,cloneData(patch));
   operations.push({op:'set',path:[...p.parent,p.block,'style'],value:style});
+ }
+ return patchCommand(snapshot,'WRT-03',operations);
+}
+/** Set the existing paragraph metrics on the selected paragraph range in one transaction.
+ * A selection ending at the next paragraph start excludes that paragraph. */
+export function setWriterParagraphMetrics(snapshot:DocumentSnapshot,range:WriterRange,metrics:Parameters<typeof setParagraphMetrics>[2]):DocumentCommand{
+ const {segments}=resolveWriterRange(snapshot,range),operations:PatchOperation[]=[];
+ for(const [i,segment] of segments.entries()){
+  if(i>0&&segment.end===0)continue;
+  const command=setParagraphMetrics(snapshot,segment.paragraphId,metrics);
+  assert(command.type==='model.patch','internal','Expected paragraph metrics patch');
+  operations.push(...command.payload.operations);
  }
  return patchCommand(snapshot,'WRT-03',operations);
 }

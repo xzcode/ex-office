@@ -96,6 +96,7 @@ export function typingTemplate(template:ReadRun|undefined,style:TextStyle|undefi
   assertPlainData(style);validateTextStyle(style);
   assert(Object.keys(style).every(k=>CHARACTER_KEYS.includes(k)),'unsupported','Only direct character properties are supported');
   const next={...cloneData(template?.style??{}),...cloneData(style)};
+  if(style.underline!==undefined&&style.writerUnderlineStyle===undefined)delete next.writerUnderlineStyle;
   if(style.fontFamily!==undefined)for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];
   return {...(template??{id:'typing-template',type:'text' as const,text:''}),style:next};
 }
@@ -117,7 +118,7 @@ export function replaceParagraphRange(snapshot:DocumentSnapshot,paragraphId:stri
   const right=sliceRuns(p.runs,end,p.text.length,used,allocate);
   return runPatch(snapshot,p,nonEmpty([...left,...(replacement?[inserted(template,replacement,allocate)]:[]),...right],template,allocate));
 }
-const CHARACTER_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign'];
+const CHARACTER_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','bold','italic','underline','color','language','eastAsiaLanguage','bidiLanguage','runDirection','characterSpacing','kerningThreshold','writerStrike','writerShading','writerHighlight','writerVerticalAlign','writerUnderlineStyle'];
 /** Split affected runs at grapheme-safe range endpoints and apply direct character style. */
 export function formatParagraphRange(snapshot:DocumentSnapshot,paragraphId:string,start:number,end:number,style:TextStyle,operationId:string):DocumentCommand{
   const p=locate(snapshot,paragraphId);assertParagraphRange(p.paragraph,start,end);assertPlainData(style);validateTextStyle(style);
@@ -125,7 +126,7 @@ export function formatParagraphRange(snapshot:DocumentSnapshot,paragraphId:strin
   if(start===end||!Object.keys(style).length)return patchCommand(snapshot,'WRT-03',[]);
   const allocate=allocator(operationId),used=new Set<string>();
   const left=sliceRuns(p.runs,0,start,used,allocate);
-  const middle=sliceRuns(p.runs,start,end,used,allocate).map(r=>{if(r.type!=='text')return r;const next={...r.style,...cloneData(style)};if(style.fontFamily!==undefined){for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];}return {...r,style:next};});
+  const middle=sliceRuns(p.runs,start,end,used,allocate).map(r=>{if(r.type!=='text')return r;const next={...r.style,...cloneData(style)};if(style.underline!==undefined&&style.writerUnderlineStyle===undefined)delete next.writerUnderlineStyle;if(style.fontFamily!==undefined){for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)if(style[key]===undefined)delete next[key];}return {...r,style:next};});
   const right=sliceRuns(p.runs,end,p.text.length,used,allocate);
   return runPatch(snapshot,p,[...left,...middle,...right]);
 }

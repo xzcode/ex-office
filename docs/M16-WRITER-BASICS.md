@@ -21,3 +21,26 @@ Exact-source cross-platform CI remains the merge gate. No version, release, bran
 ## Next basics
 
 M16 remains open: expanded underline/character formatting, paragraph editing convenience and native layout workflows (including image wrap and style authoring where safe). Continue M17 EX XLS and M18 EX PPT everyday feature coverage after the bounded Writer batches. Do not equate this batch with complete Microsoft Office parity.
+
+## M16.2 — direct underline variants and range paragraph metrics (2026-12-21 candidate)
+
+Baseline: PR #23 exact-source CI 48707013167 passed verify and all three native platform jobs; merged as bf44600b32e07fe0a0dd28af7107185e411b2aea.
+
+- Add native direct Writer run double, dotted, dashed and wave underline, retaining the ordinary boolean single/none representation and the original DOCX w:u values. The modern-only ribbon selector supports selected text and pending caret formatting. Reapplying single/none removes the extended property; rich clipboard, clear formatting, undo and native original-source roundtrip retain the intended run boundaries. Extended underlines are not enabled for binary DOC, named styles or non-Writer models. Underline color and other OOXML underline variants remain outside this candidate.
+- Chromium displays the underline variants; the estimated canvas draws bounded corresponding decorations. Exact reference Word glyph positioning, decoration offsets and visual fidelity are not claimed.
+- Enable the existing character-spacing and kerning-threshold fields at a collapsed native-page caret. Existing legacy controls stay disabled.
+- Existing paragraph metric fields (indent, right/first-line indent, before/after spacing and exact line height) now apply to the selected paragraph range in one undo transaction, excluding a following paragraph at offset zero. Field validation preserves whole-twip input and source-format controls. No new legacy capability is claimed.
+- Add all six underline choices to all 22 candidate catalogs; human terminology review remains a release gate.
+
+Verification: nine focused M16.1/M16.2 model/roundtrip/clipboard tests passed; typecheck, architecture and desktop build passed. First full run was 413/414: missing pinned font bytes on the fresh workspace. After setup:fonts verified all eight files and both licenses, the four-case PDF policy test passed. Existing packaged native smoke now includes double/wave/none caret input and three undos; that new native UI workflow has not yet been executed. Exact candidate CI is required before merge. M16.3 image wrap and M16.4 style authoring remain open, followed by M17 XLS, M18 PPT, M19 interaction polish. No version, brand, dependency or published release mutation.
+
+## M16.3 — caret page breaks and bounded picture layout (2026-12-21 candidate)
+
+PR #24's initial exact-source verify job passed; all three packaged desktop jobs failed in the existing M10 strike-through smoke because it read the old CSS shorthand, not the computed decoration line. The new underline/caret check had already passed. Fix that assertion to check computed text-decoration-line, retaining the original behavior requirement. Extend the same native smoke to verify combined wavy underline and solid strike-through, page-break navigation and actual image insertion/layout controls.
+
+- Page break now works at the active caret or selected body-text range through the ribbon or Ctrl/Cmd+Enter. It splits at grapheme-safe boundaries, preserves both surviving paragraphs' styles and unaffected run identities, places the caret on the following page, and commits one undoable edit. The model uses the existing native page-break block for both DOCX and DOC. Cell page breaks, splits involving source-only bookmark/unresolved-style metadata and replacement of an embedded workbook preview remain blocked.
+- Move an existing ordinary inline image to its own centered body paragraph. Exact image bytes, image-run identity, surrounding text/run formatting, and untouched source package parts remain intact. Reject numbered or page-break-before paragraphs, table cells, embedded workbook previews and source-only paragraph metadata. This is an isolated inline-picture paragraph, NOT a floating anchor, square/tight/through wrapping or free positioning.
+- Split the previously three-row picture ribbon group into two two-row groups so the group title cannot cover the bottom controls. All 22 candidate locale catalogs receive new controls; human review remains required.
+- Focused model/format/i18n tests: 23/23, typecheck, architecture and build passed. Final actual local sandboxed four-app smoke passed after the strike fix, caret page-break addition, and the picture-ribbon regrouping. The same test uses the real file chooser, inserts an inline PNG, clicks the own-paragraph control, checks the three paragraphs and centered picture, then undoes all three edits. Exact-source three-platform CI remains the merge gate. No dependency, brand, version or release change.
+
+Remaining M16 work: genuine floating anchor/wrap layout and named style authoring require additional format/layout profile work. M17–M19 remain open.

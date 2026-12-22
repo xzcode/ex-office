@@ -43,6 +43,29 @@ export function insertImageAt(s:DocumentSnapshot,paragraphId:string,start:number
   const left=sliceWriterRuns(p.runs,0,start,used,allocate),right=sliceWriterRuns(p.runs,end,p.text.length,used,allocate);
   return patchCommand(s,'WRT-03',[...operations,{op:'set',path:[...p.parent,p.block,'runs'],value:[...left,image,...right]}]);
 }
+/** Move a selected ordinary inline picture to a dedicated centered paragraph.
+ * This is a native inline picture in its own paragraph, not a floating anchor.
+ * Keep surrounding run identities, exact image bytes and unaffected paragraphs.
+ * Refuse source/bookmark/numbering and cell cases whose layout semantics differ. */
+export function moveWriterImageToOwnParagraph(s:DocumentSnapshot,id:string,operationId:string):{command:DocumentCommand;paragraphId:string}{
+ const loc=locate(s,id),d=writer(s),p=loc.paragraph;
+ assert(!loc.inCell&&!loc.image.nativeEmbeddedWorkbookId&&!p.nativeBookmarks&&!p.nativeMissingStyleId,'unsupported','Picture layout requires an ordinary body paragraph');
+ assert(loc.runs.length>1,'invalid','Picture is already in its own paragraph');
+ const originalStyle=writerEffectiveStyle(d,p);
+ assert(!originalStyle.writerList?.numId&&!originalStyle.pageBreakBefore,'unsupported','Picture layout does not split numbered or page-break-before paragraphs');
+ const allocate=writerIdAllocator(operationId),left=loc.runs.slice(0,loc.run).map(cloneData),right=loc.runs.slice(loc.run+1).map(cloneData);
+ const imageId=allocate(),picture:Paragraph={id:imageId,type:'paragraph',...(d.defaultParagraphStyleId?{styleId:d.defaultParagraphStyleId}:{}),style:{alignment:'center'},runs:[cloneData(loc.image)]};
+ const base=writerEffectiveStyle(d,picture);
+ if(base.writerList?.numId)picture.style!.writerList={numId:0,level:0};
+ if(base.pageBreakBefore)picture.style!.pageBreakBefore=false;
+ if(base.outlineLevel!==undefined&&base.outlineLevel!==9)picture.style!.outlineLevel=9;
+ const blocks:Paragraph[]=[];
+ if(left.length)blocks.push({...cloneData(p),runs:left});
+ blocks.push(picture);
+ if(right.length)blocks.push({...cloneData(p),id:left.length?allocate():p.id,runs:right});
+ // At the end of a non-final section a real paragraph remains the final block.
+ return {command:patchCommand(s,'WRT-03',[{op:'splice',path:loc.parent,index:loc.block,deleteCount:1,items:blocks}]),paragraphId:imageId};
+}
 export function resizeInlineImage(s:DocumentSnapshot,id:string,width:number):DocumentCommand{
   const loc=locate(s,id);assert(!loc.image.nativeEmbeddedWorkbookId,'unsupported','Embedded workbook preview is immutable');const r=writer(s).resources[loc.image.resourceId];validateImageResource(r);
   const height=Math.max(1,Math.round(width*r.pixelHeight/r.pixelWidth));geometry(loc.contentWidth,loc.contentHeight,width,height);

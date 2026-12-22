@@ -2,6 +2,14 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerImageOwnParagraph": "Picture in its own paragraph",
+    "writerPageBreakAtCaret": "Page break",
+    "writerUnderlineNone": "No underline",
+    "writerUnderlineSingle": "Single",
+    "writerUnderlineDouble": "Double",
+    "writerUnderlineDotted": "Dotted",
+    "writerUnderlineDash": "Dashed",
+    "writerUnderlineWave": "Wavy",
     "writerStrike": "Strikethrough",
     "writerShading": "Text shading",
     "writerNoShading": "No shading",
@@ -86,6 +94,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerImageOwnParagraph": "图片独占段落",
+    "writerPageBreakAtCaret": "分页符",
+    "writerUnderlineNone": "无下划线",
+    "writerUnderlineSingle": "单线",
+    "writerUnderlineDouble": "双线",
+    "writerUnderlineDotted": "点线",
+    "writerUnderlineDash": "虚线",
+    "writerUnderlineWave": "波浪线",
     "writerStrike": "删除线",
     "writerShading": "文本底纹",
     "writerNoShading": "无底纹",
@@ -170,6 +186,14 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerImageOwnParagraph": "圖片獨立段落",
+    "writerPageBreakAtCaret": "分頁符號",
+    "writerUnderlineNone": "無底線",
+    "writerUnderlineSingle": "單線",
+    "writerUnderlineDouble": "雙線",
+    "writerUnderlineDotted": "點線",
+    "writerUnderlineDash": "虛線",
+    "writerUnderlineWave": "波浪線",
     "writerStrike": "刪除線",
     "writerShading": "文字底紋",
     "writerNoShading": "無底紋",
@@ -254,6 +278,14 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerImageOwnParagraph": "画像を独立した段落に",
+    "writerPageBreakAtCaret": "改ページ",
+    "writerUnderlineNone": "下線なし",
+    "writerUnderlineSingle": "一重線",
+    "writerUnderlineDouble": "二重線",
+    "writerUnderlineDotted": "点線",
+    "writerUnderlineDash": "破線",
+    "writerUnderlineWave": "波線",
     "writerStrike": "取り消し線",
     "writerShading": "文字の網かけ",
     "writerNoShading": "網かけなし",
@@ -338,6 +370,14 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerImageOwnParagraph": "이미지를 별도 문단으로",
+    "writerPageBreakAtCaret": "페이지 나누기",
+    "writerUnderlineNone": "밑줄 없음",
+    "writerUnderlineSingle": "한 줄",
+    "writerUnderlineDouble": "두 줄",
+    "writerUnderlineDotted": "점선",
+    "writerUnderlineDash": "파선",
+    "writerUnderlineWave": "물결선",
     "writerStrike": "취소선",
     "writerShading": "텍스트 음영",
     "writerNoShading": "음영 없음",
@@ -422,6 +462,14 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerImageOwnParagraph": "Image dans son propre paragraphe",
+    "writerPageBreakAtCaret": "Saut de page",
+    "writerUnderlineNone": "Sans soulignement",
+    "writerUnderlineSingle": "Simple",
+    "writerUnderlineDouble": "Double",
+    "writerUnderlineDotted": "Pointillé",
+    "writerUnderlineDash": "Tirets",
+    "writerUnderlineWave": "Ondulé",
     "writerStrike": "Barré",
     "writerShading": "Trame de texte",
     "writerNoShading": "Sans trame",
@@ -506,6 +554,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerImageOwnParagraph": "Bild in eigenen Absatz",
+    "writerPageBreakAtCaret": "Seitenumbruch",
+    "writerUnderlineNone": "Keine Unterstreichung",
+    "writerUnderlineSingle": "Einfach",
+    "writerUnderlineDouble": "Doppelt",
+    "writerUnderlineDotted": "Gepunktet",
+    "writerUnderlineDash": "Gestrichelt",
+    "writerUnderlineWave": "Wellig",
     "writerStrike": "Durchgestrichen",
     "writerShading": "Textschattierung",
     "writerNoShading": "Keine Schattierung",
@@ -590,6 +646,14 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerImageOwnParagraph": "Imagen en párrafo propio",
+    "writerPageBreakAtCaret": "Salto de página",
+    "writerUnderlineNone": "Sin subrayado",
+    "writerUnderlineSingle": "Sencillo",
+    "writerUnderlineDouble": "Doble",
+    "writerUnderlineDotted": "Punteado",
+    "writerUnderlineDash": "Discontinuo",
+    "writerUnderlineWave": "Ondulado",
     "writerStrike": "Tachado",
     "writerShading": "Sombreado de texto",
     "writerNoShading": "Sin sombreado",
@@ -674,6 +738,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerImageOwnParagraph": "Imagem em parágrafo próprio",
+    "writerPageBreakAtCaret": "Quebra de página",
+    "writerUnderlineNone": "Sem sublinhado",
+    "writerUnderlineSingle": "Simples",
+    "writerUnderlineDouble": "Duplo",
+    "writerUnderlineDotted": "Pontilhado",
+    "writerUnderlineDash": "Tracejado",
+    "writerUnderlineWave": "Ondulado",
     "writerStrike": "Tachado",
     "writerShading": "Sombreamento de texto",
     "writerNoShading": "Sem sombreamento",
@@ -758,6 +830,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerImageOwnParagraph": "Рисунок в отдельном абзаце",
+    "writerPageBreakAtCaret": "Разрыв страницы",
+    "writerUnderlineNone": "Без подчёркивания",
+    "writerUnderlineSingle": "Одинарное",
+    "writerUnderlineDouble": "Двойное",
+    "writerUnderlineDotted": "Точечное",
+    "writerUnderlineDash": "Пунктирное",
+    "writerUnderlineWave": "Волнистое",
     "writerStrike": "Зачёркивание",
     "writerShading": "Заливка текста",
     "writerNoShading": "Без заливки",
@@ -842,6 +922,14 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerImageOwnParagraph": "Immagine in un paragrafo separato",
+    "writerPageBreakAtCaret": "Interruzione di pagina",
+    "writerUnderlineNone": "Nessuna sottolineatura",
+    "writerUnderlineSingle": "Singola",
+    "writerUnderlineDouble": "Doppia",
+    "writerUnderlineDotted": "Punteggiata",
+    "writerUnderlineDash": "Tratteggiata",
+    "writerUnderlineWave": "Ondulata",
     "writerStrike": "Barrato",
     "writerShading": "Ombreggiatura testo",
     "writerNoShading": "Nessuna ombreggiatura",
@@ -926,6 +1014,14 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerImageOwnParagraph": "الصورة في فقرة مستقلة",
+    "writerPageBreakAtCaret": "فاصل صفحات",
+    "writerUnderlineNone": "بلا تسطير",
+    "writerUnderlineSingle": "مفرد",
+    "writerUnderlineDouble": "مزدوج",
+    "writerUnderlineDotted": "منقط",
+    "writerUnderlineDash": "متقطع",
+    "writerUnderlineWave": "متموج",
     "writerStrike": "يتوسطه خط",
     "writerShading": "تظليل النص",
     "writerNoShading": "بلا تظليل",
@@ -1010,6 +1106,14 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerImageOwnParagraph": "תמונה בפסקה נפרדת",
+    "writerPageBreakAtCaret": "מעבר עמוד",
+    "writerUnderlineNone": "ללא קו תחתון",
+    "writerUnderlineSingle": "יחיד",
+    "writerUnderlineDouble": "כפול",
+    "writerUnderlineDotted": "מנוקד",
+    "writerUnderlineDash": "מקווקו",
+    "writerUnderlineWave": "גלי",
     "writerStrike": "קו חוצה",
     "writerShading": "הצללת טקסט",
     "writerNoShading": "ללא הצללה",
@@ -1094,6 +1198,14 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerImageOwnParagraph": "चित्र अलग अनुच्छेद में",
+    "writerPageBreakAtCaret": "पृष्ठ विराम",
+    "writerUnderlineNone": "रेखांकन नहीं",
+    "writerUnderlineSingle": "एकल",
+    "writerUnderlineDouble": "दोहरा",
+    "writerUnderlineDotted": "बिंदुदार",
+    "writerUnderlineDash": "खंडित",
+    "writerUnderlineWave": "लहरदार",
     "writerStrike": "काट-रेखा",
     "writerShading": "पाठ की छायांकन",
     "writerNoShading": "कोई छायांकन नहीं",
@@ -1178,6 +1290,14 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerImageOwnParagraph": "รูปภาพในย่อหน้าแยก",
+    "writerPageBreakAtCaret": "ตัวแบ่งหน้า",
+    "writerUnderlineNone": "ไม่ขีดเส้นใต้",
+    "writerUnderlineSingle": "เส้นเดี่ยว",
+    "writerUnderlineDouble": "เส้นคู่",
+    "writerUnderlineDotted": "เส้นจุด",
+    "writerUnderlineDash": "เส้นประ",
+    "writerUnderlineWave": "เส้นหยัก",
     "writerStrike": "ขีดทับ",
     "writerShading": "แรเงาข้อความ",
     "writerNoShading": "ไม่แรเงา",
@@ -1262,6 +1382,14 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerImageOwnParagraph": "Ảnh trong đoạn riêng",
+    "writerPageBreakAtCaret": "Ngắt trang",
+    "writerUnderlineNone": "Không gạch dưới",
+    "writerUnderlineSingle": "Đơn",
+    "writerUnderlineDouble": "Đôi",
+    "writerUnderlineDotted": "Chấm",
+    "writerUnderlineDash": "Gạch đứt",
+    "writerUnderlineWave": "Lượn sóng",
     "writerStrike": "Gạch ngang",
     "writerShading": "Tô nền văn bản",
     "writerNoShading": "Không tô nền",
@@ -1346,6 +1474,14 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerImageOwnParagraph": "Gambar di paragraf tersendiri",
+    "writerPageBreakAtCaret": "Hentian halaman",
+    "writerUnderlineNone": "Tanpa garis bawah",
+    "writerUnderlineSingle": "Tunggal",
+    "writerUnderlineDouble": "Ganda",
+    "writerUnderlineDotted": "Titik-titik",
+    "writerUnderlineDash": "Putus-putus",
+    "writerUnderlineWave": "Bergelombang",
     "writerStrike": "Coret",
     "writerShading": "Arsir teks",
     "writerNoShading": "Tanpa arsir",
@@ -1430,6 +1566,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerImageOwnParagraph": "Gambar dalam perenggan sendiri",
+    "writerPageBreakAtCaret": "Pemisah halaman",
+    "writerUnderlineNone": "Tiada garis bawah",
+    "writerUnderlineSingle": "Tunggal",
+    "writerUnderlineDouble": "Berganda",
+    "writerUnderlineDotted": "Bertitik",
+    "writerUnderlineDash": "Putus-putus",
+    "writerUnderlineWave": "Berombak",
     "writerStrike": "Garis lorek",
     "writerShading": "Lorekan teks",
     "writerNoShading": "Tiada lorekan",
@@ -1514,6 +1658,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerImageOwnParagraph": "Resim ayrı paragrafta",
+    "writerPageBreakAtCaret": "Sayfa sonu",
+    "writerUnderlineNone": "Alt çizgi yok",
+    "writerUnderlineSingle": "Tek",
+    "writerUnderlineDouble": "Çift",
+    "writerUnderlineDotted": "Noktalı",
+    "writerUnderlineDash": "Kesik",
+    "writerUnderlineWave": "Dalgalı",
     "writerStrike": "Üstü çizili",
     "writerShading": "Metin gölgelendirme",
     "writerNoShading": "Gölge yok",
@@ -1598,6 +1750,14 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerImageOwnParagraph": "Afbeelding in eigen alinea",
+    "writerPageBreakAtCaret": "Pagina-einde",
+    "writerUnderlineNone": "Niet onderstrepen",
+    "writerUnderlineSingle": "Enkel",
+    "writerUnderlineDouble": "Dubbel",
+    "writerUnderlineDotted": "Gestippeld",
+    "writerUnderlineDash": "Gestreept",
+    "writerUnderlineWave": "Golvend",
     "writerStrike": "Doorhalen",
     "writerShading": "Tekstarcering",
     "writerNoShading": "Geen arcering",
@@ -1682,6 +1842,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerImageOwnParagraph": "Obraz w osobnym akapicie",
+    "writerPageBreakAtCaret": "Podział strony",
+    "writerUnderlineNone": "Bez podkreślenia",
+    "writerUnderlineSingle": "Pojedyncze",
+    "writerUnderlineDouble": "Podwójne",
+    "writerUnderlineDotted": "Kropkowane",
+    "writerUnderlineDash": "Kreskowane",
+    "writerUnderlineWave": "Faliste",
     "writerStrike": "Przekreślenie",
     "writerShading": "Cieniowanie tekstu",
     "writerNoShading": "Bez cieniowania",
@@ -1766,6 +1934,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerImageOwnParagraph": "Зображення в окремому абзаці",
+    "writerPageBreakAtCaret": "Розрив сторінки",
+    "writerUnderlineNone": "Без підкреслення",
+    "writerUnderlineSingle": "Одинарне",
+    "writerUnderlineDouble": "Подвійне",
+    "writerUnderlineDotted": "Крапкове",
+    "writerUnderlineDash": "Пунктирне",
+    "writerUnderlineWave": "Хвилясте",
     "writerStrike": "Закреслення",
     "writerShading": "Затінення тексту",
     "writerNoShading": "Без затінення",

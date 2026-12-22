@@ -20,7 +20,8 @@ function styleText(el:HTMLElement,style:DeepReadonly<TextStyle>):void{
   // line box or letting the later verticalAlign=top override script offset.
   if(script.shift){el.style.position='relative';el.style.top=px(-script.shift);}
   el.style.fontWeight=style.bold?'700':'400';el.style.fontStyle=style.italic?'italic':'normal';
-  el.style.textDecoration=[style.underline?'underline':'',style.writerStrike?'line-through':''].filter(Boolean).join(' ')||'none';
+  el.style.textDecorationLine=style.underline?'underline':style.writerStrike?'line-through':'none';
+  el.style.textDecorationStyle=style.underline&&style.writerUnderlineStyle?({double:'double',dotted:'dotted',dash:'dashed',wave:'wavy'} as const)[style.writerUnderlineStyle]:'solid';
   const shade=style.writerShading;if(shade?.kind==='rgba')el.style.backgroundColor='rgb('+[shade.red,shade.green,shade.blue].join(',')+')';
   if(style.writerHighlight&&style.writerHighlight!=='none')el.style.backgroundColor=WRITER_HIGHLIGHTS[style.writerHighlight];
   if(style.characterSpacing!==undefined)el.style.letterSpacing=px(style.characterSpacing);
@@ -75,7 +76,7 @@ function projection(model:DeepReadonly<WriterDocument>,p:DeepReadonly<Paragraph>
       element.append(img);pieces.push({start:offset,end:offset+1,node:img,image:run});offset++;
     }else if(content.length){
       assert(!content.includes('\r'),'unsupported','Raw carriage return cannot be shaped without normalization');
-      const span=document.createElement('span');styleText(span,resolved[i]!);span.style.lineHeight='inherit';span.style.verticalAlign='top';const text=document.createTextNode(content);span.append(text);element.append(span);
+      const span=document.createElement('span');styleText(span,resolved[i]!);span.style.lineHeight='inherit';span.style.verticalAlign='top';const text=document.createTextNode(content);if(resolved[i]!.underline&&resolved[i]!.writerStrike){const strike=document.createElement('span');strike.style.textDecoration='line-through solid';strike.append(text);span.append(strike);}else span.append(text);element.append(span);
       pieces.push({start:offset,end:offset+content.length,node:text});offset+=content.length;
     }
   }
