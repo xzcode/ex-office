@@ -67,5 +67,27 @@ export async function verifyWriterM16Basics(page){
  for(let i=0;i<3;i++)await page.locator('#undo').click();
  await page.waitForFunction(()=>!document.querySelector('#writer-native-page img')&&[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')].every(e=>!e.textContent.replace(/\u200b/g,'').trim()));
  assert.equal(await page.locator('#undo').isEnabled(),false);
+ // Author a real custom paragraph style and apply it after clearing direct run formatting.
+ await input.focus();await page.keyboard.insertText('Custom style sample');await input.press('Control+a');
+ await (await revealControl(page,'#writer-bold')).click();
+ const styleSize=await revealControl(page,'#writer-font-size');await styleSize.fill('18');await styleSize.press('Tab');
+ await (await revealControl(page,'#writer-create-style')).click();
+ await page.locator('#writer-create-style-dialog').waitFor({state:'visible'});
+ await page.locator('#writer-new-style-name').fill('M16 Custom Heading');
+ await page.locator('#writer-new-style-kind').selectOption('paragraph');
+ await page.locator('#writer-create-style-apply').click();
+ await page.locator('#writer-create-style-dialog').waitFor({state:'hidden'});
+ const styles=await revealControl(page,'#writer-paragraph-style');
+ const option=styles.locator('option').filter({hasText:'M16 Custom Heading'});await option.waitFor({state:'attached'});
+ const styleId=await option.getAttribute('value');assert.match(styleId,/^OexStyle-/);
+ await input.focus();await input.press('Control+a');
+ await (await revealControl(page,'#writer-clear-character')).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Custom style sample'&&e.style.fontWeight==='400'));
+ await (await revealControl(page,'#writer-paragraph-style')).selectOption(styleId);
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Custom style sample'&&e.style.fontWeight==='700'&&parseFloat(e.style.fontSize)===24));
+ for(let i=0;i<6;i++)await page.locator('#undo').click();
+ await page.waitForFunction(()=>{const p=[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')];return p.length>0&&p.every(e=>!e.textContent.replace(/\u200b/g,'').trim());});
+ assert.equal(await page.locator('#undo').isEnabled(),false);
+ assert.equal(await page.locator('#writer-paragraph-style option').filter({hasText:'M16 Custom Heading'}).count(),0);
  await input.focus();
 }

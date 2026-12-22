@@ -2,7 +2,7 @@
 /** Word-style range editing. The immutable model remains the only source of
  * truth; every formatting/case operation is one validated undo transaction. */
 import {assert,graphemeBoundaries} from '@office-ex/contracts';
-import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,writerEffectiveStyle,resolveTextStyle,type DeepReadonly,type DocumentCommand,type DocumentSnapshot,type Inline,type ModelPath,type Paragraph,type PatchOperation,type TextStyle,type WriterBlock} from '@office-ex/core';
+import {cloneData,inlineText,patchCommand,projectParagraph,validateTextStyle,validateWriterAuthoredStyle,WRITER_AUTHORED_CHAR_KEYS,WRITER_AUTHORED_PARA_KEYS,writerEffectiveStyle,resolveTextStyle,type NamedStyle,type DeepReadonly,type DocumentCommand,type DocumentSnapshot,type Inline,type ModelPath,type Paragraph,type PatchOperation,type TextStyle,type WriterBlock} from '@office-ex/core';
 import {locateParagraph,nonEmpty,templateAt,writerIdAllocator,setParagraphMetrics} from './paragraphs.js';
 import {resolveWriterRange,type WriterRange} from './ranges.js';
 
@@ -207,6 +207,29 @@ export function setWriterOutlineLevel(snapshot:DocumentSnapshot,range:WriterRang
   operations.push({op:'set',path:[...p.parent,p.block,'style'],value:{...cloneData(p.paragraph.style??{}),outlineLevel:level}});
  }
  return patchCommand(snapshot,'WRT-03',operations);
+}
+/** Create a reusable native style from the first selected run and paragraph.
+ * The first selected paragraph supplies paragraph properties; mixed formatting
+ * is not collapsed or changed. Direct-only decorations stay direct. */
+export function createWriterStyleFromSelection(snapshot:DocumentSnapshot,range:WriterRange,id:string,name:string,kind:'paragraph'|'character'):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ const model=snapshot.document,r=resolveWriterRange(snapshot,range),p=r.first.paragraph;
+ assert(kind==='paragraph'||kind==='character','invalid','Invalid style kind');
+ assert(!Object.hasOwn(model.styles,id),'conflict','Style identity already exists');
+ assert(!Object.values(model.styles).some(s=>s.name.normalize('NFC').toLowerCase()===name.trim().normalize('NFC').toLowerCase()),'conflict','Style name already exists');
+ assert(Object.keys(model.styles).length<2048,'limit','Style count limit');
+ const paragraph=writerEffectiveStyle(model,p);
+ let run=templateAt(p.runs,r.start);
+ if(r.segments[0]!.start<r.segments[0]!.end){let at=0;for(const candidate of p.runs){const end=at+inlineText(candidate).length;if(candidate.type==='text'&&at<r.segments[0]!.end&&end>r.start){run=candidate;break;}at=end;}}
+ const effective=resolveTextStyle(paragraph,model.styles,run?.styleId?[run.styleId]:[],run?.style??{}).style;
+ const properties:TextStyle={};
+ for(const key of WRITER_AUTHORED_CHAR_KEYS)if(effective[key]!==undefined)Object.assign(properties,{[key]:cloneData(effective[key])});
+ if(kind==='paragraph')for(const key of WRITER_AUTHORED_PARA_KEYS)if(paragraph[key]!==undefined)Object.assign(properties,{[key]:cloneData(paragraph[key])});
+ const base=kind==='paragraph'?model.defaultTextStyle:paragraph;
+ const toggles=(['bold','italic'] as const).filter(k=>Boolean(effective[k])!==Boolean(base[k]));
+ const style:NamedStyle={id,name:name.trim(),kind,properties,...(toggles.length?{toggles}:{})};
+ validateWriterAuthoredStyle(style);
+ return patchCommand(snapshot,'MOD-01',[{op:'set',path:['styles',id],value:style}]);
 }
 /** Apply existing source styles only, never modify native style definitions.
  * The optional reset removes direct paragraph overrides, not inline styling. */

@@ -28,6 +28,24 @@ export interface TextStyle {
   indent?: number; spaceBefore?: number; spaceAfter?: number; lineHeight?: number; lineMultiple?:number; minLineHeight?:number; keepNext?:boolean; keepLines?:boolean; pageBreakBefore?:boolean; outlineLevel?:number; widowControl?:boolean;
 }
 export interface NamedStyle { id: string; name: string; basedOn?: string; kind?: 'paragraph' | 'character'; toggles?: readonly ('bold' | 'italic')[]; properties: TextStyle }
+/** Native authoring is a bounded subset; do not reinterpret direct bold/italic
+ * as Word named-style toggles or rewrite unsupported source definitions. */
+export const WRITER_AUTHORED_CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','underline','color','language','eastAsiaLanguage','bidiLanguage','characterSpacing','kerningThreshold'] as const;
+export const WRITER_AUTHORED_PARA_KEYS=['alignment','indent','rightIndent','firstLineIndent','spaceBefore','spaceAfter','lineHeight','lineMultiple','minLineHeight','keepNext','keepLines','widowControl','contextualSpacing','outlineLevel','paragraphDirection'] as const;
+export function validateWriterAuthoredStyle(style:DeepReadonly<NamedStyle>):void{
+  assertPlainData(style);assert(/^OexStyle-[A-Za-z0-9-]{1,96}$/.test(style.id),'invalid','Invalid custom Writer style identity');
+  assert(typeof style.name==='string'&&style.name.trim()===style.name&&style.name.length>0&&style.name.length<=128&&!/[\x00-\x1f\x7f]/.test(style.name),'invalid','Invalid custom Writer style name');
+  assert(style.kind==='paragraph'||style.kind==='character','invalid','Invalid custom Writer style kind');
+  assert(style.basedOn===undefined,'unsupported','Custom style authoring does not change inheritance');
+  validateTextStyle(style.properties);
+  const keys:readonly string[]=style.kind==='paragraph'?[...WRITER_AUTHORED_CHAR_KEYS,...WRITER_AUTHORED_PARA_KEYS]:WRITER_AUTHORED_CHAR_KEYS;
+  assert(Object.keys(style.properties).every(k=>keys.includes(k)),'unsupported','Custom style property outside the native authoring profile');
+  if(style.toggles!==undefined)assert(Array.isArray(style.toggles)&&style.toggles.length>0&&style.toggles.length<=2&&new Set(style.toggles).size===style.toggles.length&&style.toggles.every(k=>k==='bold'||k==='italic'),'invalid','Invalid custom style toggles');
+  const p=style.properties;
+  for(const k of ['fontSize','complexFontSize','kerningThreshold'] as const)if(p[k]!==undefined)assert(p[k]!%6350===0,'invalid','Custom style font values require half-point precision');
+  for(const k of ['indent','rightIndent','firstLineIndent','spaceBefore','spaceAfter','lineHeight','minLineHeight','characterSpacing'] as const)if(p[k]!==undefined)assert(p[k]!%635===0&&Math.abs(p[k]!)<=31680*635&&(k!=='lineHeight'&&k!=='minLineHeight'||p[k]!>0),'invalid','Custom style metric outside whole-twip profile');
+  if(p.color!==undefined)assert(p.color.kind==='rgba'&&p.color.alpha===255,'unsupported','Custom styles require opaque RGB');
+}
 export interface ResourceRef { id: string; sha256: string; mimeType: string; byteLength: number; dataBase64?:string; pixelWidth?:number; pixelHeight?:number }
 export interface DocumentBase {
   schemaVersion: 1; documentId: string; title: string;

@@ -2,6 +2,9 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerCreateStyle": "Create style",
+    "writerStyleName": "Style name",
+    "writerCreateStyleNote": "Save the first selected text and paragraph's supported formatting as a reusable style. Direct-only decorations are excluded.",
     "writerImageOwnParagraph": "Picture in its own paragraph",
     "writerPageBreakAtCaret": "Page break",
     "writerUnderlineNone": "No underline",
@@ -94,6 +97,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerCreateStyle": "新建样式",
+    "writerStyleName": "样式名称",
+    "writerCreateStyleNote": "将首个选中文字及段落的受支持格式保存为可复用样式，不包含仅限直接格式的装饰。",
     "writerImageOwnParagraph": "图片独占段落",
     "writerPageBreakAtCaret": "分页符",
     "writerUnderlineNone": "无下划线",
@@ -186,6 +192,9 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerCreateStyle": "新增樣式",
+    "writerStyleName": "樣式名稱",
+    "writerCreateStyleNote": "將首個選取文字及段落支援的格式儲存為可重複使用的樣式，不包含僅限直接格式的裝飾。",
     "writerImageOwnParagraph": "圖片獨立段落",
     "writerPageBreakAtCaret": "分頁符號",
     "writerUnderlineNone": "無底線",
@@ -278,6 +287,9 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerCreateStyle": "スタイルの作成",
+    "writerStyleName": "スタイル名",
+    "writerCreateStyleNote": "選択した先頭の文字と段落の対応書式を再利用可能なスタイルとして保存します。直接書式専用の装飾は除きます。",
     "writerImageOwnParagraph": "画像を独立した段落に",
     "writerPageBreakAtCaret": "改ページ",
     "writerUnderlineNone": "下線なし",
@@ -370,6 +382,9 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerCreateStyle": "스타일 만들기",
+    "writerStyleName": "스타일 이름",
+    "writerCreateStyleNote": "선택한 첫 텍스트와 문단의 지원 서식을 재사용할 스타일로 저장합니다. 직접 서식 전용 장식은 제외됩니다.",
     "writerImageOwnParagraph": "이미지를 별도 문단으로",
     "writerPageBreakAtCaret": "페이지 나누기",
     "writerUnderlineNone": "밑줄 없음",
@@ -462,6 +477,9 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerCreateStyle": "Créer un style",
+    "writerStyleName": "Nom du style",
+    "writerCreateStyleNote": "Enregistre les formats pris en charge du premier texte et paragraphe sélectionnés. Les décorations directes seules sont exclues.",
     "writerImageOwnParagraph": "Image dans son propre paragraphe",
     "writerPageBreakAtCaret": "Saut de page",
     "writerUnderlineNone": "Sans soulignement",
@@ -554,6 +572,9 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerCreateStyle": "Formatvorlage erstellen",
+    "writerStyleName": "Name der Formatvorlage",
+    "writerCreateStyleNote": "Speichert unterstützte Formatierungen der ersten Textauswahl und des Absatzes. Nur direkt verfügbare Dekorationen sind ausgeschlossen.",
     "writerImageOwnParagraph": "Bild in eigenen Absatz",
     "writerPageBreakAtCaret": "Seitenumbruch",
     "writerUnderlineNone": "Keine Unterstreichung",
@@ -646,6 +667,9 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerCreateStyle": "Crear estilo",
+    "writerStyleName": "Nombre del estilo",
+    "writerCreateStyleNote": "Guarda el formato compatible del primer texto y párrafo seleccionados como estilo reutilizable. Excluye decoraciones de formato directo.",
     "writerImageOwnParagraph": "Imagen en párrafo propio",
     "writerPageBreakAtCaret": "Salto de página",
     "writerUnderlineNone": "Sin subrayado",
@@ -738,6 +762,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerCreateStyle": "Criar estilo",
+    "writerStyleName": "Nome do estilo",
+    "writerCreateStyleNote": "Salva a formatação compatível do primeiro texto e parágrafo selecionados como estilo reutilizável. Exclui decorações apenas diretas.",
     "writerImageOwnParagraph": "Imagem em parágrafo próprio",
     "writerPageBreakAtCaret": "Quebra de página",
     "writerUnderlineNone": "Sem sublinhado",
@@ -830,6 +857,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerCreateStyle": "Создать стиль",
+    "writerStyleName": "Имя стиля",
+    "writerCreateStyleNote": "Сохраняет поддерживаемое форматирование первого выделенного текста и абзаца для повторного использования. Только прямое оформление исключено.",
     "writerImageOwnParagraph": "Рисунок в отдельном абзаце",
     "writerPageBreakAtCaret": "Разрыв страницы",
     "writerUnderlineNone": "Без подчёркивания",
@@ -922,6 +952,9 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerCreateStyle": "Crea stile",
+    "writerStyleName": "Nome dello stile",
+    "writerCreateStyleNote": "Salva la formattazione supportata del primo testo e paragrafo selezionati. Esclude le decorazioni solo dirette.",
     "writerImageOwnParagraph": "Immagine in un paragrafo separato",
     "writerPageBreakAtCaret": "Interruzione di pagina",
     "writerUnderlineNone": "Nessuna sottolineatura",
@@ -1014,6 +1047,9 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerCreateStyle": "إنشاء نمط",
+    "writerStyleName": "اسم النمط",
+    "writerCreateStyleNote": "يحفظ التنسيق المدعوم لأول نص وفقرة محددين كنمط قابل لإعادة الاستخدام. يستثني الزخارف المباشرة فقط.",
     "writerImageOwnParagraph": "الصورة في فقرة مستقلة",
     "writerPageBreakAtCaret": "فاصل صفحات",
     "writerUnderlineNone": "بلا تسطير",
@@ -1106,6 +1142,9 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerCreateStyle": "יצירת סגנון",
+    "writerStyleName": "שם הסגנון",
+    "writerCreateStyleNote": "שמירת העיצוב הנתמך של הטקסט והפסקה הראשונים שנבחרו כסגנון לשימוש חוזר. עיטורים ישירים בלבד אינם נכללים.",
     "writerImageOwnParagraph": "תמונה בפסקה נפרדת",
     "writerPageBreakAtCaret": "מעבר עמוד",
     "writerUnderlineNone": "ללא קו תחתון",
@@ -1198,6 +1237,9 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerCreateStyle": "शैली बनाएँ",
+    "writerStyleName": "शैली का नाम",
+    "writerCreateStyleNote": "पहले चयनित पाठ और अनुच्छेद का समर्थित स्वरूप पुनः उपयोग के लिए सहेजें। केवल प्रत्यक्ष सजावट शामिल नहीं है।",
     "writerImageOwnParagraph": "चित्र अलग अनुच्छेद में",
     "writerPageBreakAtCaret": "पृष्ठ विराम",
     "writerUnderlineNone": "रेखांकन नहीं",
@@ -1290,6 +1332,9 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerCreateStyle": "สร้างสไตล์",
+    "writerStyleName": "ชื่อสไตล์",
+    "writerCreateStyleNote": "บันทึกรูปแบบที่รองรับของข้อความและย่อหน้าแรกที่เลือกเป็นสไตล์ที่ใช้ซ้ำได้ ไม่รวมการตกแต่งโดยตรงเท่านั้น",
     "writerImageOwnParagraph": "รูปภาพในย่อหน้าแยก",
     "writerPageBreakAtCaret": "ตัวแบ่งหน้า",
     "writerUnderlineNone": "ไม่ขีดเส้นใต้",
@@ -1382,6 +1427,9 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerCreateStyle": "Tạo kiểu",
+    "writerStyleName": "Tên kiểu",
+    "writerCreateStyleNote": "Lưu định dạng được hỗ trợ của văn bản và đoạn đầu tiên được chọn thành kiểu dùng lại. Không gồm trang trí chỉ áp dụng trực tiếp.",
     "writerImageOwnParagraph": "Ảnh trong đoạn riêng",
     "writerPageBreakAtCaret": "Ngắt trang",
     "writerUnderlineNone": "Không gạch dưới",
@@ -1474,6 +1522,9 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerCreateStyle": "Buat gaya",
+    "writerStyleName": "Nama gaya",
+    "writerCreateStyleNote": "Simpan format yang didukung dari teks dan paragraf pertama yang dipilih sebagai gaya yang dapat digunakan ulang. Dekorasi langsung saja tidak disertakan.",
     "writerImageOwnParagraph": "Gambar di paragraf tersendiri",
     "writerPageBreakAtCaret": "Hentian halaman",
     "writerUnderlineNone": "Tanpa garis bawah",
@@ -1566,6 +1617,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerCreateStyle": "Cipta gaya",
+    "writerStyleName": "Nama gaya",
+    "writerCreateStyleNote": "Simpan pemformatan yang disokong daripada teks dan perenggan pertama yang dipilih sebagai gaya boleh guna semula. Hiasan langsung sahaja dikecualikan.",
     "writerImageOwnParagraph": "Gambar dalam perenggan sendiri",
     "writerPageBreakAtCaret": "Pemisah halaman",
     "writerUnderlineNone": "Tiada garis bawah",
@@ -1658,6 +1712,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerCreateStyle": "Stil oluştur",
+    "writerStyleName": "Stil adı",
+    "writerCreateStyleNote": "İlk seçili metin ve paragrafın desteklenen biçimini yeniden kullanılabilir stil olarak kaydeder. Yalnızca doğrudan uygulanan süslemeler hariçtir.",
     "writerImageOwnParagraph": "Resim ayrı paragrafta",
     "writerPageBreakAtCaret": "Sayfa sonu",
     "writerUnderlineNone": "Alt çizgi yok",
@@ -1750,6 +1807,9 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerCreateStyle": "Stijl maken",
+    "writerStyleName": "Stijlnaam",
+    "writerCreateStyleNote": "Sla de ondersteunde opmaak van de eerste geselecteerde tekst en alinea op als herbruikbare stijl. Alleen directe decoraties zijn uitgesloten.",
     "writerImageOwnParagraph": "Afbeelding in eigen alinea",
     "writerPageBreakAtCaret": "Pagina-einde",
     "writerUnderlineNone": "Niet onderstrepen",
@@ -1842,6 +1902,9 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerCreateStyle": "Utwórz styl",
+    "writerStyleName": "Nazwa stylu",
+    "writerCreateStyleNote": "Zapisuje obsługiwane formatowanie pierwszego zaznaczonego tekstu i akapitu jako styl wielokrotnego użytku. Pomija dekoracje wyłącznie bezpośrednie.",
     "writerImageOwnParagraph": "Obraz w osobnym akapicie",
     "writerPageBreakAtCaret": "Podział strony",
     "writerUnderlineNone": "Bez podkreślenia",
@@ -1934,6 +1997,9 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerCreateStyle": "Створити стиль",
+    "writerStyleName": "Назва стилю",
+    "writerCreateStyleNote": "Зберігає підтримуване форматування першого виділеного тексту й абзацу як повторно використовуваний стиль. Суто пряме оформлення виключено.",
     "writerImageOwnParagraph": "Зображення в окремому абзаці",
     "writerPageBreakAtCaret": "Розрив сторінки",
     "writerUnderlineNone": "Без підкреслення",

@@ -4,7 +4,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DocumentSession,projectParagraph} from '@office-ex/core';
 import {inspectForEditor,prepareWriterDocxSave,serializeDraft} from '@office-ex/format-service';
-import {writerOutline,setWriterOutlineLevel,formatWriterRange,setWriterParagraphFormatting,setWriterTableWidth,setWriterTablePadding,resizeInlineImageHeight} from '@office-ex/writer';
+import {writerOutline,setWriterOutlineLevel,formatWriterRange,setWriterParagraphFormatting,setWriterTableWidth,setWriterTablePadding,resizeInlineImageHeight,createWriterStyleFromSelection,applyWriterParagraphStyle,setCharacterNamedStyle} from '@office-ex/writer';
 const root=process.argv[2],source=await readFile(join(root,'m10-independent.docx')),id='m10-independent';
 const inspection=await inspectForEditor(source,'m10-independent.docx',id);
 assert.ok(inspection.editableWriter&&!inspection.report.readOnly,inspection.semanticFailure?.detail);
@@ -32,3 +32,16 @@ const output=prepareWriterDocxSave(serializeDraft(read()),id,source);
 await writeFile(join(root,'m10-independent-edited.docx'),output);
 assert.deepEqual(await readFile(join(root,'m10-independent.docx')),source);
 console.log('M10 independent original-format Word document saved');
+
+// Independently inspect real DOCX custom-style authoring in a second output;
+// the prior M10 byte-for-byte ancillary-part test is unchanged.
+const authored=new DocumentSession(inspection.editableWriter,{saved:true});
+const headingParagraph=authored.snapshot().document.sections[0].blocks.find(p=>p.type==='paragraph'&&projectParagraph(p)==='Native heading');
+const headRange={anchor:{paragraphId:headingParagraph.id,offset:0},focus:{paragraphId:headingParagraph.id,offset:projectParagraph(headingParagraph).length}};
+authored.execute(formatWriterRange(authored.snapshot(),headRange,{fontSize:21*12700,bold:true,underline:true},'m16-style-seed'));
+authored.execute(setWriterParagraphFormatting(authored.snapshot(),headRange,{alignment:'center'}));
+authored.execute(createWriterStyleFromSelection(authored.snapshot(),headRange,'OexStyle-InteropParagraph','EX Custom Heading','paragraph'));
+authored.execute(createWriterStyleFromSelection(authored.snapshot(),headRange,'OexStyle-InteropCharacter','EX Custom Accent','character'));
+authored.execute(applyWriterParagraphStyle(authored.snapshot(),range,'OexStyle-InteropParagraph',true));
+authored.execute(setCharacterNamedStyle(authored.snapshot(),body.id,0,projectParagraph(body).length,'OexStyle-InteropCharacter','m16-char-style'));
+await writeFile(join(root,'m16-independent-styles.docx'),prepareWriterDocxSave(serializeDraft(authored.snapshot().document),id,source));

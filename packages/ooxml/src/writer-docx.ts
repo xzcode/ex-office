@@ -5,7 +5,7 @@
  */
 import type { Element, Document } from '@xmldom/xmldom';
 import { OfficeError, assert, EMU_PER_TWIP } from '@office-ex/contracts';
-import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors } from '@office-ex/core';
+import { createDocument, validateDocument, WRITER_IMPLICIT_MARGIN, buildWriterNumberingMarkers, writerStoryKey, WRITER_STORY_KEYS, writerStoryKind, freezeData, isDocumentLanguageTag, type DeepReadonly, type WriterDocument, type WriterBlock, type Paragraph, type TextRun, type Inline, type TextStyle, type WriterSection, type WriterPageStory, type WriterStoryParagraph, type WriterStoryVariant, type NamedStyle, type Table, type WriterBookmarkMarker, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors, validateWriterAuthoredStyle } from '@office-ex/core';
 import { openOpc, writeOpc, type OpcPackage } from './opc.js';
 import { parseXml, serializeXml } from './xml.js';
 import { writeZip } from './zip.js';
@@ -597,6 +597,72 @@ function canonicalData(value:unknown):string{
   if(Array.isArray(value))return '['+value.map(canonicalData).join(',')+']';
   return '{'+Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>JSON.stringify(k)+':'+canonicalData(v)).join(',')+'}';
 }
+interface StyleWritePlan{profile?:DocxStyleProfile;additions:DeepReadonly<NamedStyle>[];fresh:boolean}
+const STYLES_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml';
+const EFFECTS_TYPE='application/vnd.ms-word.stylesWithEffects+xml';
+const EFFECTS_REL='http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects';
+function styleWritePlan(model:DeepReadonly<WriterDocument>,source?:DocxStyleProfile,editingSource=false):StyleWritePlan{
+ const baseline=source?.styles??{};
+ if(editingSource){
+  // Style-less native documents have historically materialized default
+  // character formatting directly into their runs. Retain that write path
+  // for an in-memory fresh model saved and reopened as a minimal package.
+  valid(model.defaultParagraphStyleId===source?.defaultParagraph&&(!source||canonicalData(model.defaultTextStyle)===canonicalData(source.defaults)),'Source style defaults are immutable');
+  for(const [id,style]of Object.entries(baseline))valid(Object.hasOwn(model.styles,id)&&canonicalData(model.styles[id])===canonicalData(style),'Source style definitions are immutable');
+ }
+ const additions=Object.values(model.styles).filter(s=>!Object.hasOwn(baseline,s.id));
+ if(!additions.length)return {profile:source,additions:[],fresh:false};
+ const ids=new Set(source?.declaredStyleIds??[]);
+ for(const style of additions){
+  valid(/^OexStyle-[A-Za-z0-9-]{1,96}$/.test(style.id),'Only EX-authored custom style additions are supported');
+  validateWriterAuthoredStyle(style);
+  valid(!ids.has(style.id),'Custom style collides with an existing source definition');
+  ids.add(style.id);
+ }
+ valid(ids.size<=2048,'Style count limit');
+ const profile:DocxStyleProfile={...(source??{defaults:model.defaultTextStyle,tableDefaultsSafe:true}),styles:model.styles as Record<string,NamedStyle>,declaredStyleIds:ids};
+ if(!editingSource&&model.defaultParagraphStyleId)profile.defaultParagraph=model.defaultParagraphStyleId;
+ return {profile,additions,fresh:!editingSource};
+}
+function authoredStyleXml(style:DeepReadonly<NamedStyle>,isDefault:boolean):string{
+ validateWriterAuthoredStyle(style);
+ const para=Object.fromEntries(Object.entries(style.properties).filter(([k])=>PARA_KEYS.includes(k))) as TextStyle;
+ const run=Object.fromEntries(Object.entries(style.properties).filter(([k])=>CHAR_KEYS.includes(k))) as TextStyle;
+ for(const key of style.toggles??[])run[key]=true;
+ return '<w:style w:type="'+style.kind+'" w:styleId="'+escapeXml(style.id)+'" w:customStyle="1"'+(isDefault?' w:default="1"':'')+'>'+tag('name',{val:style.name})+writeParagraphStyle(para)+writeRunStyle(run)+'</w:style>';
+}
+function appendStyleDefinitions(parts:Map<string,Uint8Array>,path:string,plan:StyleWritePlan,options:ContainerOptions):void{
+ const document=parseXml(parts.get(path)!,options),root=document.documentElement!;
+ valid(isW(root,'styles'),'Expected Word styles part');
+ const ids=new Set(elements(root).filter(e=>isW(e,'style')).map(e=>prop(e,'styleId')));
+ for(const style of plan.additions){
+  valid(!ids.has(style.id),'Style identity collision in preserved styles part');ids.add(style.id);
+  const node=parseXml('<w:styles xmlns:w="'+W+'">'+authoredStyleXml(style,plan.profile?.defaultParagraph===style.id)+'</w:styles>',options).documentElement!;
+  root.appendChild(document.importNode(elements(node)[0]!,true));
+ }
+ parts.set(path,serializeXml(document,options));
+}
+function addStyleParts(parts:Map<string,Uint8Array>,main:string,plan:StyleWritePlan,options:ContainerOptions,source?:OpcPackage):void{
+ if(!plan.additions.length)return;
+ const sourceRels=source?.relationships.get(main)??[],existing=sourceRels.find(r=>r.type===REL+'/styles')?.targetPart;
+ if(existing){appendStyleDefinitions(parts,existing,plan,options);}
+ else{
+  const i=main.lastIndexOf('/'),prefix=main.slice(0,i+1),expected=prefix+'_rels/'+main.slice(i+1)+'.rels',actual=[...parts.keys()].find(p=>p.toLowerCase()===expected.toLowerCase())??expected;
+  const rels=parseXml(parts.get(actual)??'<Relationships xmlns="'+PKG+'"/>',options),types=parseXml(parts.get('[Content_Types].xml')!,options),root=rels.documentElement!,ids=new Set(elements(root).map(e=>e.getAttribute('Id')));
+  let n=1,id='rIdOexStyles';while(ids.has(id))id='rIdOexStyles'+n++;
+  let target=prefix+'styles-oex.xml';n=1;while([...parts.keys()].some(p=>p.toLowerCase()===target.toLowerCase()))target=prefix+'styles-oex-'+n+++'.xml';
+  const rel=rels.createElementNS(PKG,'Relationship');rel.setAttribute('Id',id);rel.setAttribute('Type',REL+'/styles');rel.setAttribute('Target','/'+target);root.appendChild(rel);
+  const override=types.createElementNS(CT,'Override');override.setAttribute('PartName','/'+target);override.setAttribute('ContentType',STYLES_TYPE);types.documentElement!.appendChild(override);
+  const defaults=plan.profile!.defaults,run=Object.fromEntries(Object.entries(defaults).filter(([k])=>CHAR_KEYS.includes(k))),para=Object.fromEntries(Object.entries(defaults).filter(([k])=>PARA_KEYS.includes(k)));
+  valid(Object.keys(defaults).every(k=>CHAR_KEYS.includes(k)||PARA_KEYS.includes(k)),'Unsupported new style defaults');
+  const r=writeRunStyle(run),p=writeParagraphStyle(para);
+  const docDefaults=r||p?'<w:docDefaults>'+(r?'<w:rPrDefault>'+r+'</w:rPrDefault>':'')+(p?'<w:pPrDefault>'+p+'</w:pPrDefault>':'')+'</w:docDefaults>':'';
+  parts.set(target,encoder.encode(DECL+'<w:styles xmlns:w="'+W+'">'+docDefaults+plan.additions.map(s=>authoredStyleXml(s,plan.profile?.defaultParagraph===s.id)).join('')+'</w:styles>'));
+  parts.set(actual,serializeXml(rels,options));parts.set('[Content_Types].xml',serializeXml(types,options));
+ }
+ const effects=sourceRels.find(r=>r.type===EFFECTS_REL)?.targetPart;
+ if(effects){valid(source?.contentTypes.get(effects)===EFFECTS_TYPE,'Unexpected styles-with-effects part');appendStyleDefinitions(parts,effects,plan,options);}
+}
 function mainXml(candidate:unknown,profile:DocxStyleProfile|undefined,media:MediaPlan):{model:WriterDocument;xml:string}{
   const checked=validateDocument(candidate);valid(checked.kind==='writer','Expected Writer model');buildWriterNumberingMarkers(checked);
   valid(checked.sections.length<=128,'Section budget exceeded');
@@ -728,16 +794,16 @@ export function openWriterDocx(bytes:Uint8Array,documentId:string,title:string,o
 }
 const encoder=new TextEncoder();
 export function writeWriterDocx(candidate:unknown,options:ContainerOptions={}):Uint8Array{
-  const model=validateDocument(candidate);valid(model.kind==='writer','Expected Writer model');const part='word/document.xml',media=planMedia(model.resources,part),{xml}=mainXml(model,undefined,media);
+  const model=validateDocument(candidate);valid(model.kind==='writer','Expected Writer model');const part='word/document.xml',styles=styleWritePlan(model),media=planMedia(model.resources,part),{xml}=mainXml(model,styles.profile,media);
   const parts=new Map([
     ['[Content_Types].xml',encoder.encode(DECL+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/'+part+'" ContentType="'+MAIN_TYPE+'"/></Types>')],
     ['_rels/.rels',encoder.encode(DECL+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+ROOT_REL+'" Target="'+part+'"/></Relationships>')],
     [part,encoder.encode(xml)]
   ]);
-  const stories=planStories(model,part,undefined);addStoryParts(parts,part,stories,options);
-  addMediaParts(parts,part,media,options);addNumberingParts(parts,part,undefined,model.numbering,options);setEvenOddSettings(parts,part,undefined,!!model.differentEvenOddPages,options);const bytes=writeZip(parts,options);
+  const stories=planStories(model,part,styles.profile);addStoryParts(parts,part,stories,options);
+  addMediaParts(parts,part,media,options);addNumberingParts(parts,part,undefined,model.numbering,options);setEvenOddSettings(parts,part,undefined,!!model.differentEvenOddPages,options);addStyleParts(parts,part,styles,options);const bytes=writeZip(parts,options);
   const checked=openWriterDocx(bytes,model.documentId,model.title,options),saved=sources.get(checked)!;
-  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&saved.canonical===xml&&canonicalData(saved.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData(model.resources),'Semantic output verification failed');
+  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&saved.canonical===xml&&canonicalData(saved.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData(model.resources)&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&(!styles.additions.length||canonicalData(checked.document.defaultTextStyle)===canonicalData(model.defaultTextStyle)),'Semantic output verification failed');
   return bytes;
 }
 /** No-edit returns original archive bytes. Edited copy changes only the supported main part.
@@ -749,14 +815,14 @@ export function saveWriterDocx(source:WriterDocxSource,candidate:unknown,options
   valid(canonicalData(writerBookmarkAnchors(source.document).map(a=>a.marker))===canonicalData(writerBookmarkAnchors(model).map(a=>a.marker)),'Source bookmark identities and edge order are immutable');
   const embedded=(doc:DeepReadonly<WriterDocument>)=>writerEmbeddedWorkbookAnchors(doc).map(({paragraphId,id,...marker})=>marker);
   valid(canonicalData(embedded(source.document))===canonicalData(embedded(model)),'Source embedded workbook identity, geometry and order are immutable');
-  const media=planMedia(model.resources,source.mainPart,saved.pkg,saved.media),{xml}=mainXml(model,saved.profile,media);
+  const styles=styleWritePlan(model,saved.profile,true),media=planMedia(model.resources,source.mainPart,saved.pkg,saved.media),{xml}=mainXml(model,styles.profile,media);
   const settingsChanged=!!model.differentEvenOddPages!==saved.differentEvenOddPages;
-  const changed=numberingChanged(saved.profile?.numbering,model.numbering),stories=planStories(model,source.mainPart,saved.profile,saved.pkg,saved.storySources,saved.storyCanonical);
-  if(xml===saved.canonical&&!media.additions.length&&!changed&&!settingsChanged&&!stories.changes.size&&!stories.additions.length)return writeOpc(saved.pkg,new Map(),options);
+  const changed=numberingChanged(saved.profile?.numbering,model.numbering),stories=planStories(model,source.mainPart,styles.profile,saved.pkg,saved.storySources,saved.storyCanonical);
+  if(xml===saved.canonical&&!media.additions.length&&!changed&&!settingsChanged&&!stories.changes.size&&!stories.additions.length&&!styles.additions.length)return writeOpc(saved.pkg,new Map(),options);
   let bytes:Uint8Array;
-  if(changed||settingsChanged||stories.changes.size||stories.additions.length){writeOpc(saved.pkg,new Map(),options);const parts=new Map(saved.pkg.parts);parts.set(source.mainPart,encoder.encode(xml));addStoryParts(parts,source.mainPart,stories,options);addMediaParts(parts,source.mainPart,media,options);addNumberingParts(parts,source.mainPart,saved.profile?.numbering,model.numbering,options);if(settingsChanged)setEvenOddSettings(parts,source.mainPart,saved.settingsPath,!!model.differentEvenOddPages,options);bytes=writeZip(parts,options);}
+  if(changed||settingsChanged||stories.changes.size||stories.additions.length||styles.additions.length){writeOpc(saved.pkg,new Map(),options);const parts=new Map(saved.pkg.parts);parts.set(source.mainPart,encoder.encode(xml));addStoryParts(parts,source.mainPart,stories,options);addMediaParts(parts,source.mainPart,media,options);addNumberingParts(parts,source.mainPart,saved.profile?.numbering,model.numbering,options);if(settingsChanged)setEvenOddSettings(parts,source.mainPart,saved.settingsPath,!!model.differentEvenOddPages,options);addStyleParts(parts,source.mainPart,styles,options,saved.pkg);bytes=writeZip(parts,options);}
   else bytes=saveMediaPackage(saved.pkg,source.mainPart,xml,media,options);
   const checked=openWriterDocx(bytes,model.documentId,model.title,options);
-  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&sources.get(checked)?.canonical===xml&&canonicalData(sources.get(checked)?.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData({...saved.media.resources,...model.resources})&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&canonicalData(checked.document.defaultTextStyle)===canonicalData(saved.profile?.defaults??{}),'Edited DOCX verification failed');
+  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&sources.get(checked)?.canonical===xml&&canonicalData(sources.get(checked)?.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData({...saved.media.resources,...model.resources})&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&canonicalData(checked.document.defaultTextStyle)===canonicalData(styles.profile?.defaults??{}),'Edited DOCX verification failed');
   return bytes;
 }

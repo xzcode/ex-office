@@ -8,7 +8,7 @@ import { CanvasFontMetrics } from './font-metrics.js';
 import {nativeWriterPage,type NativePageCache,type NativeWriterController} from './native-writer-page.js';
 import {installRibbon,ribbonNodes,type RibbonState} from './office-ribbon.js';
 import {WriterPaginationEngine} from '@office-ex/render';
-import {findWriterText,replaceWriterText,clearWriterCharacterFormatting,changeWriterCase,setWriterParagraphFormatting,setWriterParagraphMetrics,writerStatistics,type WriterCaseMode,type WriterStatistics,typingTemplate,writerOutline,setWriterOutlineLevel,applyWriterParagraphStyle,stepWriterFontSize,setWriterPages,linkWriterPageStory,clearWriterPageStory,setWriterPageNumberStart,setWriterTableWidth,distributeWriterTableColumns,setWriterTablePadding,resizeInlineImageHeight,fitWriterImage,DEFAULT_TABLE_PADDING} from '@office-ex/writer';
+import {findWriterText,replaceWriterText,clearWriterCharacterFormatting,changeWriterCase,setWriterParagraphFormatting,setWriterParagraphMetrics,writerStatistics,type WriterCaseMode,type WriterStatistics,typingTemplate,writerOutline,setWriterOutlineLevel,applyWriterParagraphStyle,createWriterStyleFromSelection,stepWriterFontSize,setWriterPages,linkWriterPageStory,clearWriterPageStory,setWriterPageNumberStart,setWriterTableWidth,distributeWriterTableColumns,setWriterTablePadding,resizeInlineImageHeight,fitWriterImage,DEFAULT_TABLE_PADDING} from '@office-ex/writer';
 import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 
 export interface WriterViewState extends RibbonState{pageZoom?:number;paragraphId?:string;start:number;end:number;pageIndex:number;focus?:boolean;continuous?:boolean;groupRange?:WriterRange;pageSectionId?:string;pageMode?:boolean;pageRange?:WriterRange;nativeCache?:NativePageCache;pagination?:WriterPaginationEngine;find?:DocumentFindState;navigationMode?:'pages'|'outline';typingFormat?:{point:WriterPoint;revision:number;style:TextStyle}}
@@ -191,6 +191,9 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
       const range=native?.getRange()??state.pageRange;
       if(!range)return undefined;
       try{
+        // Undo/redo can shorten a paragraph before the native page's scheduled
+        // refresh normalizes the caret. Never use stale offsets to build ribbon state.
+        resolveWriterRange(host.snapshot(),range);
         const p=locateParagraph(host.snapshot(),range.focus.paragraphId).paragraph;
         const a=range.anchor.paragraphId===p.id?range.anchor.offset:range.focus.offset,b=range.focus.offset;
         return {id:p.id,start:Math.min(a,b),end:Math.max(a,b),cross:range.anchor.paragraphId!==range.focus.paragraphId};
@@ -330,7 +333,8 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     if(totalWidth&&document.activeElement!==totalWidth)totalWidth.value=tableContext?String(tableContext.table.columnWidths.reduce((a,b)=>a+b,0)/EMU_PER_POINT):'';
     const border=root.querySelector<HTMLButtonElement>('#writer-table-border');if(border)border.setAttribute('aria-pressed',String(!!tableContext?.table.border));
     for(const field of formatFields)field.element.disabled=!selection||host.composing()||field.range&&selection.start===selection.end&&!selection.cross&&!(pageMode&&typingControls.has(field.element.id))||!!host.legacyWriter&&field.element.dataset.modernOnly==='true';
-    const characterField=root.querySelector<HTMLSelectElement>('#writer-character-style');if(characterField&&selection?.cross)characterField.disabled=true;
+    const characterField=root.querySelector<HTMLSelectElement>('#writer-character-style');if(characterField&&(selection?.cross||characterField.options.length<=1))characterField.disabled=true;
+    const paragraphField=root.querySelector<HTMLSelectElement>('#writer-paragraph-style');if(paragraphField&&paragraphField.options.length<=1)paragraphField.disabled=true;
     const style=effectiveSelectedStyle(),p=selectedParagraph();
     if(p){
       const paragraphStyle=writerEffectiveStyle(modelOf(host.snapshot()),p);
@@ -457,7 +461,7 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
   const doc=modelOf(host.snapshot());
   for(const kind of ['paragraph','character'] as const){
     const list=Object.values(doc.styles).filter(s=>s.kind===kind);
-    if(!list.length)continue;
+    if(host.legacyWriter)continue;
     const selectStyle=field(kind==='paragraph'?'writerParagraphStyle':'writerCharacterStyle',node('select'),kind==='character');selectStyle.id='writer-'+kind+'-style';
     const blank=node('option',t('writerChooseStyle'));blank.value='';blank.disabled=true;selectStyle.append(blank);
     for(const style of list){const item=node('option',style.name);item.value=style.id;selectStyle.append(item);}
@@ -468,11 +472,28 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
       if(host.execute(command))restoreRange(range);
     });
   }
-  if(Object.values(doc.styles).some(s=>s.kind==='paragraph')){
+  if(!host.legacyWriter){
     const label=node('label','','writer-format-field');label.append(node('span',t('writerApplyStyleReset')),resetStyle);resetStyle.setAttribute('aria-label',t('writerApplyStyleReset'));properties.append(label);formatFields.push({element:resetStyle,range:false});
   }
   root.insertBefore(properties,note);
   for(const [key,label] of [['bold','writerBold'],['italic','writerItalic'],['underline','writerUnderline']] as const)tool(label,'writer-'+key,()=>format(key),true);
+  tool('writerCreateStyle','writer-create-style',()=>{
+    const range=editingRange();if(!range||host.legacyWriter||host.composing()||root.querySelector('dialog[open]'))return;
+    const revision=host.snapshot().revision,dialog=node('dialog');dialog.id='writer-create-style-dialog';
+    const heading=node('h3',t('writerCreateStyle')),note=node('p',t('writerCreateStyleNote'),'muted');
+    const name=node('input');name.id='writer-new-style-name';name.maxLength=128;name.required=true;name.type='text';name.setAttribute('aria-label',t('writerStyleName'));
+    const nameLabel=node('label','','writer-format-field');nameLabel.append(node('span',t('writerStyleName')),name);
+    const kind=node('select');kind.id='writer-new-style-kind';kind.setAttribute('aria-label',t('writerChooseStyle'));
+    for(const [value,label]of [['paragraph','writerParagraphStyle'],['character','writerCharacterStyle']] as const){const item=node('option',t(label));item.value=value;kind.append(item);}
+    const cancel=button(t('cancel'),()=>dialog.close(),'writer-create-style-cancel');
+    const apply=button(t('writerCreateStyle'),()=>safe(()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision||host.composing())throw new OfficeError('conflict','Document changed while creating the style');
+      if(!name.value.trim())throw new OfficeError('invalid','Style name is required');
+      const command=createWriterStyleFromSelection(host.snapshot(),range,'OexStyle-'+crypto.randomUUID(),name.value,kind.value as 'paragraph'|'character');
+      if(host.execute(command)){dialog.close();state.pageRange=range;state.focus=true;host.render();}
+    }),'writer-create-style-apply');
+    dialog.append(heading,note,nameLabel,kind,cancel,apply);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();name.focus();
+  },false,()=>!host.legacyWriter);
   tool('writerFontGrow','writer-font-grow',()=>stepSize('grow'),true);
   tool('writerFontShrink','writer-font-shrink',()=>stepSize('shrink'),true);
   tool('writerStrike','writer-strike',()=>format('writerStrike'),true,()=>!host.legacyWriter);
@@ -1015,7 +1036,7 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     {id:'home',label:'ribbonHome',groups:[
       {label:'ribbonFont',rows:[pick('writer-font-family','writer-font-size','writer-change-case','writer-underline-style'),pick('writer-bold','writer-italic','writer-underline','writer-strike','writer-superscript','writer-subscript','writer-text-color','writer-shading-apply','writer-shading','writer-shading-clear','writer-clear-character')]},
       {label:'ribbonParagraph',rows:[pick('writer-align-start','writer-align-center','writer-align-end','writer-align-justify','writer-list-type'),pick('writer-list-level','writer-paragraph-direction','writer-line-spacing')]},
-      {label:'ribbonStyles',rows:[pick('writer-paragraph-style','writer-heading-level'),pick('writer-character-style','writer-style-reset')]},{label:'ribbonEditing',rows:[[findButton]]},
+      {label:'ribbonStyles',rows:[pick('writer-paragraph-style','writer-heading-level'),pick('writer-character-style','writer-style-reset','writer-create-style')]},{label:'ribbonEditing',rows:[[findButton]]},
       {label:'ribbonInsert',rows:[[shortcut('writerTable','writer-ribbon-table','insert'),shortcut('ribbonPictures','writer-ribbon-pictures','insert')],pick('writer-page-break')]},{label:'ribbonPageSetup',rows:[[shortcut('ribbonMargins','writer-ribbon-layout','layout')],[shortcut('ribbonTypography','writer-ribbon-typography','format')]]}
     ]},
     {id:'insert',label:'ribbonInsert',groups:[

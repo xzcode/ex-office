@@ -663,6 +663,8 @@
         "docs/M2-WRITER.md",
         "tests/writer-m16-2.test.ts",
         "tests/writer-m16-3.test.ts",
+        "tests/writer-m16-4.test.ts",
+        "tests/writer_m10_interop.py",
         "docs/M16-WRITER-BASICS.md",
         "https://github.com/xzcode/ex-office/actions/runs/45424554932",
         "https://github.com/xzcode/ex-office/actions/runs/45426118923",
