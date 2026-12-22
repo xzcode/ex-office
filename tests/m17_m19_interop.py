@@ -67,6 +67,21 @@ def run(directory):
         assert node.attrib.pop('hidden')=='1'
         assert ET.tostring(original)==ET.tostring(edited)
     print('PASS M25: independent native hidden object retains content and unrelated source package bytes')
+    named=Presentation(p/'independent-renamed.pptx')
+    assert named.slides[0].shapes[0].name=='M28 independent 名称'
+    assert named.slides[0].shapes[0].text=='Slide 1'
+    with ZipFile(p/'independent.pptx') as a,ZipFile(p/'independent-renamed.pptx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name!='ppt/slides/slide1.xml':assert a.read(name)==b.read(name),name
+        original=ET.fromstring(a.read('ppt/slides/slide1.xml'))
+        edited=ET.fromstring(b.read('ppt/slides/slide1.xml'))
+        before=original.find('.//p:sp/p:nvSpPr/p:cNvPr',ns)
+        after=edited.find('.//p:sp/p:nvSpPr/p:cNvPr',ns)
+        after.set('name',before.get('name'))
+        assert ET.tostring(original)==ET.tostring(edited)
+    print('PASS M28: independent native object rename changes only the name attribute')
+
     print('PASS M17/M18: independent native XLSX copy/series/paste and PPTX hidden slide/portrait source readback')
 
 if __name__=='__main__':

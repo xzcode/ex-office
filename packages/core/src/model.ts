@@ -140,7 +140,7 @@ export interface SlideChildSpace {x:number;y:number;width:number;height:number}
 /** DrawingML rectangle connection-site order: top, left, bottom, right. */
 export interface SlideConnection {shapeId:string;site:0|1|2|3}
 export interface SlideConnections {start:SlideConnection;end:SlideConnection}
-interface ShapeBase { id: string; geometry: Geometry; fill?: Color; stroke?: SlideStroke; flipH?:boolean; flipV?:boolean; hidden?:true }
+interface ShapeBase { id: string; name?:string; geometry: Geometry; fill?: Color; stroke?: SlideStroke; flipH?:boolean; flipV?:boolean; hidden?:true }
 export interface SlideTextFrame { autofit?:{mode:'none'}|{mode:'shape'}|{mode:'normal';fontScale:number;lineReduction:number}; wrap?: boolean; verticalAlignment?: 'top'|'center'|'bottom'; margins?: {top:number;right:number;bottom:number;left:number}; direction?: 'ltr'|'rtl'|'auto' }
 export interface SlideThemeFontDetails { eastAsia?:string; complex?:string; scripts?:Record<string,string> }
 export interface SlideTheme { name:string; colors:Record<string,Extract<Color,{kind:'rgba'}>>; majorFont?:string; minorFont?:string; majorFontDetails?:SlideThemeFontDetails; minorFontDetails?:SlideThemeFontDetails }
@@ -166,6 +166,11 @@ export function slideTableCoverage(table:DeepReadonly<SlideTableData>):Map<strin
  const covered=new Map<string,DeepReadonly<SlideTableRange>>();
  for(const m of table.merges??[])for(let r=m.row;r<m.row+m.rowCount;r++)for(let c=m.column;c<m.column+m.columnCount;c++)covered.set(r+':'+c,m);
  return covered;
+}
+/** OfficeArt and DrawingML object names are independent from stable model IDs. */
+export function validateSlideObjectName(value:unknown):asserts value is string{
+ assert(typeof value==='string'&&value.length<=1024&&value.trim().length>0,'invalid','Invalid slide object name');
+ assertUnicode(value);assert(!/[\x00-\x1f\x7f\ufffe\uffff]/.test(value),'invalid','Invalid object name characters');
 }
 export type Shape = (ShapeBase & {type:'table';table:SlideTableData}) | (ShapeBase & { type: 'text'; runs: TextRun[]; textStyle?: TextStyle; textFrame?: SlideTextFrame }) | (ShapeBase & { type: SlidePreset; connector?:true; connections?:SlideConnections }) | (ShapeBase & { type: 'image'; resourceId: string; crop?:SlideCrop }) | (ShapeBase & {type:'group';childSpace:SlideChildSpace;children:Shape[]});
 /** Native transitional PresentationML subset. The setting describes
@@ -728,7 +733,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     list(model.slides).forEach((candidate) => {
       const slide = object(candidate, ['id', 'background', 'shapes','transition','hidden']); id(slide.id); validateColor(slide.background);if(slide.transition!==undefined)validateSlideTransition(slide.transition);if(slide.hidden!==undefined)assert(slide.hidden===true,'invalid','Invalid hidden slide flag');
       const validateShape=(candidate:unknown,depth:number):void=>{
-        const shape = object(candidate, ['id', 'type', 'geometry', 'fill', 'stroke', 'runs', 'resourceId', 'textStyle', 'textFrame','flipH','flipV','connector','connections','crop','childSpace','children','table','hidden']); id(shape.id); validateGeometry(shape.geometry);if(shape.hidden!==undefined)assert(shape.hidden===true,'invalid','Invalid object visibility flag');
+        const shape = object(candidate, ['id', 'type', 'geometry', 'fill', 'stroke', 'runs', 'resourceId', 'textStyle', 'textFrame','flipH','flipV','connector','connections','crop','childSpace','children','table','hidden','name']); id(shape.id); validateGeometry(shape.geometry);if(shape.name!==undefined)validateSlideObjectName(shape.name);if(shape.hidden!==undefined)assert(shape.hidden===true,'invalid','Invalid object visibility flag');
         assert(++shapeCount<=100000&&depth<=16,'limit','Presentation shape tree budget exceeded');
         if(shape.flipH!==undefined)bool(shape.flipH);if(shape.flipV!==undefined)bool(shape.flipV);
         if(shape.connector!==undefined)assert(shape.type==='line'&&shape.connector===true,'invalid','Invalid connector shape');

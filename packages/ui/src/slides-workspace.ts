@@ -6,7 +6,7 @@ import { buildSlideScene, walkSlideScene, hitTest, shapeTransform, inverse, tran
 import type { MessageKey } from '@office-ex/i18n';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor} from './office-context-menu.js';
-import {assertSlideSessionLocks,slideSelectionLocked,snapSlideMove,setSlideObjectHidden,type MoveGuide} from '@office-ex/slides';
+import {assertSlideSessionLocks,slideSelectionLocked,snapSlideMove,setSlideObjectHidden,renameSlideObject,moveSlideObjectLayer,type MoveGuide} from '@office-ex/slides';
 import {findPresentationText,replacePresentationText,insertLayoutSlide,setSlideTransition,setSlideHidden,slideshowOrder,setSlideSizePreset,SLIDE_SIZE_PRESETS,type SlideLayoutPreset} from '@office-ex/slides';
 import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 import {createPanelSplitter,panelWidth,panelCollapsed,persistPanelCollapsed} from './panel-splitter.js';
@@ -447,6 +447,17 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   selectionGroup.append(element('legend',t('slideSelectionPane')));
   const selectionHint=element('p',t('slideSelectionHint'),'muted'),selectionList=element('div','','slide-selection-list');selectionList.id='slide-selection-list';selectionList.setAttribute('role','group');selectionList.setAttribute('aria-label',t('slideSelectionPane'));
   const selectionTools=element('div','','slide-selection-actions');
+  let layerDrag:{id:string;revision:number;slideId:string}|undefined;
+  function clearLayerDrop(){for(const row of selectionList.querySelectorAll<HTMLElement>('[data-drop]'))delete row.dataset.drop;}
+  const renameObject=button('slideRenameObject',()=>{
+    const shape=selected()[0];if(state.selectedIds.length!==1||!shape||selectedLocked())return;
+    const revision=snap().revision,slideId=state.slideId!,shapeId=shape.id,dialog=element('dialog');dialog.id='slide-rename-object-dialog';
+    const input=element('input');input.type='text';input.maxLength=1024;input.id='slide-object-name';input.value=shape.name??shape.id;input.setAttribute('aria-label',t('slideRenameObject'));
+    const cancel=element('button',t('cancel')),confirm=element('button',t('dataApply'));cancel.type=confirm.type='button';cancel.id='slide-rename-object-cancel';confirm.id='slide-rename-object-apply';
+    cancel.onclick=()=>dialog.close();const save=()=>safe(()=>{if(!host.isCurrent()||snap().revision!==revision)throw new OfficeError('conflict','Presentation changed');if(apply(renameSlideObject(snap(),slideId,shapeId,input.value)))dialog.close();});
+    confirm.onclick=save;input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save();}};
+    dialog.append(element('h2',t('slideRenameObject')),input,cancel,confirm);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();input.select();
+  },selectionTools,'slide-rename-object',false);
   const lock=button('slideLockObject',()=>{for(const shapeId of state.selectedIds)locks.add(shapeId);syncInspector();paintGeometry();},selectionTools,'slide-lock-object',false,false);
   const unlock=button('slideUnlockObject',()=>{for(const shapeId of state.selectedIds)locks.delete(shapeId);syncInspector();paintGeometry();},selectionTools,'slide-unlock-object',false,false);
   const hideObject=button('slideHideObject',()=>apply(setSlideObjectHidden(snap(),state.slideId!,state.selectedIds,true)),selectionTools,'slide-hide-object');
@@ -466,12 +477,18 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     selectionList.querySelector('p')?.remove();
     const labels:Record<string,MessageKey>={text:'slideText',rect:'slideRectangle',ellipse:'slideEllipse',line:'slideLine',image:'ribbonPictures',table:'slideTable',group:'ribbonGrouping',roundRect:'slideRoundRect',triangle:'slideTriangle',diamond:'slideDiamond',parallelogram:'slideParallelogram'};
     for(let i=scope.length-1;i>=0;i--){
-      const shape=scope[i]!,label=t(labels[shape.type]??'ribbonObject'),row=existing.get(shape.id)??element('button','','slide-selection-row');row.type='button';row.dataset.selectionShape=shape.id;row.setAttribute('aria-pressed',String(state.selectedIds.includes(shape.id)));
+      const shape=scope[i]!,label=shape.name??t(labels[shape.type]??'ribbonObject'),row=existing.get(shape.id)??element('button','','slide-selection-row');row.type='button';row.dataset.selectionShape=shape.id;row.setAttribute('aria-pressed',String(state.selectedIds.includes(shape.id)));
       const text=shape.type==='text'?shapeText(shape).replace(/\s+/g,' ').slice(0,100):'';
       const number=host.number(i+1),locked=protectedIds.has(shape.id),signature=JSON.stringify([number,label,text,locked,!!shape.hidden]);row.dataset.locked=String(locked);row.dataset.hidden=String(!!shape.hidden);
       if(row.dataset.signature!==signature){row.replaceChildren(element('span',number,'slide-selection-order'),element('span',label,'slide-selection-name'));if(text)row.append(element('small',text));if(locked)row.append(element('small',t('slideObjectLocked')));if(shape.hidden)row.append(element('small',t('slideObjectHidden')));row.dataset.signature=signature;}
       row.onclick=event=>safe(()=>choose(event.ctrlKey||event.metaKey||event.shiftKey?state.selectedIds.includes(shape.id)?state.selectedIds.filter(id=>id!==shape.id):[...state.selectedIds,shape.id]:[shape.id]));
-      row.ondblclick=()=>safe(()=>{if(shape.type==='group'&&!shape.hidden)enterGroup(shape);});
+      row.ondblclick=()=>safe(()=>{if(shape.type==='group'&&!shape.hidden)enterGroup(shape);else if(!host.readOnly&&!locked){choose([shape.id]);renameObject.click();}});
+      row.draggable=!host.readOnly&&!locked;
+      row.ondragstart=event=>{if(!row.draggable||!event.dataTransfer||!flush()){event.preventDefault();return;}layerDrag={id:shape.id,revision:snap().revision,slideId:state.slideId!};event.dataTransfer.setData('text/plain',shape.id);event.dataTransfer.effectAllowed='move';};
+      row.ondragover=event=>{if(!layerDrag||layerDrag.id===shape.id||layerDrag.slideId!==state.slideId)return;event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';clearLayerDrop();row.dataset.drop=event.clientY<row.getBoundingClientRect().top+row.clientHeight/2?'before':'after';};
+      row.ondragleave=()=>{delete row.dataset.drop;};
+      row.ondrop=event=>{event.preventDefault();const drag=layerDrag,before=row.dataset.drop==='before';layerDrag=undefined;clearLayerDrop();if(!drag||drag.id===shape.id||drag.revision!==snap().revision||drag.slideId!==state.slideId)return;safe(()=>{if(apply(moveSlideObjectLayer(snap(),drag.slideId,drag.id,shape.id,before)))choose([drag.id]);});};
+      row.ondragend=()=>{layerDrag=undefined;clearLayerDrop();};
       const index=scope.length-1-i;if(selectionList.children[index]!==row)selectionList.insertBefore(row,selectionList.children[index]??null);
     }
     if(!scope.length)selectionList.append(element('p',t('slideSelectionEmpty'),'muted'));
@@ -479,6 +496,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     lock.disabled=!!host.readOnly||!state.selectedIds.some(id=>!locks.has(id));unlock.disabled=!!host.readOnly||!state.selectedIds.some(id=>locks.has(id));
     bring.disabled=!canMove||scope.every((s,i)=>!selectedIds.has(s.id)||i===scope.length-1||selectedIds.has(scope[i+1]!.id));
     send.disabled=!canMove||scope.every((s,i)=>!selectedIds.has(s.id)||i===0||selectedIds.has(scope[i-1]!.id));
+    renameObject.disabled=!!host.readOnly||state.selectedIds.length!==1||selectedLocked();
     hideObject.disabled=!!host.readOnly||!!host.legacyPresentation||selectedLocked()||!selected().some(s=>!s.hidden);
     showObject.disabled=!!host.readOnly||!!host.legacyPresentation||selectedLocked()||!selected().some(s=>s.hidden);
     enter.disabled=state.selectedIds.length!==1||selected()[0]?.type!=='group'||selectedHidden();leave.disabled=!state.groupId;
@@ -488,6 +506,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   selectionGroup.addEventListener('keydown',event=>{
     if(event.isComposing||host.composing())return;
     const target=event.target;if(!(target instanceof HTMLElement)||!target.matches('[data-selection-shape]'))return;
+    if(event.key==='F2'){event.preventDefault();event.stopPropagation();safe(()=>{choose([target.dataset.selectionShape!]);renameObject.click();});return;}
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){event.preventDefault();event.stopPropagation();safe(()=>choose(scopeShapes().map(s=>s.id)));return;}
     if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){
       event.preventDefault();event.stopPropagation();const rows=[...selectionList.querySelectorAll<HTMLButtonElement>('button')],i=rows.indexOf(target as HTMLButtonElement),next=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(event.key==='ArrowUp'?-1:1)));rows[next]?.focus();return;
@@ -539,7 +558,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     groupButton.disabled||=scope.some(s=>s.type==='line'&&s.connections&&(state.selectedIds.includes(s.id)||state.selectedIds.includes(s.connections.start.shapeId)||state.selectedIds.includes(s.connections.end.shapeId)));
     const options=document.createDocumentFragment(),placeholder=element('option','—');placeholder.value='';options.append(placeholder);
     const names:Record<Shape['type'],MessageKey>={table:'slideTable',text:'slideText',rect:'slideRectangle',ellipse:'slideEllipse',line:'slideLine',image:'writerInsertImage',group:'slideGroupObjects',roundRect:'slideRoundRect',triangle:'slideTriangle',diamond:'slideDiamond',parallelogram:'slideParallelogram'};
-    const addOptions=(nodes:readonly ShapeSnapshot[],depth:number)=>{for(const [index,shape]of nodes.entries()){const label=t(names[shape.type])+' '+host.number(index+1)+(shape.type==='text'?' — '+shapeText(shape).slice(0,32):'');const option=element('option','　'.repeat(depth)+label);option.value=shape.id;options.append(option);if(shape.type==='group')addOptions(shape.children,depth+1);}};
+    const addOptions=(nodes:readonly ShapeSnapshot[],depth:number)=>{for(const [index,shape]of nodes.entries()){const label=(shape.name??t(names[shape.type]))+' '+host.number(index+1)+(shape.type==='text'?' — '+shapeText(shape).slice(0,32):'');const option=element('option','　'.repeat(depth)+label);option.value=shape.id;options.append(option);if(shape.type==='group')addOptions(shape.children,depth+1);}};
     addOptions(current.slide.shapes,0);objectTree.replaceChildren(options);objectTree.value=single?.id??'';objectTree.disabled=!!host.readOnly||!current.slide.shapes.length;
 
     fill.disabled=!!host.readOnly||!single||single.type==='group'||single.type==='table';

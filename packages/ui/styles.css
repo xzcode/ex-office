@@ -559,3 +559,22 @@ body{-webkit-user-select:none;user-select:none}
 .slides-scene-shape[hidden]{display:none!important}
 .slide-selection-row[data-hidden=true]{opacity:.65}
 .slide-selection-row[data-hidden=true] .slide-selection-name{text-decoration:line-through}
+
+/* M26–M29: document gestures and shared native command surfaces. */
+.writer-column-grip{z-index:7;cursor:col-resize;touch-action:none}
+.writer-column-grip:hover{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+.writer-column-guide{z-index:9;background:var(--accent);pointer-events:none}
+.is-format-brush #writer-native-page,.is-format-brush #writer-native-page .writer-native-slice{cursor:crosshair}
+.slide-selection-row[data-drop=before]{box-shadow:inset 0 3px var(--accent)}
+.slide-selection-row[data-drop=after]{box-shadow:inset 0 -3px var(--accent)}
+.office-context-command{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:8px}
+.office-context-icon{display:grid;place-items:center;color:var(--muted)}
+.office-context-icon svg{width:15px;height:15px}
+.office-context-label{overflow-wrap:anywhere}
+.office-context-meta{font-size:11px;color:var(--muted);white-space:nowrap}
+.office-context-command[aria-checked=true] .office-context-meta{color:var(--accent);font-weight:700}
+
+.office-context-quick{display:flex;flex-wrap:wrap;gap:3px;padding:3px 4px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.office-context-quick-command{display:flex;align-items:center;justify-content:center;width:32px;min-height:30px;padding:4px;border:1px solid transparent}
+.office-context-quick-command .office-context-label,.office-context-quick-command .office-context-meta{display:none}
+.office-context-quick-command[aria-checked=true]{border-color:var(--accent);background:var(--accent-soft)}
