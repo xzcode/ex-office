@@ -3,7 +3,7 @@
  * Moving nodes (not cloning them) preserves handlers, state and permissions. */
 import type {MessageKey} from '@office-ex/i18n';
 type Translate=(key:MessageKey,args?:Readonly<Record<string,string|number>>)=>string;
-export interface RibbonState {ribbonTab?:string}
+export interface RibbonState {ribbonTab?:string;ribbonCollapsed?:boolean}
 export interface RibbonGroup {label:MessageKey;rows:(HTMLElement|undefined)[][]}
 export interface RibbonTab {id:string;label:MessageKey;groups:RibbonGroup[]}
 const NS='http://www.w3.org/2000/svg';
@@ -93,8 +93,8 @@ const exact:Record<string,string>={
  'home':'page','open':'folder','new-menu':'add','undo':'undo','redo':'redo','save':'save','save-as':'save','export-pdf':'page','print-document':'print',
  'writer-strike':'strike','writer-superscript':'superscript','writer-subscript':'subscript','writer-align-justify':'justify','writer-shading-apply':'highlight','writer-shading-clear':'erase','writer-clear-character':'erase','writer-word-count':'text','writer-create-style':'add','writer-manage-styles':'settings',
  'writer-ribbon-table':'table','writer-ribbon-pictures':'image','writer-ribbon-layout':'page','writer-ribbon-typography':'text','writer-page-edit':'page','writer-exit-page-edit':'text','writer-continuous':'text','writer-split':'split','writer-page-break':'break','writer-section-break':'break','writer-insert-table':'table','writer-table-add-row':'rowAdd','writer-table-delete-row':'rowDelete','writer-table-add-column':'colAdd','writer-table-delete-column':'colDelete','writer-table-border':'border','writer-table-delete':'remove','writer-insert-image':'image','writer-insert-inline-image':'image','writer-image-own-paragraph':'image','writer-picture-wrap':'wrap','writer-running-stories':'page','writer-apply-page':'check','writer-list-restart':'number',
- 'sheet-merge':'merge','sheet-unmerge':'unmerge','sheet-wrap':'wrap','sheet-border':'border','sheet-diagonal-open':'diagonal','sheet-clear':'erase','sheet-fill-down':'down','sheet-fill-right':'rightArrow','sheet-add':'add','sheet-delete':'remove','sheet-move-left':'leftArrow','sheet-move-right':'rightArrow','sheet-insert-rows':'rowAdd','sheet-delete-rows':'rowDelete','sheet-insert-columns':'colAdd','sheet-delete-columns':'colDelete','sheet-freeze':'freeze','sheet-unfreeze':'freeze','sheet-grid-lines':'table','sheet-recalculate':'calc','sheet-cancel-calculation':'close','sheet-rtl':'leftArrow',
- 'slide-add':'add','slide-duplicate':'copy','slide-delete':'remove','slide-earlier':'up','slide-later':'down','slide-present':'play','slide-zoom-out':'zoomOut','slide-zoom-in':'zoomIn','slide-zoom-fit':'fit','slide-group':'group','slide-ungroup':'ungroup','slide-edit-group':'group','slide-exit-group':'leftArrow','slide-object-duplicate':'copy','slide-object-delete':'remove','slide-connect-objects':'connector','slide-detach-connector':'unmerge','slide-flipH':'rightArrow','slide-flipV':'down','slide-insert-text':'textbox','slide-insert-image':'image','slide-fit-text':'fit','slide-reset-fit':'text'
+ 'sheet-merge':'merge','sheet-unmerge':'unmerge','sheet-wrap':'wrap','sheet-border':'border','sheet-diagonal-open':'diagonal','sheet-clear':'erase','sheet-fill-down':'down','sheet-fill-right':'rightArrow','sheet-fill-series':'number','sheet-paste-special':'copy','sheet-duplicate':'copy','sheet-add':'add','sheet-delete':'remove','sheet-move-left':'leftArrow','sheet-move-right':'rightArrow','sheet-insert-rows':'rowAdd','sheet-delete-rows':'rowDelete','sheet-insert-columns':'colAdd','sheet-delete-columns':'colDelete','sheet-freeze':'freeze','sheet-unfreeze':'freeze','sheet-grid-lines':'table','sheet-recalculate':'calc','sheet-cancel-calculation':'close','sheet-rtl':'leftArrow',
+ 'slide-add':'add','slide-duplicate':'copy','slide-delete':'remove','slide-earlier':'up','slide-later':'down','slide-present':'play','slide-present-beginning':'play','slide-hide':'page','slide-zoom-out':'zoomOut','slide-zoom-in':'zoomIn','slide-zoom-fit':'fit','slide-group':'group','slide-ungroup':'ungroup','slide-edit-group':'group','slide-exit-group':'leftArrow','slide-object-duplicate':'copy','slide-object-delete':'remove','slide-connect-objects':'connector','slide-detach-connector':'unmerge','slide-flipH':'rightArrow','slide-flipV':'down','slide-insert-text':'textbox','slide-insert-image':'image','slide-fit-text':'fit','slide-reset-fit':'text'
 };
 function iconName(id:string):string{
  if(exact[id])return exact[id]!;
@@ -126,14 +126,24 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
  const tabBar=document.createElement('div');tabBar.className='office-ribbon-tabbar';tabBar.append(strip);ribbon.append(tabBar);
  const panels=document.createElement('div');panels.className='office-ribbon-panels';ribbon.append(panels);
  const buttons:HTMLButtonElement[]=[],views:HTMLElement[]=[];
+ const collapse=document.createElement('button');collapse.type='button';collapse.id='ribbon-collapse';collapse.className='office-ribbon-collapse';collapse.setAttribute('aria-keyshortcuts','Control+F1');
+ const prefix='ribbon-'+crypto.randomUUID();panels.id=prefix+'-panels';collapse.setAttribute('aria-controls',panels.id);
+ const syncCollapse=()=>{
+  const collapsed=!!state.ribbonCollapsed;panels.hidden=collapsed;ribbon.classList.toggle('is-collapsed',collapsed);
+  const label=t(collapsed?'ribbonExpand':'ribbonCollapse');collapse.title=label+' (Ctrl+F1)';collapse.setAttribute('aria-label',label);collapse.setAttribute('aria-expanded',String(!collapsed));
+  collapse.replaceChildren(officeIcon(collapsed?'down':'up'));
+ };
+ function toggleCollapse(){if(!root.isConnected||!canSwitch())return;state.ribbonCollapsed=!state.ribbonCollapsed;syncCollapse();}
+ collapse.onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault();};collapse.onclick=toggleCollapse;
  const select=(id:string,focus=false)=>{
   if(!canSwitch()||!root.isConnected)return false;
   const index=Math.max(0,tabs.findIndex(tab=>tab.id===id));state.ribbonTab=tabs[index]!.id;
   buttons.forEach((b,i)=>{b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;views[i]!.hidden=i!==index;});
-  if(focus)buttons[index]?.focus();
+  if(state.ribbonCollapsed){state.ribbonCollapsed=false;syncCollapse();}
+  buttons[index]?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(focus)buttons[index]?.focus({preventScroll:true});
   return true;
  };
- const prefix='ribbon-'+crypto.randomUUID();
  for(const [index,tab] of tabs.entries()){
   const b=document.createElement('button');b.type='button';b.className='office-ribbon-tab';b.id=prefix+'-tab-'+tab.id;b.dataset.ribbonTab=tab.id;b.textContent=t(tab.label);b.setAttribute('role','tab');b.setAttribute('aria-controls',prefix+'-panel-'+tab.id);b.onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault();};b.onclick=()=>select(tab.id);b.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const direction=document.documentElement.dir==='rtl'?-1:1,step=e.key==='ArrowRight'?direction:-direction;const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+step+tabs.length)%tabs.length;select(tabs[next]!.id,true);}};
   strip.append(b);buttons.push(b);
@@ -142,7 +152,7 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
    const rows=spec.rows.map(row=>row.filter((n):n is HTMLElement=>!!n)).filter(row=>row.length);
    if(!rows.length)continue;
    const group=document.createElement('div');group.className='office-ribbon-group';
-   const tools=document.createElement('div');tools.className='office-ribbon-tools';
+   const tools=document.createElement('div');tools.className='office-ribbon-tools';if(rows.length>2)tools.classList.add('is-dense');
    for(const items of rows){
     const row=document.createElement('div');row.className='office-ribbon-row';
     for(const node of items){
@@ -164,7 +174,7 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
  // Search uses the actual mounted controls, never duplicate handlers or
  // synthesize hidden commands that bypass the current selection/permissions.
  const search=document.createElement('button');search.type='button';search.id='ribbon-command-search';search.className='office-command-search';search.textContent=t('ribbonCommandSearch');search.title=t('ribbonCommandSearch')+' (Alt+Q)';
- search.setAttribute('aria-keyshortcuts','Alt+Q');search.setAttribute('aria-label',t('ribbonCommandSearch'));search.onmousedown=e=>e.preventDefault();tabBar.append(search);
+ search.setAttribute('aria-keyshortcuts','Alt+Q');search.setAttribute('aria-label',t('ribbonCommandSearch'));search.onmousedown=e=>e.preventDefault();tabBar.append(search,collapse);
  const available=(e:HTMLElement,panel:HTMLElement)=>{
   if(e.matches(':disabled')||e.getAttribute('aria-disabled')==='true'||e.closest('dialog'))return false;
   for(let node:HTMLElement|null=e;node&&node!==panel;node=node.parentElement)if(node.hidden)return false;
@@ -212,10 +222,10 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
   dialog.append(title,input,list,close);root.append(dialog);paint();dialog.showModal();input.focus();
  }
  search.onclick=openSearch;
- root.addEventListener('keydown',event=>{if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.code==='KeyQ'&&!event.isComposing&&!root.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();openSearch();}},true);
+ root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='F1'&&!event.altKey&&!event.shiftKey&&!event.isComposing&&!root.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();toggleCollapse();return;}if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.code==='KeyQ'&&!event.isComposing&&!root.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();openSearch();}},true);
  root.prepend(ribbon);
  const initial=tabs.some(tab=>tab.id===state.ribbonTab)?state.ribbonTab!:tabs[0]!.id;
  // Initialization does not require an active editor or flush.
- state.ribbonTab=initial;buttons.forEach((b,i)=>{const active=tabs[i]!.id===initial;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;views[i]!.hidden=!active;});
+ state.ribbonTab=initial;buttons.forEach((b,i)=>{const active=tabs[i]!.id===initial;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;views[i]!.hidden=!active;});syncCollapse();
  return ribbon;
 }

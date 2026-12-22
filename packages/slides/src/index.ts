@@ -59,6 +59,25 @@ export function moveSlide(snapshot:DocumentSnapshot,slideId:string,targetIndex:n
   const doc=presentation(snapshot),{slide,index}=locateSlide(snapshot,slideId);assert(Number.isSafeInteger(targetIndex)&&targetIndex>=0&&targetIndex<doc.slides.length,'invalid','Invalid slide destination');
   return command(snapshot,index===targetIndex?[]:[{op:'splice',path:['slides'],index,deleteCount:1,items:[]},{op:'splice',path:['slides'],index:targetIndex,deleteCount:0,items:[slide]}]);
 }
+/** Hide from slideshow without removing content or its position in the editor. */
+export function setSlideHidden(snapshot:DocumentSnapshot,slideId:string,hidden:boolean):DocumentCommand{
+ assert(typeof hidden==='boolean','invalid','Invalid slide visibility');
+ const {index,slide}=locateSlide(snapshot,slideId);
+ return command(snapshot,hidden===!!slide.hidden?[]:hidden?[{op:'set',path:['slides',index,'hidden'],value:true}]:[{op:'delete',path:['slides',index,'hidden']}]);
+}
+export function slideshowOrder(snapshot:DocumentSnapshot,fromSlideId?:string):{ids:string[];start:number}{
+ const doc=presentation(snapshot),ids=doc.slides.filter(s=>!s.hidden).map(s=>s.id);
+ assert(ids.length,'unsupported','No visible slides to present');
+ if(fromSlideId===undefined)return {ids,start:0};
+ const from=locateSlide(snapshot,fromSlideId).index;
+ const next=doc.slides.slice(from).find(s=>!s.hidden)??doc.slides.find(s=>!s.hidden)!;
+ return {ids,start:ids.indexOf(next.id)};
+}
+export const SLIDE_SIZE_PRESETS={wide:{width:12192000,height:6858000},standard:{width:9144000,height:6858000},portrait:{width:6858000,height:9144000}} as const;
+export function setSlideSizePreset(snapshot:DocumentSnapshot,preset:keyof typeof SLIDE_SIZE_PRESETS):DocumentCommand{
+ assert(Object.hasOwn(SLIDE_SIZE_PRESETS,preset),'invalid','Unknown slide size preset');
+ const size=SLIDE_SIZE_PRESETS[preset];return setSlideSize(snapshot,size.width,size.height);
+}
 export function setSlideBackground(snapshot:DocumentSnapshot,slideId:string,color:Color):DocumentCommand {validateColor(color);return command(snapshot,[{op:'set',path:['slides',locateSlide(snapshot,slideId).index,'background'],value:color}]);}
 export function setSlideSize(snapshot:DocumentSnapshot,width:number,height:number):DocumentCommand {
   presentation(snapshot);assert(Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0,'invalid','Invalid slide dimensions');return command(snapshot,[{op:'set',path:['size'],value:{width,height}}]);

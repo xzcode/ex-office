@@ -1,3 +1,4 @@
+import {verifyM17Sheets,verifyM18Slides,verifyM19Ribbon,verifySavedM17Sheets,verifySavedM18Slides} from './m17-m19-check.mjs';
 import {verifyWriterM16Basics} from './writer-m16-basics-check.mjs';
 import {verifyM11Statistics,verifyM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
 import {verifyWriterM10Completion} from './writer-m10-completion-check.mjs';
@@ -10,12 +11,13 @@ import {verifySheetsScrollHeaders} from './sheets-scroll-check.mjs';
 /** Real simultaneous sandboxed processes and per-app singleton/profile checks. */
 import {_electron as electron} from 'playwright-core';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {createDocument} from '@office-ex/core';
 import {writeSheetsXlsx} from '@office-ex/ooxml';
+import {inspectForEditor} from '@office-ex/format-service';
 import {editorLaunchers,editorArgument,editorExecutable} from './editor-launchers.mjs';
 import electronExecutable from 'electron';
 import {verifyNativeMainProcess} from './native-process-evidence.mjs';
@@ -54,6 +56,15 @@ async function secondary(editor,...args){
  const child=spawn(config.executablePath??app.process().spawnfile,[...config.args,...args],{env,stdio:'ignore'});
  await new Promise((ok,bad)=>{const timer=setTimeout(()=>{child.kill();bad(Error('Secondary process did not exit'));},15000);child.once('error',e=>{clearTimeout(timer);bad(e);});child.once('exit',code=>{clearTimeout(timer);code===0?ok():bad(Error('Secondary process exited '+code));});});
 }
+async function verifyNativeSave(key,format,verify,expected){
+ const app=apps.get(key),page=await app.firstWindow(),name='m17-m19-native.'+format,path=join(work,name);
+ await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});},path);
+ await page.locator('#save').click();await page.waitForFunction(name=>document.title.startsWith(name+' — '),name,{timeout:30000});
+ const bytes=await readFile(path),inspection=await inspectForEditor(bytes,name,'m17-m19-native-'+format);
+ assert.equal(inspection.report.readOnly,false,inspection.semanticFailure?.detail);
+ await verify(inspection.editableSheets??inspection.editableSlides,expected);
+ console.log('PASS actual host-owned native save and independent semantic reopen '+format);
+}
 async function close(key){
  const app=apps.get(key);await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});await app.close();apps.delete(key);
 }
@@ -66,13 +77,16 @@ try{
  await verifyWriterEverydayFormatting(await apps.get('writer').firstWindow());console.log('PASS Writer change case, formatting, paragraph spacing and word count');
  await verifyWriterM10Completion(await apps.get('writer').firstWindow());console.log('PASS Writer outline, page settings, native highlight and table sizing');
  await verifyCommandSearch(await apps.get('writer').firstWindow(),'writer-word-count','word count');await (await apps.get('writer').firstWindow()).locator('#writer-word-count-close').click();console.log('PASS shared ribbon command search in Writer');
+ await verifyM19Ribbon(await apps.get('writer').firstWindow(),{denseTab:'layout',searchTarget:'writer-word-count',searchQuery:'word count',closeSelector:'#writer-word-count-close'});console.log('PASS Writer collapsible compact ribbon');
  await verifySlidesFind(await apps.get('slides').firstWindow());console.log('PASS Slides cross-slide search, replace and undo/redo');
  await verifyM12Slides(await apps.get('slides').firstWindow());console.log('PASS Slides editable layout, command search and native wipe slideshow');
+ const m18=await verifyM18Slides(await apps.get('slides').firstWindow());console.log('PASS M18 hidden slides, playback, size and M19 ribbon');await verifyNativeSave('slides','pptx',verifySavedM18Slides,m18);
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
  await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');
  await verifySheetsDataOperations(await sheets.firstWindow());console.log('PASS Sheets row sorting, filtering, visible copy/find and undo/redo');
  await verifyM11Statistics(await sheets.firstWindow());console.log('PASS Sheets visible selection statistics and command search');
+ const m17=await verifyM17Sheets(await sheets.firstWindow());console.log('PASS M17 series, paste special, duplicate and M19 keyboard ribbon');await verifyNativeSave('sheets','xlsx',verifySavedM17Sheets,m17);
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');

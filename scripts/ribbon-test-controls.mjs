@@ -15,7 +15,7 @@ export async function revealControl(page,selector){
  for(const cls of detailClasses){const details=page.locator('.'+cls);if(!await details.evaluate(el=>el.open))await details.locator(':scope > summary').click();}
 
  const panel=await target.evaluate(el=>el.closest('[data-ribbon-panel]')?.dataset.ribbonPanel);
- if(panel){const tab=page.locator('.office-ribbon-tab[data-ribbon-tab="'+panel+'"]');if(await tab.getAttribute('aria-selected')!=='true')await tab.click();}
+ if(panel){const tab=page.locator('.office-ribbon-tab[data-ribbon-tab="'+panel+'"]');if(await tab.getAttribute('aria-selected')!=='true'||await page.locator('#ribbon-collapse').getAttribute('aria-expanded')==='false')await tab.click();}
  const property=await target.evaluate(el=>el.closest('fieldset[data-property-panel]')?.dataset.propertyPanel);
  if(property){const tab=page.locator('.office-properties-tabs [data-property-tab="'+property+'"]');if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();}
  return page.locator(selector);
