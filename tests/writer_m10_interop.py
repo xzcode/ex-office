@@ -46,6 +46,22 @@ def run(directory):
         assert set(a.namelist())==set(b.namelist())
         for name in a.namelist():
             if name!='word/document.xml':assert a.read(name)==b.read(name),name
+    styles_result=Document(p/'m16-independent-styles.docx')
+    custom=styles_result.styles['EX Custom Heading']
+    assert custom.font.size==Pt(21) and custom.font.underline is True
+    assert styles_result.paragraphs[1].style.name=='EX Custom Heading'
+    assert styles_result.paragraphs[1].runs[0].style.name=='EX Custom Accent'
+    assert styles_result.styles['EX Custom Accent'].font.size==Pt(21)
+    with ZipFile(p/'m10-independent.docx') as a,ZipFile(p/'m16-independent-styles.docx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name not in ('word/document.xml','word/styles.xml','word/stylesWithEffects.xml'):
+                assert a.read(name)==b.read(name),name
+        for name in ('word/styles.xml','word/stylesWithEffects.xml'):
+            if name in b.namelist():
+                assert b'OexStyle-InteropParagraph' in b.read(name)
+                assert b'OexStyle-InteropCharacter' in b.read(name)
+    print('PASS M16.4: independently read reusable paragraph/character styles and preserved unrelated source parts')
     print('PASS M10: independent native heading/highlight, spacing, table, picture and source-part preservation')
 if __name__=='__main__':
     with TemporaryDirectory(prefix='ex-office-m10-') as tmp:run(tmp)
