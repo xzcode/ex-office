@@ -84,3 +84,14 @@ test('M16.4 duplicate names, invalid identity, unsupported native properties and
  q.execute(createWriterStyleFromSelection(q.snapshot(),range(para(q).id),'OexStyle-Opaque','New style','paragraph'));
  assert.throws(()=>saveWriterDocx(source,model(q)));
 });
+test('M16.4 a still-live fresh model can add its first native style after saving a minimal DOCX',()=>{
+ const d=document(),s=new DocumentSession(d),source=openWriterDocx(writeWriterDocx(d),d.documentId,d.title);
+ // A still-live fresh model retains its defaults; a minimal DOCX did not
+ // contain a styles part and its reader exposes only direct run properties.
+ assert.notDeepEqual(source.document.defaultTextStyle,model(s).defaultTextStyle);
+ s.execute(createWriterStyleFromSelection(s.snapshot(),range('p1',0,5),'OexStyle-AfterSave','After save','paragraph'));
+ s.execute(applyWriterParagraphStyle(s.snapshot(),range('p2',0,4),'OexStyle-AfterSave',true));
+ const reopened=openWriterDocx(saveWriterDocx(source,model(s)),d.documentId,d.title);
+ assert.deepEqual(reopened.document.defaultTextStyle,model(s).defaultTextStyle);
+ assert.equal((reopened.document.sections[0]!.blocks[1] as Paragraph).styleId,'OexStyle-AfterSave');
+});

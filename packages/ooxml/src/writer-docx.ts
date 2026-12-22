@@ -604,7 +604,10 @@ const EFFECTS_REL='http://schemas.microsoft.com/office/2007/relationships/styles
 function styleWritePlan(model:DeepReadonly<WriterDocument>,source?:DocxStyleProfile,editingSource=false):StyleWritePlan{
  const baseline=source?.styles??{};
  if(editingSource){
-  valid(model.defaultParagraphStyleId===source?.defaultParagraph&&canonicalData(model.defaultTextStyle)===canonicalData(source?.defaults??{}),'Source style defaults are immutable');
+  // Style-less native documents have historically materialized default
+  // character formatting directly into their runs. Retain that write path
+  // for an in-memory fresh model saved and reopened as a minimal package.
+  valid(model.defaultParagraphStyleId===source?.defaultParagraph&&(!source||canonicalData(model.defaultTextStyle)===canonicalData(source.defaults)),'Source style defaults are immutable');
   for(const [id,style]of Object.entries(baseline))valid(Object.hasOwn(model.styles,id)&&canonicalData(model.styles[id])===canonicalData(style),'Source style definitions are immutable');
  }
  const additions=Object.values(model.styles).filter(s=>!Object.hasOwn(baseline,s.id));
@@ -820,6 +823,6 @@ export function saveWriterDocx(source:WriterDocxSource,candidate:unknown,options
   if(changed||settingsChanged||stories.changes.size||stories.additions.length||styles.additions.length){writeOpc(saved.pkg,new Map(),options);const parts=new Map(saved.pkg.parts);parts.set(source.mainPart,encoder.encode(xml));addStoryParts(parts,source.mainPart,stories,options);addMediaParts(parts,source.mainPart,media,options);addNumberingParts(parts,source.mainPart,saved.profile?.numbering,model.numbering,options);if(settingsChanged)setEvenOddSettings(parts,source.mainPart,saved.settingsPath,!!model.differentEvenOddPages,options);addStyleParts(parts,source.mainPart,styles,options,saved.pkg);bytes=writeZip(parts,options);}
   else bytes=saveMediaPackage(saved.pkg,source.mainPart,xml,media,options);
   const checked=openWriterDocx(bytes,model.documentId,model.title,options);
-  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&sources.get(checked)?.canonical===xml&&canonicalData(sources.get(checked)?.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData({...saved.media.resources,...model.resources})&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&canonicalData(checked.document.defaultTextStyle)===canonicalData(saved.profile?.defaults??{}),'Edited DOCX verification failed');
+  valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&sources.get(checked)?.canonical===xml&&canonicalData(sources.get(checked)?.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData({...saved.media.resources,...model.resources})&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&canonicalData(checked.document.defaultTextStyle)===canonicalData(styles.profile?.defaults??{}),'Edited DOCX verification failed');
   return bytes;
 }
