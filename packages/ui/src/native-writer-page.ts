@@ -4,9 +4,9 @@
  * actual caret; neither DOM mutations nor the rendered page are source data.
  */
 import {bundledFontFamily} from '@office-ex/pdf';
-import {assert,OfficeError,EMU_PER_CSS_PIXEL,EMU_PER_POINT} from '@office-ex/contracts';
+import {assert,OfficeError,EMU_PER_CSS_PIXEL,EMU_PER_POINT,EMU_PER_TWIP} from '@office-ex/contracts';
 import {paragraphBoundaries,inlineText,resolveTextStyle,type DeepReadonly,type WriterDocument,type Paragraph,type TextStyle,type DocumentSnapshot} from '@office-ex/core';
-import {locateParagraph,resolveWriterRange,typingTemplate,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,writerOutline,copyWriterFragment,pasteWriterFragment,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
+import {locateParagraph,resolveWriterRange,typingTemplate,replaceWriterRange,replaceParagraphRange,formatWriterRange,setParagraphAlignment,writerOutline,copyWriterFragment,pasteWriterFragment,resizeTableColumn,hasMergedTableCells,WRITER_CLIPBOARD_TYPE,type WriterRange,type WriterPoint} from '@office-ex/writer';
 import {WriterPaginationEngine,hitTestWriterPage,writerCaretBox,writerSelectionBoxes,type WriterLayout,type WriterLine} from '@office-ex/render';
 import {CanvasFontMetrics} from './font-metrics.js';
 import {BrowserParagraphShaper} from './native-writer-shaper.js';
@@ -31,7 +31,7 @@ function collapsed(range:WriterRange):boolean{return range.anchor.paragraphId===
 function color(style:DeepReadonly<TextStyle>):string{const c=style.color;return c?.kind==='rgba'?'rgba('+[c.red,c.green,c.blue,c.alpha/255].join(',')+')':'#20242c';}
 function at(element:HTMLElement,x:number,y:number,width?:number,height?:number):void{element.style.position='absolute';element.style.left=css(x);element.style.top=css(y);if(width!==undefined)element.style.width=css(width);if(height!==undefined)element.style.height=css(height);}
 export interface NativeWriterController {getRange():WriterRange|undefined;setRange(value:WriterRange,focus?:boolean):void;refresh(focus?:boolean):void;getTypingStyle():TextStyle|undefined;setTypingStyle(style:TextStyle):void}
-export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?:{ready(controller:NativeWriterController):void;selection():void;context?(anchor:HTMLElement,position:{x:number;y:number}):void;tableTab?(backward:boolean):boolean}):HTMLElement{
+export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?:{ready(controller:NativeWriterController):void;selection():void;context?(anchor:HTMLElement,position:{x:number;y:number}):void;tableTab?(backward:boolean):boolean;brush?(range:WriterRange):void;cancelBrush?():boolean}):HTMLElement{
   const root=node('section','','writer-native-workspace'),toolbar=node('div','','writer-controls'),pagebar=node('div','','writer-pagebar'),viewport=node('div','','writer-native-viewport'),paper=node('div','','writer-native-paper'),info=node('p','','muted writer-native-info');
   const workbench=node('div','','writer-page-workbench'),rail=node('nav','','writer-page-rail'),railHeader=node('div',host.t('ribbonPages'),'writer-page-rail-title'),pageList=node('div','','writer-page-list'),pageWrap=node('div','','writer-page-wrap'),ruler=node('div','','writer-ruler'),sheetWrap=node('div','','writer-paper-wrap');
   rail.setAttribute('aria-label',host.t('ribbonPages'));rail.append(railHeader,pageList);pageWrap.append(ruler,sheetWrap);sheetWrap.append(paper);viewport.append(pageWrap);workbench.classList.add('resizable-writer');let railWidth=panelWidth('writer-rail',122,96,360);
@@ -45,6 +45,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   const cache=state.nativeCache??={shaper:new BrowserParagraphShaper(),engine:new WriterPaginationEngine(),metrics:new CanvasFontMetrics()};
   let layout:DeepReadonly<WriterLayout>|undefined,range=state.pageRange,preferredX:number|undefined,composition:{range:WriterRange;revision:number}|undefined,dragging=false,refreshing=false;
   let revision=-1;
+  let resizeGesture:{pointerId:number;revision:number;tableId:string;column:number;width:number;start:number;x:number;scale:number;delta:number;guide:HTMLElement}|undefined;
   const t=host.t;
   const button=(key:Parameters<typeof t>[0],id:string,fn:()=>void)=>{const b=node('button',t(key));b.id=id;b.type='button';b.onmousedown=e=>e.preventDefault();b.onclick=()=>safe(fn);return b;};
   const safe=(fn:()=>void)=>{try{fn();}catch(error){host.error(error);}};
@@ -204,6 +205,14 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     for(const cell of page.tableCells){
       const border=node('div','','writer-native-cell');at(border,cell.x,cell.y,cell.width,cell.height);
       if(cell.border){border.style.border=css(cell.border.width)+' solid '+color({color:cell.border.color});}content.push(border);
+      const table=model.sections.flatMap(s=>s.blocks).find(b=>b.id===cell.tableId);
+      if(table?.type==='table'&&!hasMergedTableCells(table)&&!table.nativeTable?.preferredWidths){
+        const row=table.rows.find(r=>r.id===cell.rowId),col=row?.cells.findIndex(c=>c.id===cell.cellId)??-1;
+        if(col>=0&&col<table.columnWidths.length-1){
+          const grip=node('div','','writer-column-grip');grip.dataset.tableId=table.id;grip.dataset.column=String(col);grip.dataset.boundary=String(cell.x+cell.width);
+          grip.title=t('writerDragColumn');grip.setAttribute('aria-hidden','true');at(grip,cell.x+cell.width-3*PX,cell.y,6*PX,cell.height);content.push(grip);
+        }
+      }
     }
     // Recreate full native paragraph projection and clip exactly at the
     // measured line boundaries. A slice never reshapes only the selected
@@ -226,7 +235,8 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
       at(clip,story.x,story.y,story.width,story.height);clip.style.overflow='hidden';
       clip.append(cache.shaper.render(model,story.paragraph,story.paragraphWidth));content.push(clip);
     }
-    paper.replaceChildren(...content,overlays,input);
+    const grips=content.filter(n=>n.classList.contains('writer-column-grip'));
+    paper.replaceChildren(...content.filter(n=>!n.classList.contains('writer-column-grip')),overlays,input,...grips);
     pageNumber.textContent=t('writerPageNumber',{current:host.number(state.pageIndex+1),total:host.number(layout.pages.length)});
     previous.disabled=state.pageIndex===0;next.disabled=state.pageIndex===layout.pages.length-1;pageJump.max=String(layout.pages.length);pageJump.value=String(state.pageIndex+1);
     paper.hidden=false;applyZoom();drawRail();root.dataset.pages=String(layout.pages.length);root.dataset.measured=String(cache.shaper.measurements);root.dataset.reused=String(cache.engine.stats.pagesReused);root.dataset.revision=String(revision);
@@ -308,11 +318,30 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     const point=hitTestWriterPage(layout,state.pageIndex,{x,y});return point?{point,x}:undefined;
   }
   paper.onpointerdown=event=>{
-    if(event.button!==0||host.composing()||event.target===input)return;
-    event.preventDefault();safe(()=>{const hit=pointAt(event);if(!hit)return;move(hit.point,event.shiftKey,false,hit.x);dragging=true;paper.setPointerCapture(event.pointerId);if(!input.hidden)input.focus({preventScroll:true});});
+    if(event.button!==0||host.composing())return;
+    event.preventDefault();safe(()=>{
+      const grip=(event.target as HTMLElement).closest<HTMLElement>('.writer-column-grip');
+      if(grip&&layout&&external&&!host.composing()){
+        const table=doc(host.snapshot()).sections.flatMap(s=>s.blocks).find(b=>b.id===grip.dataset.tableId),column=Number(grip.dataset.column);
+        if(table?.type==='table'&&column>=0&&column<table.columnWidths.length-1){
+          external.cancelBrush?.();const x=Number(grip.dataset.boundary),guide=node('div','','writer-column-guide');at(guide,x,0,PX,layout.pages[state.pageIndex]!.height);paper.append(guide);
+          resizeGesture={pointerId:event.pointerId,revision:host.snapshot().revision,tableId:table.id,column,width:table.columnWidths[column]!,start:event.clientX,x,scale:layout.pages[state.pageIndex]!.width/paper.getBoundingClientRect().width,delta:0,guide};paper.setPointerCapture(event.pointerId);if(!input.hidden)input.focus({preventScroll:true});return;
+        }
+      }
+      const hit=pointAt(event);if(!hit)return;move(hit.point,event.shiftKey,false,hit.x);dragging=true;paper.setPointerCapture(event.pointerId);if(!input.hidden)input.focus({preventScroll:true});});
   };
-  paper.onpointermove=event=>{if(!dragging||host.composing())return;const hit=pointAt(event);if(hit)try{move(hit.point,true,false,hit.x);}catch{/* Structural boundary: retain the last valid selection. */}};
-  paper.onpointerup=()=>{dragging=false;};paper.onpointercancel=()=>{dragging=false;};
+  function finishResize(commit:boolean):void{
+    const g=resizeGesture;if(!g)return;resizeGesture=undefined;g.guide.remove();if(paper.hasPointerCapture(g.pointerId))paper.releasePointerCapture(g.pointerId);
+    if(commit&&g.delta&&g.revision===host.snapshot().revision)safe(()=>{if(host.execute(resizeTableColumn(host.snapshot(),g.tableId,g.column,g.width+g.delta)))refresh(true);});
+  }
+  paper.onpointermove=event=>{
+    if(resizeGesture&&resizeGesture.pointerId===event.pointerId){
+      const g=resizeGesture;g.delta=Math.round((event.clientX-g.start)*g.scale/EMU_PER_TWIP)*EMU_PER_TWIP;g.guide.style.left=css(g.x+g.delta);return;
+    }
+    if(!dragging||host.composing())return;const hit=pointAt(event);if(hit)try{move(hit.point,true,false,hit.x);}catch{/* Structural boundary: retain the last valid selection. */}
+  };
+  paper.onpointerup=event=>{if(resizeGesture?.pointerId===event.pointerId){finishResize(true);return;}const selected=dragging;dragging=false;if(selected&&range&&!collapsed(range))external?.brush?.(range);};
+  paper.onpointercancel=()=>{dragging=false;finishResize(false);};paper.onlostpointercapture=()=>{dragging=false;finishResize(false);};
   paper.oncontextmenu=event=>{
     if(!external?.context||host.composing())return;event.preventDefault();safe(()=>{
       const hit=event.target===input?undefined:pointAt(event);
@@ -331,6 +360,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   input.oninput=event=>{if(host.composing()||(event as InputEvent).isComposing)return;const text=input.value;input.value='';if(text)safe(()=>replace(text));};
   input.onkeydown=event=>{
     if(host.composing()||event.isComposing||event.key==='Process')return;
+    if(event.key==='Escape'&&(resizeGesture||external?.cancelBrush?.())){event.preventDefault();finishResize(false);return;}
     if(contextMenuShortcut(event)&&external?.context){event.preventDefault();event.stopPropagation();external.context(input,contextAnchor(input));return;}
     if(event.ctrlKey||event.metaKey){
       if(event.key.toLowerCase()==='a'){event.preventDefault();safe(()=>{

@@ -2,6 +2,14 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerDragColumn": "Drag column boundary",
+    "writerFormatBrush": "Format brush",
+    "writerSelectParagraph": "Select paragraph",
+    "sheetHideRows": "Hide rows",
+    "sheetUnhideRows": "Unhide rows",
+    "sheetHideColumns": "Hide columns",
+    "sheetUnhideColumns": "Unhide columns",
+    "slideRenameObject": "Rename object",
     "sheetFillOverwrite": "Overwrite cells",
     "sheetFillOverwriteNote": "This fill will replace existing cell contents. Continue?",
     "slideHideObject": "Hide object",
@@ -154,6 +162,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerDragColumn": "拖动列边界",
+    "writerFormatBrush": "格式刷",
+    "writerSelectParagraph": "选择段落",
+    "sheetHideRows": "隐藏行",
+    "sheetUnhideRows": "取消隐藏行",
+    "sheetHideColumns": "隐藏列",
+    "sheetUnhideColumns": "取消隐藏列",
+    "slideRenameObject": "重命名对象",
     "sheetFillOverwrite": "覆盖单元格",
     "sheetFillOverwriteNote": "此次填充将替换已有单元格内容。是否继续？",
     "slideHideObject": "隐藏对象",
@@ -306,6 +322,14 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerDragColumn": "拖曳欄邊界",
+    "writerFormatBrush": "格式刷",
+    "writerSelectParagraph": "選取段落",
+    "sheetHideRows": "隱藏列",
+    "sheetUnhideRows": "取消隱藏列",
+    "sheetHideColumns": "隱藏欄",
+    "sheetUnhideColumns": "取消隱藏欄",
+    "slideRenameObject": "重新命名物件",
     "sheetFillOverwrite": "覆寫儲存格",
     "sheetFillOverwriteNote": "此次填滿將取代現有儲存格內容。是否繼續？",
     "slideHideObject": "隱藏物件",
@@ -458,6 +482,14 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerDragColumn": "列の境界をドラッグ",
+    "writerFormatBrush": "書式ブラシ",
+    "writerSelectParagraph": "段落を選択",
+    "sheetHideRows": "行を非表示",
+    "sheetUnhideRows": "行を再表示",
+    "sheetHideColumns": "列を非表示",
+    "sheetUnhideColumns": "列を再表示",
+    "slideRenameObject": "オブジェクト名の変更",
     "sheetFillOverwrite": "セルの上書き",
     "sheetFillOverwriteNote": "既存のセル内容が置き換えられます。続行しますか？",
     "slideHideObject": "オブジェクトを非表示",
@@ -610,6 +642,14 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerDragColumn": "열 경계 끌기",
+    "writerFormatBrush": "서식 브러시",
+    "writerSelectParagraph": "문단 선택",
+    "sheetHideRows": "행 숨기기",
+    "sheetUnhideRows": "행 숨기기 취소",
+    "sheetHideColumns": "열 숨기기",
+    "sheetUnhideColumns": "열 숨기기 취소",
+    "slideRenameObject": "개체 이름 바꾸기",
     "sheetFillOverwrite": "셀 덮어쓰기",
     "sheetFillOverwriteNote": "기존 셀 내용이 바뀝니다. 계속하시겠습니까?",
     "slideHideObject": "개체 숨기기",
@@ -762,6 +802,14 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerDragColumn": "Faire glisser la limite de colonne",
+    "writerFormatBrush": "Pinceau de format",
+    "writerSelectParagraph": "Sélectionner le paragraphe",
+    "sheetHideRows": "Masquer les lignes",
+    "sheetUnhideRows": "Afficher les lignes",
+    "sheetHideColumns": "Masquer les colonnes",
+    "sheetUnhideColumns": "Afficher les colonnes",
+    "slideRenameObject": "Renommer l’objet",
     "sheetFillOverwrite": "Remplacer les cellules",
     "sheetFillOverwriteNote": "Le remplissage remplacera le contenu existant. Continuer ?",
     "slideHideObject": "Masquer l’objet",
@@ -914,6 +962,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerDragColumn": "Spaltengrenze ziehen",
+    "writerFormatBrush": "Formatpinsel",
+    "writerSelectParagraph": "Absatz auswählen",
+    "sheetHideRows": "Zeilen ausblenden",
+    "sheetUnhideRows": "Zeilen einblenden",
+    "sheetHideColumns": "Spalten ausblenden",
+    "sheetUnhideColumns": "Spalten einblenden",
+    "slideRenameObject": "Objekt umbenennen",
     "sheetFillOverwrite": "Zellen überschreiben",
     "sheetFillOverwriteNote": "Die Füllung ersetzt vorhandene Zellinhalte. Fortfahren?",
     "slideHideObject": "Objekt ausblenden",
@@ -1066,6 +1122,14 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerDragColumn": "Arrastrar borde de columna",
+    "writerFormatBrush": "Pincel de formato",
+    "writerSelectParagraph": "Seleccionar párrafo",
+    "sheetHideRows": "Ocultar filas",
+    "sheetUnhideRows": "Mostrar filas",
+    "sheetHideColumns": "Ocultar columnas",
+    "sheetUnhideColumns": "Mostrar columnas",
+    "slideRenameObject": "Cambiar nombre del objeto",
     "sheetFillOverwrite": "Sobrescribir celdas",
     "sheetFillOverwriteNote": "El relleno reemplazará el contenido existente. ¿Continuar?",
     "slideHideObject": "Ocultar objeto",
@@ -1218,6 +1282,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerDragColumn": "Arrastar limite da coluna",
+    "writerFormatBrush": "Pincel de formatação",
+    "writerSelectParagraph": "Selecionar parágrafo",
+    "sheetHideRows": "Ocultar linhas",
+    "sheetUnhideRows": "Reexibir linhas",
+    "sheetHideColumns": "Ocultar colunas",
+    "sheetUnhideColumns": "Reexibir colunas",
+    "slideRenameObject": "Renomear objeto",
     "sheetFillOverwrite": "Sobrescrever células",
     "sheetFillOverwriteNote": "O preenchimento substituirá o conteúdo existente. Continuar?",
     "slideHideObject": "Ocultar objeto",
@@ -1370,6 +1442,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerDragColumn": "Перетащить границу столбца",
+    "writerFormatBrush": "Кисть форматирования",
+    "writerSelectParagraph": "Выбрать абзац",
+    "sheetHideRows": "Скрыть строки",
+    "sheetUnhideRows": "Показать строки",
+    "sheetHideColumns": "Скрыть столбцы",
+    "sheetUnhideColumns": "Показать столбцы",
+    "slideRenameObject": "Переименовать объект",
     "sheetFillOverwrite": "Перезаписать ячейки",
     "sheetFillOverwriteNote": "Заполнение заменит существующее содержимое. Продолжить?",
     "slideHideObject": "Скрыть объект",
@@ -1522,6 +1602,14 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerDragColumn": "Trascina bordo colonna",
+    "writerFormatBrush": "Pennello formato",
+    "writerSelectParagraph": "Seleziona paragrafo",
+    "sheetHideRows": "Nascondi righe",
+    "sheetUnhideRows": "Mostra righe",
+    "sheetHideColumns": "Nascondi colonne",
+    "sheetUnhideColumns": "Mostra colonne",
+    "slideRenameObject": "Rinomina oggetto",
     "sheetFillOverwrite": "Sovrascrivi celle",
     "sheetFillOverwriteNote": "Il riempimento sostituirà i contenuti esistenti. Continuare?",
     "slideHideObject": "Nascondi oggetto",
@@ -1674,6 +1762,14 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerDragColumn": "اسحب حد العمود",
+    "writerFormatBrush": "فرشاة التنسيق",
+    "writerSelectParagraph": "تحديد الفقرة",
+    "sheetHideRows": "إخفاء الصفوف",
+    "sheetUnhideRows": "إظهار الصفوف",
+    "sheetHideColumns": "إخفاء الأعمدة",
+    "sheetUnhideColumns": "إظهار الأعمدة",
+    "slideRenameObject": "إعادة تسمية الكائن",
     "sheetFillOverwrite": "استبدال الخلايا",
     "sheetFillOverwriteNote": "سيستبدل التعبئة محتوى الخلايا الحالي. هل تريد المتابعة؟",
     "slideHideObject": "إخفاء الكائن",
@@ -1826,6 +1922,14 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerDragColumn": "גרור את גבול העמודה",
+    "writerFormatBrush": "מברשת עיצוב",
+    "writerSelectParagraph": "בחר פסקה",
+    "sheetHideRows": "הסתר שורות",
+    "sheetUnhideRows": "הצג שורות",
+    "sheetHideColumns": "הסתר עמודות",
+    "sheetUnhideColumns": "הצג עמודות",
+    "slideRenameObject": "שנה שם אובייקט",
     "sheetFillOverwrite": "דריסת תאים",
     "sheetFillOverwriteNote": "המילוי יחליף את התוכן הקיים. להמשיך?",
     "slideHideObject": "הסתר אובייקט",
@@ -1978,6 +2082,14 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerDragColumn": "स्तंभ सीमा खींचें",
+    "writerFormatBrush": "स्वरूप ब्रश",
+    "writerSelectParagraph": "अनुच्छेद चुनें",
+    "sheetHideRows": "पंक्तियाँ छिपाएँ",
+    "sheetUnhideRows": "पंक्तियाँ दिखाएँ",
+    "sheetHideColumns": "स्तंभ छिपाएँ",
+    "sheetUnhideColumns": "स्तंभ दिखाएँ",
+    "slideRenameObject": "ऑब्जेक्ट का नाम बदलें",
     "sheetFillOverwrite": "सेल अधिलेखित करें",
     "sheetFillOverwriteNote": "भरने से मौजूदा सेल सामग्री बदल जाएगी। जारी रखें?",
     "slideHideObject": "ऑब्जेक्ट छिपाएँ",
@@ -2130,6 +2242,14 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerDragColumn": "ลากขอบคอลัมน์",
+    "writerFormatBrush": "แปรงรูปแบบ",
+    "writerSelectParagraph": "เลือกย่อหน้า",
+    "sheetHideRows": "ซ่อนแถว",
+    "sheetUnhideRows": "แสดงแถว",
+    "sheetHideColumns": "ซ่อนคอลัมน์",
+    "sheetUnhideColumns": "แสดงคอลัมน์",
+    "slideRenameObject": "เปลี่ยนชื่อวัตถุ",
     "sheetFillOverwrite": "เขียนทับเซลล์",
     "sheetFillOverwriteNote": "การเติมจะเปลี่ยนเนื้อหาเซลล์ที่มีอยู่ ดำเนินการต่อหรือไม่?",
     "slideHideObject": "ซ่อนวัตถุ",
@@ -2282,6 +2402,14 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerDragColumn": "Kéo ranh giới cột",
+    "writerFormatBrush": "Cọ định dạng",
+    "writerSelectParagraph": "Chọn đoạn văn",
+    "sheetHideRows": "Ẩn hàng",
+    "sheetUnhideRows": "Hiện hàng",
+    "sheetHideColumns": "Ẩn cột",
+    "sheetUnhideColumns": "Hiện cột",
+    "slideRenameObject": "Đổi tên đối tượng",
     "sheetFillOverwrite": "Ghi đè ô",
     "sheetFillOverwriteNote": "Thao tác điền sẽ thay thế nội dung hiện có. Tiếp tục?",
     "slideHideObject": "Ẩn đối tượng",
@@ -2434,6 +2562,14 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerDragColumn": "Seret batas kolom",
+    "writerFormatBrush": "Kuas format",
+    "writerSelectParagraph": "Pilih paragraf",
+    "sheetHideRows": "Sembunyikan baris",
+    "sheetUnhideRows": "Tampilkan baris",
+    "sheetHideColumns": "Sembunyikan kolom",
+    "sheetUnhideColumns": "Tampilkan kolom",
+    "slideRenameObject": "Ganti nama objek",
     "sheetFillOverwrite": "Timpa sel",
     "sheetFillOverwriteNote": "Pengisian akan mengganti isi sel yang ada. Lanjutkan?",
     "slideHideObject": "Sembunyikan objek",
@@ -2586,6 +2722,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerDragColumn": "Seret sempadan lajur",
+    "writerFormatBrush": "Berus format",
+    "writerSelectParagraph": "Pilih perenggan",
+    "sheetHideRows": "Sembunyikan baris",
+    "sheetUnhideRows": "Paparkan baris",
+    "sheetHideColumns": "Sembunyikan lajur",
+    "sheetUnhideColumns": "Paparkan lajur",
+    "slideRenameObject": "Namakan semula objek",
     "sheetFillOverwrite": "Tulis ganti sel",
     "sheetFillOverwriteNote": "Pengisian akan menggantikan kandungan sel sedia ada. Teruskan?",
     "slideHideObject": "Sembunyikan objek",
@@ -2738,6 +2882,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerDragColumn": "Sütun sınırını sürükle",
+    "writerFormatBrush": "Biçim fırçası",
+    "writerSelectParagraph": "Paragrafı seç",
+    "sheetHideRows": "Satırları gizle",
+    "sheetUnhideRows": "Satırları göster",
+    "sheetHideColumns": "Sütunları gizle",
+    "sheetUnhideColumns": "Sütunları göster",
+    "slideRenameObject": "Nesneyi yeniden adlandır",
     "sheetFillOverwrite": "Hücrelerin üzerine yaz",
     "sheetFillOverwriteNote": "Doldurma mevcut hücre içeriğini değiştirecek. Devam edilsin mi?",
     "slideHideObject": "Nesneyi gizle",
@@ -2890,6 +3042,14 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerDragColumn": "Kolomgrens slepen",
+    "writerFormatBrush": "Opmaakpenseel",
+    "writerSelectParagraph": "Alinea selecteren",
+    "sheetHideRows": "Rijen verbergen",
+    "sheetUnhideRows": "Rijen zichtbaar maken",
+    "sheetHideColumns": "Kolommen verbergen",
+    "sheetUnhideColumns": "Kolommen zichtbaar maken",
+    "slideRenameObject": "Object hernoemen",
     "sheetFillOverwrite": "Cellen overschrijven",
     "sheetFillOverwriteNote": "Het vullen vervangt bestaande celinhoud. Doorgaan?",
     "slideHideObject": "Object verbergen",
@@ -3042,6 +3202,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerDragColumn": "Przeciągnij granicę kolumny",
+    "writerFormatBrush": "Pędzel formatowania",
+    "writerSelectParagraph": "Zaznacz akapit",
+    "sheetHideRows": "Ukryj wiersze",
+    "sheetUnhideRows": "Odkryj wiersze",
+    "sheetHideColumns": "Ukryj kolumny",
+    "sheetUnhideColumns": "Odkryj kolumny",
+    "slideRenameObject": "Zmień nazwę obiektu",
     "sheetFillOverwrite": "Zastąp komórki",
     "sheetFillOverwriteNote": "Wypełnianie zastąpi istniejącą zawartość. Kontynuować?",
     "slideHideObject": "Ukryj obiekt",
@@ -3194,6 +3362,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerDragColumn": "Перетягнути межу стовпця",
+    "writerFormatBrush": "Пензель форматування",
+    "writerSelectParagraph": "Вибрати абзац",
+    "sheetHideRows": "Приховати рядки",
+    "sheetUnhideRows": "Показати рядки",
+    "sheetHideColumns": "Приховати стовпці",
+    "sheetUnhideColumns": "Показати стовпці",
+    "slideRenameObject": "Перейменувати об’єкт",
     "sheetFillOverwrite": "Перезаписати клітинки",
     "sheetFillOverwriteNote": "Заповнення замінить наявний вміст. Продовжити?",
     "slideHideObject": "Приховати об’єкт",

@@ -449,6 +449,21 @@ export function setDimensions(snapshot:DocumentSnapshot, sheetId:string, axis:Ax
   for (let i = start; i < start + count; i++) values[String(i)] = { ...values[String(i)], ...dimension };
   return edit(snapshot, [{ op: "set", path: ["sheets", index, axis], value: values }]);
 }
+/** Change hidden dimensions atomically, preserving stored size and content.
+ * Exposing existing hidden dimensions does not require dense writes. */
+export function setSheetDimensionsHidden(snapshot:DocumentSnapshot,sheetId:string,axis:Axis,start:number,count:number,hidden:boolean,maximum:number):DocumentCommand{
+ const index=sheetIndex(snapshot,sheetId),sheet=book(snapshot).sheets[index]!,limit=axis==='rows'?1048576:16384;
+ assert(typeof hidden==='boolean'&&Number.isSafeInteger(maximum)&&maximum>=1&&maximum<=limit,'invalid','Invalid native dimension limit');
+ assert(Number.isSafeInteger(start)&&Number.isSafeInteger(count)&&start>=1&&count>=1&&start+count-1<=maximum,'invalid','Invalid dimension selection');
+ const old=sheet[axis],values={...old};
+ if(hidden){
+  assert(count<=100000,'limit','Hidden dimension edit exceeds budget');
+  const outside=Object.entries(old).filter(([key,d])=>d.hidden&&Number(key)<=maximum&&(Number(key)<start||Number(key)>=start+count)).length;
+  assert(outside+count<maximum,'invalid','At least one dimension must remain visible');
+  for(let i=start;i<start+count;i++)values[String(i)]={...values[String(i)],hidden:true};
+ }else for(const [key,d]of Object.entries(old))if(d.hidden&&Number(key)>=start&&Number(key)<start+count){const {hidden,...rest}=d;if(Object.keys(rest).length)values[key]=rest;else delete values[key];}
+ return edit(snapshot,[{op:'set',path:['sheets',index,axis],value:values}]);
+}
 /** Extend a rectangular seed along one axis, repeating full seed cells and
  * shifting relative formulas. A one-dimensional two-or-more-number arithmetic
  * seed extends its series. Nonblank destinations require explicit confirmation.

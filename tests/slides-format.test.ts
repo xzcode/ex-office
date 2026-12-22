@@ -181,7 +181,7 @@ test('PPTX nested groups, crop, flips, default presets, styled connectors and me
  ]}]}];
  const input=writeSlidesPptx(d),opened=openSlidesPptx(input,d.documentId).document;
  const source=Array.from(walkSlideShapes(d.slides[0]!.shapes)),actual=Array.from(walkSlideShapes(opened.slides[0]!.shapes));
- assert.equal(actual.length,source.length);for(const [i,s] of actual.entries()){const {id:ignored,...value}=s;const {id:ignored2,...expected}=source[i]!;if(s.type==='group'){assert.equal(s.type,expected.type);assert.deepEqual(s.geometry,expected.geometry);assert.deepEqual(s.childSpace,(source[i] as Extract<Shape,{type:'group'}>).childSpace);}else assert.deepEqual(value,expected);}
+ assert.equal(actual.length,source.length);for(const [i,s] of actual.entries()){const {id:ignored,name,...value}=s;const {id:ignored2,...expected}=source[i]!;assert.equal(name,expected.name??ignored2);if(s.type==='group'){assert.equal(s.type,expected.type);assert.deepEqual(s.geometry,expected.geometry);assert.deepEqual(s.childSpace,(source[i] as Extract<Shape,{type:'group'}>).childSpace);}else assert.deepEqual(value,expected);}
  assert.equal(Object.keys(opened.resources).length,1);assert.equal(opened.resources[asset.id]!.sha256,asset.sha256);assert.throws(()=>writeLegacyPpt(opened),fail('unsupported'));
  assert.deepEqual(saveSlidesPptx(input,opened),input);
  const picture=actual.find(s=>s.type==='image') as Extract<Shape,{type:'image'}>;picture.crop={left:10000,right:10000,top:0,bottom:0};
