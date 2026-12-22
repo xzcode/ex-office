@@ -49,7 +49,7 @@ export async function verifyM20Slides(page){
  assert.deepEqual(before,canvas.slice().reverse(),'Selection pane follows the front-to-back stacking order');
  await list.last().click();assert.equal(await list.last().getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('#slide-selection-pane').isVisible(),true);
- await list.first().click({modifiers:['Control']});assert.equal(await list.filter({has:page.locator('small')}).count()>=1,true);
+ await list.first().click({modifiers:[process.platform==='darwin'?'Meta':'Control']});assert.equal(await list.filter({has:page.locator('small')}).count()>=1,true);
  assert.equal(await pane.locator('[data-selection-shape][aria-pressed=true]').count(),2);
  await list.last().click();await page.locator('#slide-selection-forward').click();
  const changed=await ids();assert.deepEqual(changed,[before[0],before[1],before[3],before[2]]);

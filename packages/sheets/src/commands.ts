@@ -449,6 +449,40 @@ export function setDimensions(snapshot:DocumentSnapshot, sheetId:string, axis:Ax
   for (let i = start; i < start + count; i++) values[String(i)] = { ...values[String(i)], ...dimension };
   return edit(snapshot, [{ op: "set", path: ["sheets", index, axis], value: values }]);
 }
+/** Extend a rectangular seed along one axis, repeating full seed cells and
+ * shifting relative formulas. A one-dimensional two-or-more-number arithmetic
+ * seed extends its series. Never overwrite nonblank cells without a distinct
+ * explicit editing operation. No hidden/merged/table/filter fill. */
+export function extendCellFill(snapshot:DocumentSnapshot,sheetId:string,seed:CellRange,expanded:CellRange):DocumentCommand{
+ assertCellRange(seed,100000);assertCellRange(expanded,100000);
+ const vertical=expanded.row===seed.row&&expanded.column===seed.column&&expanded.columnCount===seed.columnCount&&expanded.rowCount>seed.rowCount;
+ const horizontal=expanded.row===seed.row&&expanded.column===seed.column&&expanded.rowCount===seed.rowCount&&expanded.columnCount>seed.columnCount;
+ assert(vertical||horizontal,'invalid','Extend the seed down or right along one axis');
+ const sheet=book(snapshot).sheets[sheetIndex(snapshot,sheetId)]!;
+ assert(!sheet.autoFilter?.criteria.length&&!sheet.merges.some(m=>overlap(m,expanded))&&!sheet.tables?.some(t=>overlap(t.range,expanded)),'unsupported','Fill requires an ordinary unmerged, unfiltered range');
+ assert(!Object.entries(sheet.rows).some(([r,d])=>d.hidden&&Number(r)>=expanded.row&&Number(r)<expanded.row+expanded.rowCount)&&!Object.entries(sheet.columns).some(([c,d])=>d.hidden&&Number(c)>=expanded.column&&Number(c)<expanded.column+expanded.columnCount),'unsupported','Fill cannot cross hidden rows or columns');
+ const count=vertical?seed.rowCount:seed.columnCount,cross=vertical?seed.columnCount:seed.rowCount;
+ let series:{start:number;step:number}|undefined;
+ if(cross===1&&count>=2){
+  const values=Array.from({length:count},(_,i)=>sheet.cells[cellKey(seed.row+(vertical?i:0),seed.column+(horizontal?i:0))]?.value);
+  if(values.every(v=>v?.kind==='number')){
+   const numbers=values.map(v=>(v as {value:number}).value),start=numbers[0]!,step=numbers[1]!-start;
+   if(Number.isFinite(step)&&numbers.every((v,i)=>Math.abs(v-(start+i*step))<=Math.max(1,Math.abs(v))*1e-12))series={start,step};
+  }
+ }
+ const edits:CellEdit[]=[];
+ for(let r=expanded.row;r<expanded.row+expanded.rowCount;r++)for(let c=expanded.column;c<expanded.column+expanded.columnCount;c++){
+  if(inside(seed,r,c))continue;
+  const old=sheet.cells[cellKey(r,c)];
+  assert(!old||old.value.kind==='blank','conflict','Fill would overwrite existing data');
+  const offset=vertical?r-seed.row:c-seed.column,sr=vertical?seed.row+offset%count:r,sc=horizontal?seed.column+offset%count:c,source=sheet.cells[cellKey(sr,sc)];
+  let cell=source?cloneData(source) as Cell:null;
+  if(series){const value=series.start+offset*series.step;assert(Number.isFinite(value),'invalid','Series overflow');cell={...(cell??{}),value:{kind:'number',value}};}
+  else if(cell?.value.kind==='formula')cell={...cell,value:{kind:'formula',source:shiftFormula(cell.value.source,r-sr,c-sc)}};
+  edits.push({row:r,column:c,cell});
+ }
+ return setCells(snapshot,sheetId,edits);
+}
 export function fillCells(snapshot:DocumentSnapshot, sheetId:string, range:CellRange, direction:"down"|"right"):DocumentCommand {
   assertCellRange(range, 1e5);
   const index = sheetIndex(snapshot, sheetId), sheet = book(snapshot).sheets[index];

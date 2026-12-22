@@ -277,6 +277,8 @@
       "acceptance": "桌面主题与标签",
       "status": "implemented",
       "evidence": [
+        "docs/M21-M24-OFFICE-INTERACTION.md",
+        "scripts/m21-m24-interaction-check.mjs",
         "docs/M20-OFFICE-ESSENTIALS.md",
         "scripts/m20-office-essentials-check.mjs",
         "docs/verification/m1/report.json",
@@ -662,6 +664,7 @@
       "acceptance": "表格、图片及输入",
       "status": "implemented",
       "evidence": [
+        "scripts/m21-m24-interaction-check.mjs",
         "tests/m20-office-essentials.test.ts",
         "scripts/m20-office-essentials-check.mjs",
         "docs/M2-WRITER.md",
@@ -1153,6 +1156,7 @@
       "acceptance": "引用及增量重算",
       "status": "implemented",
       "evidence": [
+        "tests/m21-m24-interaction.test.ts",
         "tests/m20-office-essentials.test.ts",
         "tests/sheets-calculation-recovery.test.ts",
         "tests/sheets-commands-recovery.test.ts",
@@ -1223,6 +1227,7 @@
       "acceptance": "幻灯片场景和编辑",
       "status": "implemented",
       "evidence": [
+        "tests/m21-m24-interaction.test.ts",
         "scripts/m20-office-essentials-check.mjs",
         "docs/M4-SLIDES-PDF.md",
         "tests/slides-editor.test.ts"
