@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument,DocumentSession,cloneData,writerEffectiveStyle,resolveTextStyle,validateWriterAuthoredStyle,type WriterDocument,type Paragraph} from '@office-ex/core';
-import {createWriterStyleFromSelection,applyWriterParagraphStyle,setCharacterNamedStyle,formatWriterRange,locateParagraph,type WriterRange} from '@office-ex/writer';
+import {createWriterStyleFromSelection,renameWriterCustomStyle,updateWriterCustomStyle,deleteWriterCustomStyle,applyWriterParagraphStyle,setCharacterNamedStyle,formatWriterRange,locateParagraph,type WriterRange} from '@office-ex/writer';
 import {writeWriterDocx,openWriterDocx,saveWriterDocx,openOpc,writeZip} from '@office-ex/ooxml';
 import {writeLegacyDoc} from '@office-ex/format-service';
 import {styledFixture,alterPart} from './writer-styled-fixture.js';
@@ -94,4 +94,45 @@ test('M16.4 a still-live fresh model can add its first native style after saving
  const reopened=openWriterDocx(saveWriterDocx(source,model(s)),d.documentId,d.title);
  assert.deepEqual(reopened.document.defaultTextStyle,model(s).defaultTextStyle);
  assert.equal((reopened.document.sections[0]!.blocks[1] as Paragraph).styleId,'OexStyle-AfterSave');
+});
+
+test('M16 custom style rename, selection update and unused delete persist on a reopened native DOCX',()=>{
+ const d=document(),s=new DocumentSession(d),id='OexStyle-Managed',unused='OexStyle-Unused';
+ s.execute(createWriterStyleFromSelection(s.snapshot(),range('p1',0,5),id,'Managed','paragraph'));
+ s.execute(createWriterStyleFromSelection(s.snapshot(),range('p2',0,4),unused,'Unused','character'));
+ s.execute(applyWriterParagraphStyle(s.snapshot(),range('p2',0,4),id,true));
+ const original=writeWriterDocx(model(s)),source=openWriterDocx(original,d.documentId,d.title),q=new DocumentSession(source.document,{saved:true}),before=q.snapshot();
+ assert.equal(model(q).styles[id]?.writerCustom,true);
+ assert.equal(model(q).styles[unused]?.writerCustom,true);
+ assert.throws(()=>deleteWriterCustomStyle(q.snapshot(),id));
+ q.execute(renameWriterCustomStyle(q.snapshot(),id,'Renamed heading'));
+ q.execute(formatWriterRange(q.snapshot(),range(para(q,0).id,0,5),{fontSize:381000},'new-format'));
+ q.execute(updateWriterCustomStyle(q.snapshot(),range(para(q,0).id,0,5),id));
+ q.execute(deleteWriterCustomStyle(q.snapshot(),unused));
+ assert.equal(writerEffectiveStyle(model(q),para(q,1)).fontSize,381000);
+ const output=saveWriterDocx(source,model(q)),reopened=openWriterDocx(output,d.documentId,d.title);
+ assert.equal(reopened.document.styles[id]?.name,'Renamed heading');assert.equal(reopened.document.styles[id]?.properties.fontSize,381000);
+ assert.equal(reopened.document.styles[id]?.writerCustom,true);assert.equal(reopened.document.styles[unused],undefined);
+ const a=openOpc(original),b=openOpc(output);
+ for(const [path,data]of a.parts)if(path!==a.mainPart&&!path.includes('styles-oex.xml'))assert.deepEqual(b.parts.get(path),data,path);
+ assert.deepEqual(saveWriterDocx(reopened,reopened.document),output);
+ for(let i=0;i<4;i++)q.undo();
+ assert.deepEqual(q.snapshot().document,before.document);
+});
+test('M16 managed-style capability is reconstructed from native XML, not trusted from an ID prefix',()=>{
+ const s=new DocumentSession(document()),id='OexStyle-Test';
+ s.execute(createWriterStyleFromSelection(s.snapshot(),range('p1',0,5),id,'Candidate','paragraph'));
+ const bytes=writeWriterDocx(model(s)),part=openOpc(bytes).relationships.get('word/document.xml')!.find(r=>r.type.endsWith('/styles'))!.targetPart!;
+ for(const alter of [
+  (xml:string)=>xml.replace('</w:style>','<w:qFormat/></w:style>'),
+  (xml:string)=>xml.replace('</w:styles>','<w:style w:type="paragraph" w:styleId="ExternalChild"><w:name w:val="External child"/><w:basedOn w:val="'+id+'"/><w:pPr><w:tabs/></w:pPr></w:style></w:styles>')
+ ]){
+  const changed=alterPart(bytes,part,alter),source=openWriterDocx(changed,'managed-protection','Protection'),q=new DocumentSession(source.document);
+  assert.equal(model(q).styles[id]?.writerCustom,undefined);
+  assert.throws(()=>renameWriterCustomStyle(q.snapshot(),id,'Unsafe'));
+  assert.throws(()=>deleteWriterCustomStyle(q.snapshot(),id));
+  const tampered=cloneData(model(q));tampered.styles[id]!.name='Unsafe';tampered.styles[id]!.writerCustom=true;
+  assert.throws(()=>saveWriterDocx(source,tampered));
+  assert.deepEqual(saveWriterDocx(source,source.document),changed);
+ }
 });

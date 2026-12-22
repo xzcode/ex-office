@@ -2,6 +2,11 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerManageStyles": "Manage styles",
+    "writerRenameStyle": "Rename style",
+    "writerUpdateStyle": "Update from selection",
+    "writerDeleteUnusedStyle": "Delete unused style",
+    "writerManageStylesNote": "Only verified custom styles can be changed. Styles in use cannot be deleted.",
     "writerCreateStyle": "Create style",
     "writerStyleName": "Style name",
     "writerCreateStyleNote": "Save the first selected text and paragraph's supported formatting as a reusable style. Direct-only decorations are excluded.",
@@ -97,6 +102,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerManageStyles": "管理样式",
+    "writerRenameStyle": "重命名样式",
+    "writerUpdateStyle": "从选区更新",
+    "writerDeleteUnusedStyle": "删除未使用样式",
+    "writerManageStylesNote": "仅可修改经过验证的自定义样式，使用中的样式不可删除。",
     "writerCreateStyle": "新建样式",
     "writerStyleName": "样式名称",
     "writerCreateStyleNote": "将首个选中文字及段落的受支持格式保存为可复用样式，不包含仅限直接格式的装饰。",
@@ -192,6 +202,11 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerManageStyles": "管理樣式",
+    "writerRenameStyle": "重新命名樣式",
+    "writerUpdateStyle": "從選取範圍更新",
+    "writerDeleteUnusedStyle": "刪除未使用樣式",
+    "writerManageStylesNote": "僅可修改經驗證的自訂樣式，使用中的樣式不可刪除。",
     "writerCreateStyle": "新增樣式",
     "writerStyleName": "樣式名稱",
     "writerCreateStyleNote": "將首個選取文字及段落支援的格式儲存為可重複使用的樣式，不包含僅限直接格式的裝飾。",
@@ -287,6 +302,11 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerManageStyles": "スタイル管理",
+    "writerRenameStyle": "スタイル名の変更",
+    "writerUpdateStyle": "選択範囲から更新",
+    "writerDeleteUnusedStyle": "未使用スタイルを削除",
+    "writerManageStylesNote": "検証済みのカスタムスタイルのみ変更できます。使用中のスタイルは削除できません。",
     "writerCreateStyle": "スタイルの作成",
     "writerStyleName": "スタイル名",
     "writerCreateStyleNote": "選択した先頭の文字と段落の対応書式を再利用可能なスタイルとして保存します。直接書式専用の装飾は除きます。",
@@ -382,6 +402,11 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerManageStyles": "스타일 관리",
+    "writerRenameStyle": "스타일 이름 변경",
+    "writerUpdateStyle": "선택 영역에서 업데이트",
+    "writerDeleteUnusedStyle": "미사용 스타일 삭제",
+    "writerManageStylesNote": "검증된 사용자 지정 스타일만 변경할 수 있으며 사용 중인 스타일은 삭제할 수 없습니다.",
     "writerCreateStyle": "스타일 만들기",
     "writerStyleName": "스타일 이름",
     "writerCreateStyleNote": "선택한 첫 텍스트와 문단의 지원 서식을 재사용할 스타일로 저장합니다. 직접 서식 전용 장식은 제외됩니다.",
@@ -477,6 +502,11 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerManageStyles": "Gérer les styles",
+    "writerRenameStyle": "Renommer le style",
+    "writerUpdateStyle": "Mettre à jour depuis la sélection",
+    "writerDeleteUnusedStyle": "Supprimer le style inutilisé",
+    "writerManageStylesNote": "Seuls les styles personnalisés vérifiés peuvent être modifiés. Les styles utilisés ne peuvent pas être supprimés.",
     "writerCreateStyle": "Créer un style",
     "writerStyleName": "Nom du style",
     "writerCreateStyleNote": "Enregistre les formats pris en charge du premier texte et paragraphe sélectionnés. Les décorations directes seules sont exclues.",
@@ -572,6 +602,11 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerManageStyles": "Formatvorlagen verwalten",
+    "writerRenameStyle": "Vorlage umbenennen",
+    "writerUpdateStyle": "Aus Auswahl aktualisieren",
+    "writerDeleteUnusedStyle": "Unbenutzte Vorlage löschen",
+    "writerManageStylesNote": "Nur geprüfte benutzerdefinierte Vorlagen können geändert werden. Verwendete Vorlagen bleiben erhalten.",
     "writerCreateStyle": "Formatvorlage erstellen",
     "writerStyleName": "Name der Formatvorlage",
     "writerCreateStyleNote": "Speichert unterstützte Formatierungen der ersten Textauswahl und des Absatzes. Nur direkt verfügbare Dekorationen sind ausgeschlossen.",
@@ -667,6 +702,11 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerManageStyles": "Administrar estilos",
+    "writerRenameStyle": "Cambiar nombre del estilo",
+    "writerUpdateStyle": "Actualizar desde selección",
+    "writerDeleteUnusedStyle": "Eliminar estilo sin uso",
+    "writerManageStylesNote": "Solo se pueden cambiar estilos personalizados verificados. Los estilos en uso no se pueden eliminar.",
     "writerCreateStyle": "Crear estilo",
     "writerStyleName": "Nombre del estilo",
     "writerCreateStyleNote": "Guarda el formato compatible del primer texto y párrafo seleccionados como estilo reutilizable. Excluye decoraciones de formato directo.",
@@ -762,6 +802,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerManageStyles": "Gerenciar estilos",
+    "writerRenameStyle": "Renomear estilo",
+    "writerUpdateStyle": "Atualizar da seleção",
+    "writerDeleteUnusedStyle": "Excluir estilo não usado",
+    "writerManageStylesNote": "Apenas estilos personalizados verificados podem ser alterados. Estilos em uso não podem ser excluídos.",
     "writerCreateStyle": "Criar estilo",
     "writerStyleName": "Nome do estilo",
     "writerCreateStyleNote": "Salva a formatação compatível do primeiro texto e parágrafo selecionados como estilo reutilizável. Exclui decorações apenas diretas.",
@@ -857,6 +902,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerManageStyles": "Управление стилями",
+    "writerRenameStyle": "Переименовать стиль",
+    "writerUpdateStyle": "Обновить из выделения",
+    "writerDeleteUnusedStyle": "Удалить неиспользуемый стиль",
+    "writerManageStylesNote": "Изменять можно только проверенные пользовательские стили. Используемые стили нельзя удалить.",
     "writerCreateStyle": "Создать стиль",
     "writerStyleName": "Имя стиля",
     "writerCreateStyleNote": "Сохраняет поддерживаемое форматирование первого выделенного текста и абзаца для повторного использования. Только прямое оформление исключено.",
@@ -952,6 +1002,11 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerManageStyles": "Gestisci stili",
+    "writerRenameStyle": "Rinomina stile",
+    "writerUpdateStyle": "Aggiorna da selezione",
+    "writerDeleteUnusedStyle": "Elimina stile inutilizzato",
+    "writerManageStylesNote": "Solo gli stili personalizzati verificati possono essere modificati. Gli stili in uso non possono essere eliminati.",
     "writerCreateStyle": "Crea stile",
     "writerStyleName": "Nome dello stile",
     "writerCreateStyleNote": "Salva la formattazione supportata del primo testo e paragrafo selezionati. Esclude le decorazioni solo dirette.",
@@ -1047,6 +1102,11 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerManageStyles": "إدارة الأنماط",
+    "writerRenameStyle": "إعادة تسمية النمط",
+    "writerUpdateStyle": "تحديث من التحديد",
+    "writerDeleteUnusedStyle": "حذف النمط غير المستخدم",
+    "writerManageStylesNote": "يمكن تغيير الأنماط المخصصة المتحقق منها فقط. لا يمكن حذف الأنماط المستخدمة.",
     "writerCreateStyle": "إنشاء نمط",
     "writerStyleName": "اسم النمط",
     "writerCreateStyleNote": "يحفظ التنسيق المدعوم لأول نص وفقرة محددين كنمط قابل لإعادة الاستخدام. يستثني الزخارف المباشرة فقط.",
@@ -1142,6 +1202,11 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerManageStyles": "ניהול סגנונות",
+    "writerRenameStyle": "שינוי שם סגנון",
+    "writerUpdateStyle": "עדכון מהבחירה",
+    "writerDeleteUnusedStyle": "מחיקת סגנון שאינו בשימוש",
+    "writerManageStylesNote": "ניתן לשנות רק סגנונות מותאמים אישית שאומתו. אין למחוק סגנונות בשימוש.",
     "writerCreateStyle": "יצירת סגנון",
     "writerStyleName": "שם הסגנון",
     "writerCreateStyleNote": "שמירת העיצוב הנתמך של הטקסט והפסקה הראשונים שנבחרו כסגנון לשימוש חוזר. עיטורים ישירים בלבד אינם נכללים.",
@@ -1237,6 +1302,11 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerManageStyles": "शैलियाँ प्रबंधित करें",
+    "writerRenameStyle": "शैली का नाम बदलें",
+    "writerUpdateStyle": "चयन से अद्यतन करें",
+    "writerDeleteUnusedStyle": "अप्रयुक्त शैली हटाएँ",
+    "writerManageStylesNote": "केवल सत्यापित कस्टम शैलियाँ बदली जा सकती हैं। उपयोग में आने वाली शैलियाँ नहीं हटाई जा सकतीं।",
     "writerCreateStyle": "शैली बनाएँ",
     "writerStyleName": "शैली का नाम",
     "writerCreateStyleNote": "पहले चयनित पाठ और अनुच्छेद का समर्थित स्वरूप पुनः उपयोग के लिए सहेजें। केवल प्रत्यक्ष सजावट शामिल नहीं है।",
@@ -1332,6 +1402,11 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerManageStyles": "จัดการสไตล์",
+    "writerRenameStyle": "เปลี่ยนชื่อสไตล์",
+    "writerUpdateStyle": "อัปเดตจากส่วนที่เลือก",
+    "writerDeleteUnusedStyle": "ลบสไตล์ที่ไม่ได้ใช้",
+    "writerManageStylesNote": "แก้ไขได้เฉพาะสไตล์กำหนดเองที่ตรวจสอบแล้ว ไม่สามารถลบสไตล์ที่ใช้งานอยู่ได้",
     "writerCreateStyle": "สร้างสไตล์",
     "writerStyleName": "ชื่อสไตล์",
     "writerCreateStyleNote": "บันทึกรูปแบบที่รองรับของข้อความและย่อหน้าแรกที่เลือกเป็นสไตล์ที่ใช้ซ้ำได้ ไม่รวมการตกแต่งโดยตรงเท่านั้น",
@@ -1427,6 +1502,11 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerManageStyles": "Quản lý kiểu",
+    "writerRenameStyle": "Đổi tên kiểu",
+    "writerUpdateStyle": "Cập nhật từ vùng chọn",
+    "writerDeleteUnusedStyle": "Xóa kiểu chưa dùng",
+    "writerManageStylesNote": "Chỉ có thể sửa kiểu tùy chỉnh đã xác minh. Không thể xóa kiểu đang dùng.",
     "writerCreateStyle": "Tạo kiểu",
     "writerStyleName": "Tên kiểu",
     "writerCreateStyleNote": "Lưu định dạng được hỗ trợ của văn bản và đoạn đầu tiên được chọn thành kiểu dùng lại. Không gồm trang trí chỉ áp dụng trực tiếp.",
@@ -1522,6 +1602,11 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerManageStyles": "Kelola gaya",
+    "writerRenameStyle": "Ubah nama gaya",
+    "writerUpdateStyle": "Perbarui dari pilihan",
+    "writerDeleteUnusedStyle": "Hapus gaya tidak terpakai",
+    "writerManageStylesNote": "Hanya gaya kustom terverifikasi yang dapat diubah. Gaya yang digunakan tidak dapat dihapus.",
     "writerCreateStyle": "Buat gaya",
     "writerStyleName": "Nama gaya",
     "writerCreateStyleNote": "Simpan format yang didukung dari teks dan paragraf pertama yang dipilih sebagai gaya yang dapat digunakan ulang. Dekorasi langsung saja tidak disertakan.",
@@ -1617,6 +1702,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerManageStyles": "Urus gaya",
+    "writerRenameStyle": "Namakan semula gaya",
+    "writerUpdateStyle": "Kemas kini daripada pilihan",
+    "writerDeleteUnusedStyle": "Padam gaya tidak digunakan",
+    "writerManageStylesNote": "Hanya gaya tersuai yang disahkan boleh diubah. Gaya yang digunakan tidak boleh dipadam.",
     "writerCreateStyle": "Cipta gaya",
     "writerStyleName": "Nama gaya",
     "writerCreateStyleNote": "Simpan pemformatan yang disokong daripada teks dan perenggan pertama yang dipilih sebagai gaya boleh guna semula. Hiasan langsung sahaja dikecualikan.",
@@ -1712,6 +1802,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerManageStyles": "Stilleri yönet",
+    "writerRenameStyle": "Stili yeniden adlandır",
+    "writerUpdateStyle": "Seçimden güncelle",
+    "writerDeleteUnusedStyle": "Kullanılmayan stili sil",
+    "writerManageStylesNote": "Yalnızca doğrulanmış özel stiller değiştirilebilir. Kullanılan stiller silinemez.",
     "writerCreateStyle": "Stil oluştur",
     "writerStyleName": "Stil adı",
     "writerCreateStyleNote": "İlk seçili metin ve paragrafın desteklenen biçimini yeniden kullanılabilir stil olarak kaydeder. Yalnızca doğrudan uygulanan süslemeler hariçtir.",
@@ -1807,6 +1902,11 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerManageStyles": "Stijlen beheren",
+    "writerRenameStyle": "Stijl hernoemen",
+    "writerUpdateStyle": "Bijwerken vanuit selectie",
+    "writerDeleteUnusedStyle": "Ongebruikte stijl verwijderen",
+    "writerManageStylesNote": "Alleen geverifieerde aangepaste stijlen kunnen worden gewijzigd. Stijlen in gebruik kunnen niet worden verwijderd.",
     "writerCreateStyle": "Stijl maken",
     "writerStyleName": "Stijlnaam",
     "writerCreateStyleNote": "Sla de ondersteunde opmaak van de eerste geselecteerde tekst en alinea op als herbruikbare stijl. Alleen directe decoraties zijn uitgesloten.",
@@ -1902,6 +2002,11 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerManageStyles": "Zarządzaj stylami",
+    "writerRenameStyle": "Zmień nazwę stylu",
+    "writerUpdateStyle": "Aktualizuj z zaznaczenia",
+    "writerDeleteUnusedStyle": "Usuń nieużywany styl",
+    "writerManageStylesNote": "Można zmieniać tylko zweryfikowane style niestandardowe. Nie można usuwać używanych stylów.",
     "writerCreateStyle": "Utwórz styl",
     "writerStyleName": "Nazwa stylu",
     "writerCreateStyleNote": "Zapisuje obsługiwane formatowanie pierwszego zaznaczonego tekstu i akapitu jako styl wielokrotnego użytku. Pomija dekoracje wyłącznie bezpośrednie.",
@@ -1997,6 +2102,11 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerManageStyles": "Керувати стилями",
+    "writerRenameStyle": "Перейменувати стиль",
+    "writerUpdateStyle": "Оновити з виділення",
+    "writerDeleteUnusedStyle": "Видалити невикористаний стиль",
+    "writerManageStylesNote": "Змінювати можна лише перевірені власні стилі. Використовувані стилі не можна видаляти.",
     "writerCreateStyle": "Створити стиль",
     "writerStyleName": "Назва стилю",
     "writerCreateStyleNote": "Зберігає підтримуване форматування першого виділеного тексту й абзацу як повторно використовуваний стиль. Суто пряме оформлення виключено.",

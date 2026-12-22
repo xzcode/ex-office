@@ -211,13 +211,11 @@ export function setWriterOutlineLevel(snapshot:DocumentSnapshot,range:WriterRang
 /** Create a reusable native style from the first selected run and paragraph.
  * The first selected paragraph supplies paragraph properties; mixed formatting
  * is not collapsed or changed. Direct-only decorations stay direct. */
-export function createWriterStyleFromSelection(snapshot:DocumentSnapshot,range:WriterRange,id:string,name:string,kind:'paragraph'|'character'):DocumentCommand{
+function captureWriterStyle(snapshot:DocumentSnapshot,range:WriterRange,id:string,name:string,kind:'paragraph'|'character'):NamedStyle{
  assert(snapshot.document.kind==='writer','invalid','Expected Writer');
  const model=snapshot.document,r=resolveWriterRange(snapshot,range),p=r.first.paragraph;
  assert(kind==='paragraph'||kind==='character','invalid','Invalid style kind');
- assert(!Object.hasOwn(model.styles,id),'conflict','Style identity already exists');
- assert(!Object.values(model.styles).some(s=>s.name.normalize('NFC').toLowerCase()===name.trim().normalize('NFC').toLowerCase()),'conflict','Style name already exists');
- assert(Object.keys(model.styles).length<2048,'limit','Style count limit');
+ assert(!Object.values(model.styles).some(s=>s.id!==id&&s.name.normalize('NFC').toLowerCase()===name.trim().normalize('NFC').toLowerCase()),'conflict','Style name already exists');
  const paragraph=writerEffectiveStyle(model,p);
  let run=templateAt(p.runs,r.start);
  if(r.segments[0]!.start<r.segments[0]!.end){let at=0;for(const candidate of p.runs){const end=at+inlineText(candidate).length;if(candidate.type==='text'&&at<r.segments[0]!.end&&end>r.start){run=candidate;break;}at=end;}}
@@ -227,9 +225,44 @@ export function createWriterStyleFromSelection(snapshot:DocumentSnapshot,range:W
  if(kind==='paragraph')for(const key of WRITER_AUTHORED_PARA_KEYS)if(paragraph[key]!==undefined)Object.assign(properties,{[key]:cloneData(paragraph[key])});
  const base=kind==='paragraph'?model.defaultTextStyle:paragraph;
  const toggles=(['bold','italic'] as const).filter(k=>Boolean(effective[k])!==Boolean(base[k]));
- const style:NamedStyle={id,name:name.trim(),kind,properties,...(toggles.length?{toggles}:{})};
+ const style:NamedStyle={id,name:name.trim(),kind,properties,...(toggles.length?{toggles}:{}),writerCustom:true};
  validateWriterAuthoredStyle(style);
- return patchCommand(snapshot,'MOD-01',[{op:'set',path:['styles',id],value:style}]);
+ return style;
+}
+export function createWriterStyleFromSelection(snapshot:DocumentSnapshot,range:WriterRange,id:string,name:string,kind:'paragraph'|'character'):DocumentCommand{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ assert(!Object.hasOwn(snapshot.document.styles,id),'conflict','Style identity already exists');
+ assert(Object.keys(snapshot.document.styles).length<2048,'limit','Style count limit');
+ return patchCommand(snapshot,'MOD-01',[{op:'set',path:['styles',id],value:captureWriterStyle(snapshot,range,id,name,kind)}]);
+}
+function managedStyle(snapshot:DocumentSnapshot,id:string):DeepReadonly<NamedStyle>{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ const style=Object.hasOwn(snapshot.document.styles,id)?snapshot.document.styles[id]:undefined;
+ assert(style?.writerCustom===true&&snapshot.document.defaultParagraphStyleId!==id,'unsupported','Only verified EX custom styles can be managed');
+ assert(!Object.values(snapshot.document.styles).some(s=>s.basedOn===id),'unsupported','Style has dependent definitions');
+ validateWriterAuthoredStyle(style);
+ return style;
+}
+export function renameWriterCustomStyle(snapshot:DocumentSnapshot,id:string,name:string):DocumentCommand{
+ const style=managedStyle(snapshot,id);
+ assert(!Object.values(snapshot.document.styles).some(s=>s.id!==id&&s.name.normalize('NFC').toLowerCase()===name.trim().normalize('NFC').toLowerCase()),'conflict','Style name already exists');
+ const next={...cloneData(style),name:name.trim()};validateWriterAuthoredStyle(next);
+ return patchCommand(snapshot,'MOD-01',[{op:'set',path:['styles',id],value:next}]);
+}
+export function updateWriterCustomStyle(snapshot:DocumentSnapshot,range:WriterRange,id:string):DocumentCommand{
+ const style=managedStyle(snapshot,id);
+ return patchCommand(snapshot,'MOD-01',[{op:'set',path:['styles',id],value:captureWriterStyle(snapshot,range,id,style.name,style.kind!)}]);
+}
+export function writerCustomStyleUsed(snapshot:DocumentSnapshot,id:string):boolean{
+ if(snapshot.document.kind!=='writer')return true;
+ const d=snapshot.document;
+ if(d.defaultParagraphStyleId===id||Object.values(d.styles).some(s=>s.basedOn===id))return true;
+ const visit=(blocks:readonly DeepReadonly<WriterBlock>[]):boolean=>blocks.some(b=>b.type==='paragraph'?(b.styleId===id||b.nativeMissingStyleId===id||b.runs.some(r=>r.type==='text'&&r.styleId===id)):b.type==='table'&&b.rows.some(row=>row.cells.some(c=>visit(c.blocks))));
+ return d.sections.some(s=>visit(s.blocks))||Object.values(d.pageStories??{}).some(s=>s.styleId===id||s.additionalParagraphs?.some(p=>p.styleId===id));
+}
+export function deleteWriterCustomStyle(snapshot:DocumentSnapshot,id:string):DocumentCommand{
+ managedStyle(snapshot,id);assert(!writerCustomStyleUsed(snapshot,id),'conflict','Cannot delete a style in use');
+ return patchCommand(snapshot,'MOD-01',[{op:'delete',path:['styles',id]}]);
 }
 /** Apply existing source styles only, never modify native style definitions.
  * The optional reset removes direct paragraph overrides, not inline styling. */

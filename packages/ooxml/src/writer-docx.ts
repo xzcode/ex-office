@@ -597,32 +597,39 @@ function canonicalData(value:unknown):string{
   if(Array.isArray(value))return '['+value.map(canonicalData).join(',')+']';
   return '{'+Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>JSON.stringify(k)+':'+canonicalData(v)).join(',')+'}';
 }
-interface StyleWritePlan{profile?:DocxStyleProfile;additions:DeepReadonly<NamedStyle>[];fresh:boolean}
+interface StyleWritePlan{profile?:DocxStyleProfile;additions:DeepReadonly<NamedStyle>[];updates:DeepReadonly<NamedStyle>[];removals:string[]}
 const STYLES_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml';
 const EFFECTS_TYPE='application/vnd.ms-word.stylesWithEffects+xml';
 const EFFECTS_REL='http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects';
 function styleWritePlan(model:DeepReadonly<WriterDocument>,source?:DocxStyleProfile,editingSource=false):StyleWritePlan{
- const baseline=source?.styles??{};
+ const baseline=source?.styles??{},updates:DeepReadonly<NamedStyle>[]=[],removals:string[]=[];
  if(editingSource){
   // Style-less native documents have historically materialized default
   // character formatting directly into their runs. Retain that write path
   // for an in-memory fresh model saved and reopened as a minimal package.
   valid(model.defaultParagraphStyleId===source?.defaultParagraph&&(!source||canonicalData(model.defaultTextStyle)===canonicalData(source.defaults)),'Source style defaults are immutable');
-  for(const [id,style]of Object.entries(baseline))valid(Object.hasOwn(model.styles,id)&&canonicalData(model.styles[id])===canonicalData(style),'Source style definitions are immutable');
+  for(const [id,style]of Object.entries(baseline)){
+   const next=Object.hasOwn(model.styles,id)?model.styles[id]:undefined;
+   if(next&&canonicalData(next)===canonicalData(style))continue;
+   valid(style.writerCustom===true&&id!==source?.defaultParagraph&&!Object.values(baseline).some(s=>s.basedOn===id),'Source style definitions are immutable');
+   if(next){valid(next.writerCustom===true&&next.kind===style.kind,'Custom style identity and kind are immutable');validateWriterAuthoredStyle(next);updates.push(next);}
+   else removals.push(id);
+  }
  }
  const additions=Object.values(model.styles).filter(s=>!Object.hasOwn(baseline,s.id));
- if(!additions.length)return {profile:source,additions:[],fresh:false};
+ if(!additions.length&&!updates.length&&!removals.length)return {profile:source,additions:[],updates:[],removals:[]};
  const ids=new Set(source?.declaredStyleIds??[]);
+ for(const id of removals)ids.delete(id);
  for(const style of additions){
   valid(/^OexStyle-[A-Za-z0-9-]{1,96}$/.test(style.id),'Only EX-authored custom style additions are supported');
-  validateWriterAuthoredStyle(style);
+  validateWriterAuthoredStyle(style);valid(style.writerCustom===true,'Custom style marker is required');
   valid(!ids.has(style.id),'Custom style collides with an existing source definition');
   ids.add(style.id);
  }
  valid(ids.size<=2048,'Style count limit');
  const profile:DocxStyleProfile={...(source??{defaults:model.defaultTextStyle,tableDefaultsSafe:true}),styles:model.styles as Record<string,NamedStyle>,declaredStyleIds:ids};
  if(!editingSource&&model.defaultParagraphStyleId)profile.defaultParagraph=model.defaultParagraphStyleId;
- return {profile,additions,fresh:!editingSource};
+ return {profile,additions,updates,removals};
 }
 function authoredStyleXml(style:DeepReadonly<NamedStyle>,isDefault:boolean):string{
  validateWriterAuthoredStyle(style);
@@ -631,10 +638,62 @@ function authoredStyleXml(style:DeepReadonly<NamedStyle>,isDefault:boolean):stri
  for(const key of style.toggles??[])run[key]=true;
  return '<w:style w:type="'+style.kind+'" w:styleId="'+escapeXml(style.id)+'" w:customStyle="1"'+(isDefault?' w:default="1"':'')+'>'+tag('name',{val:style.name})+writeParagraphStyle(para)+writeRunStyle(run)+'</w:style>';
 }
+function styleChildren(root:Element):Element[]{return Array.from(root.childNodes).filter(n=>n.nodeType===1) as Element[];}
+function authoredNode(style:DeepReadonly<NamedStyle>,options:ContainerOptions):Element{
+ return styleChildren(parseXml('<w:styles xmlns:w="'+W+'">'+authoredStyleXml(style,false)+'</w:styles>',options).documentElement!)[0]!;
+}
+function styleNodeSignature(node:Element):string{
+ const tree=(e:Element):unknown[]=>{
+  const attrs=Array.from(e.attributes).filter(a=>a.namespaceURI!==XMLNS).map(a=>[a.namespaceURI??'',a.localName??a.name,a.value]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const children=Array.from(e.childNodes).filter(n=>!(n.nodeType===3&&!(n.nodeValue??'').trim())).map(n=>n.nodeType===1?tree(n as Element):[n.nodeType,n.nodeValue]);
+  return [e.namespaceURI,e.localName,attrs,children];
+ };
+ return JSON.stringify(tree(node));
+}
+function styleParts(pkg:OpcPackage,main:string):string[]{
+ return (pkg.relationships.get(main)??[]).filter(r=>r.type===REL+'/styles'||r.type===EFFECTS_REL).flatMap(r=>r.targetPart?[r.targetPart]:[]);
+}
+/** An ID prefix alone never grants mutation of a third-party style. Require
+ * exact authored node structure, identical effects definition when present,
+ * and no reference in source-only/ancillary XML (including opaque styles).
+ * Model references in the editable main part are handled by model validation. */
+function markManagedStyles(pkg:OpcPackage,main:string,profile:DocxStyleProfile|undefined,options:ContainerOptions):void{
+ if(!profile)return;
+ const candidates=new Map<string,string>();
+ for(const style of Object.values(profile.styles)){
+  if(!style.id.startsWith('OexStyle-')||style.id===profile.defaultParagraph)continue;
+  try{validateWriterAuthoredStyle(style);candidates.set(style.id,styleNodeSignature(authoredNode(style,options)));}catch(error){if(!(error instanceof OfficeError)||!['invalid','unsupported'].includes(error.code))throw error;}
+ }
+ if(!candidates.size)return;
+ const paths=styleParts(pkg,main);
+ for(const path of paths){
+  const root=parseXml(pkg.parts.get(path)!,options).documentElement!,nodes=styleChildren(root).filter(e=>isW(e,'style'));
+  for(const [id,signature]of candidates){const matches=nodes.filter(e=>prop(e,'styleId')===id);if(matches.length!==1||styleNodeSignature(matches[0]!)!==signature)candidates.delete(id);}
+ }
+ // Unmodeled source references can be stored in unknown style definitions,
+ // settings, numbering or other admitted auxiliary parts. Protect their IDs.
+ // Check only XML parts, with the same bounded parser as normal import.
+ if(candidates.size)for(const [path,bytes]of pkg.parts){
+  if(path===main||!(/\.xml$/i.test(path)||pkg.contentTypes.get(path)?.endsWith('+xml')))continue;
+  const root=parseXml(bytes,options).documentElement!;
+  const visit=(e:Element)=>{
+   const own=paths.includes(path)&&isW(e,'style')?prop(e,'styleId'):undefined;
+   if(own&&candidates.has(own)&&styleNodeSignature(e)===candidates.get(own))return;
+   for(const a of Array.from(e.attributes))if(a.namespaceURI!==XMLNS&&candidates.has(a.value))candidates.delete(a.value);
+   for(const child of styleChildren(e))visit(child);
+  };
+  visit(root);
+  if(!candidates.size)break;
+ }
+ for(const id of candidates.keys())if(!Object.values(profile.styles).some(s=>s.basedOn===id))profile.styles[id]!.writerCustom=true;
+}
 function appendStyleDefinitions(parts:Map<string,Uint8Array>,path:string,plan:StyleWritePlan,options:ContainerOptions):void{
  const document=parseXml(parts.get(path)!,options),root=document.documentElement!;
  valid(isW(root,'styles'),'Expected Word styles part');
- const ids=new Set(elements(root).filter(e=>isW(e,'style')).map(e=>prop(e,'styleId')));
+ const nodes=()=>styleChildren(root).filter(e=>isW(e,'style'));
+ for(const id of plan.removals){const node=nodes().find(e=>prop(e,'styleId')===id);valid(node,'Missing custom style removal target');root.removeChild(node);}
+ for(const style of plan.updates){const node=nodes().find(e=>prop(e,'styleId')===style.id);valid(node,'Missing custom style update target');root.replaceChild(document.importNode(authoredNode(style,options),true),node);}
+ const ids=new Set(nodes().map(e=>prop(e,'styleId')));
  for(const style of plan.additions){
   valid(!ids.has(style.id),'Style identity collision in preserved styles part');ids.add(style.id);
   const node=parseXml('<w:styles xmlns:w="'+W+'">'+authoredStyleXml(style,plan.profile?.defaultParagraph===style.id)+'</w:styles>',options).documentElement!;
@@ -643,10 +702,11 @@ function appendStyleDefinitions(parts:Map<string,Uint8Array>,path:string,plan:St
  parts.set(path,serializeXml(document,options));
 }
 function addStyleParts(parts:Map<string,Uint8Array>,main:string,plan:StyleWritePlan,options:ContainerOptions,source?:OpcPackage):void{
- if(!plan.additions.length)return;
+ if(!plan.additions.length&&!plan.updates.length&&!plan.removals.length)return;
  const sourceRels=source?.relationships.get(main)??[],existing=sourceRels.find(r=>r.type===REL+'/styles')?.targetPart;
  if(existing){appendStyleDefinitions(parts,existing,plan,options);}
  else{
+  valid(!plan.updates.length&&!plan.removals.length,'Missing original styles part');
   const i=main.lastIndexOf('/'),prefix=main.slice(0,i+1),expected=prefix+'_rels/'+main.slice(i+1)+'.rels',actual=[...parts.keys()].find(p=>p.toLowerCase()===expected.toLowerCase())??expected;
   const rels=parseXml(parts.get(actual)??'<Relationships xmlns="'+PKG+'"/>',options),types=parseXml(parts.get('[Content_Types].xml')!,options),root=rels.documentElement!,ids=new Set(elements(root).map(e=>e.getAttribute('Id')));
   let n=1,id='rIdOexStyles';while(ids.has(id))id='rIdOexStyles'+n++;
@@ -785,6 +845,7 @@ export interface WriterDocxSource{readonly document:DeepReadonly<WriterDocument>
 const sources=new WeakMap<WriterDocxSource,{pkg:OpcPackage;canonical:string;documentId:string;profile?:DocxStyleProfile;media:MediaGraph;storySources:ReadonlyMap<string,DocxStorySource>;storyCanonical:Readonly<Record<string,string>>;settingsPath?:string;differentEvenOddPages:boolean}>();
 export function openWriterDocx(bytes:Uint8Array,documentId:string,title:string,options:ContainerOptions={}):WriterDocxSource{
   const pkg=openOpc(bytes,options),{part,profile,stories:storySources,settingsPath,differentEvenOddPages}=readStyleProfile(pkg,options,readRunStyle,readParagraphStyle),media=loadMedia(pkg,part);
+  markManagedStyles(pkg,part,profile,options);
   const stories:Record<string,WriterPageStory>=Object.create(null);
   for(const [id,item]of storySources)stories[id]=readPageStory(pkg.parts.get(item.path)!,item.kind,profile,options);
   const document=readMain(parseXml(pkg.parts.get(part)!,options),documentId,title,profile,media,stories,differentEvenOddPages);
@@ -818,9 +879,9 @@ export function saveWriterDocx(source:WriterDocxSource,candidate:unknown,options
   const styles=styleWritePlan(model,saved.profile,true),media=planMedia(model.resources,source.mainPart,saved.pkg,saved.media),{xml}=mainXml(model,styles.profile,media);
   const settingsChanged=!!model.differentEvenOddPages!==saved.differentEvenOddPages;
   const changed=numberingChanged(saved.profile?.numbering,model.numbering),stories=planStories(model,source.mainPart,styles.profile,saved.pkg,saved.storySources,saved.storyCanonical);
-  if(xml===saved.canonical&&!media.additions.length&&!changed&&!settingsChanged&&!stories.changes.size&&!stories.additions.length&&!styles.additions.length)return writeOpc(saved.pkg,new Map(),options);
+  if(xml===saved.canonical&&!media.additions.length&&!changed&&!settingsChanged&&!stories.changes.size&&!stories.additions.length&&!styles.additions.length&&!styles.updates.length&&!styles.removals.length)return writeOpc(saved.pkg,new Map(),options);
   let bytes:Uint8Array;
-  if(changed||settingsChanged||stories.changes.size||stories.additions.length||styles.additions.length){writeOpc(saved.pkg,new Map(),options);const parts=new Map(saved.pkg.parts);parts.set(source.mainPart,encoder.encode(xml));addStoryParts(parts,source.mainPart,stories,options);addMediaParts(parts,source.mainPart,media,options);addNumberingParts(parts,source.mainPart,saved.profile?.numbering,model.numbering,options);if(settingsChanged)setEvenOddSettings(parts,source.mainPart,saved.settingsPath,!!model.differentEvenOddPages,options);addStyleParts(parts,source.mainPart,styles,options,saved.pkg);bytes=writeZip(parts,options);}
+  if(changed||settingsChanged||stories.changes.size||stories.additions.length||styles.additions.length||styles.updates.length||styles.removals.length){writeOpc(saved.pkg,new Map(),options);const parts=new Map(saved.pkg.parts);parts.set(source.mainPart,encoder.encode(xml));addStoryParts(parts,source.mainPart,stories,options);addMediaParts(parts,source.mainPart,media,options);addNumberingParts(parts,source.mainPart,saved.profile?.numbering,model.numbering,options);if(settingsChanged)setEvenOddSettings(parts,source.mainPart,saved.settingsPath,!!model.differentEvenOddPages,options);addStyleParts(parts,source.mainPart,styles,options,saved.pkg);bytes=writeZip(parts,options);}
   else bytes=saveMediaPackage(saved.pkg,source.mainPart,xml,media,options);
   const checked=openWriterDocx(bytes,model.documentId,model.title,options);
   valid(!!checked.document.differentEvenOddPages===!!model.differentEvenOddPages&&canonicalData(checked.document.numbering??null)===canonicalData(model.numbering??null)&&sources.get(checked)?.canonical===xml&&canonicalData(sources.get(checked)?.storyCanonical)===canonicalData(stories.canonical)&&canonicalData(checked.document.resources)===canonicalData({...saved.media.resources,...model.resources})&&canonicalData(checked.document.styles)===canonicalData(model.styles)&&canonicalData(checked.document.defaultTextStyle)===canonicalData(styles.profile?.defaults??{}),'Edited DOCX verification failed');

@@ -61,3 +61,14 @@ Still open: genuine floating-anchor square/tight text wrapping/free positioning,
 ### M16.4 save compatibility follow-up
 
 The initial full suite was 424/425: the new default-style immutability check inadvertently blocked the established still-live fresh model / minimal DOCX save-and-undo case. Restrict that check to source packages that actually have a style profile, retaining the previous direct default materialization path for style-less packages. If the first custom style is added after a minimal save, materialize the existing live model defaults in the new styles part and verify them on reopen. Added a dedicated after-save native style test. All 19 targeted range/style tests (including the original failing case and all six new style tests) passed. Final exact-source CI remains required.
+
+## M16 custom style management follow-up
+
+PR #25 passed core (426/426), Windows and Linux. The macOS DMG create job initially failed with hdiutil Resource busy; the failed-job retry succeeded without reducing packaging checks. All required jobs of run 50969406845 passed and the accepted source merged as ab9a03c39b78eff59e557cb065dde0cad024d62d.
+
+- Add rename, update from the selected text/paragraph, and delete unused verified EX custom style definitions. Existing style identity/type remain stable; current references automatically see updates. Refuse deletion while referenced by a paragraph, character run, table, story, default or dependent style.
+- Reconstruct a managed-style capability on native import only if the definition exactly matches the bounded EX-authored XML structure (namespace-aware, attribute order independent), including its corresponding styles-with-effects definition when present. Protect candidates referenced by other source-owned/opaque auxiliary XML. A matching ID prefix alone never grants permission to mutate imported source definitions.
+- Native save replaces or removes only the verified custom definitions in both styles parts, preserving unrelated definitions and package content. Ordinary source edits still retain original style part bytes. Changes use validated, undoable style registry transactions, with the same native save verifier and readback as creation.
+- Localized Manage Styles dialog supports rename, update and unused deletion; in-use deletion is disabled. All 22 candidate locales updated.
+
+Verification: 29/29 focused model/range/style/i18n cases passed, including creation, reopen, rename/update/delete, opaque reference and prefix-spoof guards. Independent python-docx original-format test verifies renamed/applied style, updated font size and removal of an unused style in both native style parts; unrelated parts remain byte exact. Typecheck, architecture, desktop build and real sandboxed four-app UI smoke passed, including creation, rename/update/delete and undo. Exact candidate CI remains required. No version or release change.

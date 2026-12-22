@@ -27,7 +27,7 @@ export interface TextStyle {
   writerList?:WriterListReference;
   indent?: number; spaceBefore?: number; spaceAfter?: number; lineHeight?: number; lineMultiple?:number; minLineHeight?:number; keepNext?:boolean; keepLines?:boolean; pageBreakBefore?:boolean; outlineLevel?:number; widowControl?:boolean;
 }
-export interface NamedStyle { id: string; name: string; basedOn?: string; kind?: 'paragraph' | 'character'; toggles?: readonly ('bold' | 'italic')[]; properties: TextStyle }
+export interface NamedStyle { id: string; name: string; basedOn?: string; kind?: 'paragraph' | 'character'; toggles?: readonly ('bold' | 'italic')[]; properties: TextStyle; /** Verified, bounded EX custom style, not arbitrary imported style metadata. */ writerCustom?:true }
 /** Native authoring is a bounded subset; do not reinterpret direct bold/italic
  * as Word named-style toggles or rewrite unsupported source definitions. */
 export const WRITER_AUTHORED_CHAR_KEYS=['fontFamily','fontAscii','fontHighAnsi','fontEastAsia','fontComplex','fontSize','complexFontSize','underline','color','language','eastAsiaLanguage','bidiLanguage','characterSpacing','kerningThreshold'] as const;
@@ -400,10 +400,11 @@ export function validateDocument(value: unknown): OfficeDocument {
   const styles = model.styles;
   for (const [key, item] of Object.entries(styles)) {
     assertId(key);
-    const style = object(item, ['id', 'name', 'basedOn', 'kind', 'toggles', 'properties']);
+    const style = object(item, ['id', 'name', 'basedOn', 'kind', 'toggles', 'properties','writerCustom']);
     assert(style.id === key, 'invalid', 'Style identifier mismatch'); text(style.name, 512, false);
     optionalId(style.basedOn, styles); validateTextStyle(style.properties);writerRunDecoration(style.properties,false);
     if(style.kind!==undefined)assert(style.kind==='paragraph'||style.kind==='character','invalid','Invalid named style kind');
+    if(style.writerCustom!==undefined){assert(model.kind==='writer'&&style.writerCustom===true,'invalid','Custom style marker is Writer-only');validateWriterAuthoredStyle(style as unknown as NamedStyle);}
     if(style.toggles!==undefined){assert(Array.isArray(style.toggles)&&style.toggles.length<=2&&new Set(style.toggles).size===style.toggles.length&&style.toggles.every(k=>(k==='bold'||k==='italic')&&!Object.hasOwn(style.properties as object,k)),'invalid','Invalid named style toggle');}
     if(style.kind!==undefined&&style.basedOn!==undefined){const parent=styles[String(style.basedOn)];assert(isRecord(parent)&&parent.kind===style.kind,'invalid','Named style inheritance crosses style kinds');}
     const path = new Set<string>([key]);
