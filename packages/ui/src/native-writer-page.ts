@@ -14,6 +14,7 @@ import {writerParagraphRule,writerListMarker} from './writer-paragraph-decoratio
 import type {WriterHost,WriterViewState} from './writer-workspace.js';
 import {createPanelSplitter,panelWidth} from './panel-splitter.js';
 import {decorateOfficeButton} from './office-ribbon.js';
+import {contextMenuShortcut,contextAnchor} from './office-context-menu.js';
 
 const PX=EMU_PER_CSS_PIXEL,css=(n:number)=>n/PX+'px';
 export interface NativePageCache{shaper:BrowserParagraphShaper;engine:WriterPaginationEngine;metrics:CanvasFontMetrics}
@@ -30,7 +31,7 @@ function collapsed(range:WriterRange):boolean{return range.anchor.paragraphId===
 function color(style:DeepReadonly<TextStyle>):string{const c=style.color;return c?.kind==='rgba'?'rgba('+[c.red,c.green,c.blue,c.alpha/255].join(',')+')':'#20242c';}
 function at(element:HTMLElement,x:number,y:number,width?:number,height?:number):void{element.style.position='absolute';element.style.left=css(x);element.style.top=css(y);if(width!==undefined)element.style.width=css(width);if(height!==undefined)element.style.height=css(height);}
 export interface NativeWriterController {getRange():WriterRange|undefined;setRange(value:WriterRange,focus?:boolean):void;refresh(focus?:boolean):void;getTypingStyle():TextStyle|undefined;setTypingStyle(style:TextStyle):void}
-export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?:{ready(controller:NativeWriterController):void;selection():void}):HTMLElement{
+export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?:{ready(controller:NativeWriterController):void;selection():void;context?(anchor:HTMLElement,position:{x:number;y:number}):void;tableTab?(backward:boolean):boolean}):HTMLElement{
   const root=node('section','','writer-native-workspace'),toolbar=node('div','','writer-controls'),pagebar=node('div','','writer-pagebar'),viewport=node('div','','writer-native-viewport'),paper=node('div','','writer-native-paper'),info=node('p','','muted writer-native-info');
   const workbench=node('div','','writer-page-workbench'),rail=node('nav','','writer-page-rail'),railHeader=node('div',host.t('ribbonPages'),'writer-page-rail-title'),pageList=node('div','','writer-page-list'),pageWrap=node('div','','writer-page-wrap'),ruler=node('div','','writer-ruler'),sheetWrap=node('div','','writer-paper-wrap');
   rail.setAttribute('aria-label',host.t('ribbonPages'));rail.append(railHeader,pageList);pageWrap.append(ruler,sheetWrap);sheetWrap.append(paper);viewport.append(pageWrap);workbench.classList.add('resizable-writer');let railWidth=panelWidth('writer-rail',122,96,360);
@@ -301,7 +302,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     }
     if(point)move(point,extend,true,x);
   }
-  function pointAt(event:PointerEvent):{point:WriterPoint;x:number}|undefined{
+  function pointAt(event:PointerEvent|MouseEvent):{point:WriterPoint;x:number}|undefined{
     if(!layout||layout.revision!==host.snapshot().revision)return;
     const p=layout.pages[state.pageIndex]!,rect=paper.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width*p.width,y=(event.clientY-rect.top)/rect.height*p.height;
     const point=hitTestWriterPage(layout,state.pageIndex,{x,y});return point?{point,x}:undefined;
@@ -312,6 +313,16 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   };
   paper.onpointermove=event=>{if(!dragging||host.composing())return;const hit=pointAt(event);if(hit)try{move(hit.point,true,false,hit.x);}catch{/* Structural boundary: retain the last valid selection. */}};
   paper.onpointerup=()=>{dragging=false;};paper.onpointercancel=()=>{dragging=false;};
+  paper.oncontextmenu=event=>{
+    if(!external?.context||host.composing())return;event.preventDefault();safe(()=>{
+      const hit=event.target===input?undefined:pointAt(event);
+      if(hit){
+        const selected=range&&!collapsed(range)?resolveWriterRange(host.snapshot(),range).segments.some(s=>s.paragraphId===hit.point.paragraphId&&hit.point.offset>=s.start&&hit.point.offset<=s.end):false;
+        if(!selected)move(hit.point,false,false,hit.x);
+      }
+      if(range)external.context!(input,{x:event.clientX,y:event.clientY});
+    });
+  };
   input.addEventListener('compositionstart',()=>{if(range){composition={range,revision:host.snapshot().revision};host.setComposing(true);input.classList.add('composing');}});
   input.addEventListener('compositionend',event=>{
     const saved=composition;composition=undefined;host.setComposing(false);input.classList.remove('composing');const text=input.value||event.data;input.value='';
@@ -320,6 +331,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
   input.oninput=event=>{if(host.composing()||(event as InputEvent).isComposing)return;const text=input.value;input.value='';if(text)safe(()=>replace(text));};
   input.onkeydown=event=>{
     if(host.composing()||event.isComposing||event.key==='Process')return;
+    if(contextMenuShortcut(event)&&external?.context){event.preventDefault();event.stopPropagation();external.context(input,contextAnchor(input));return;}
     if(event.ctrlKey||event.metaKey){
       if(event.key.toLowerCase()==='a'){event.preventDefault();safe(()=>{
         if(!range)return;const loc=locateParagraph(host.snapshot(),range.focus.paragraphId);
@@ -334,7 +346,7 @@ export function nativeWriterPage(host:WriterHost,state:WriterViewState,external?
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();safe(()=>moveVisual(event.key,event.shiftKey));}
     else if(event.key==='Backspace'||event.key==='Delete'){event.preventDefault();safe(()=>erase(event.key==='Backspace'?'left':'right'));}
     else if(event.key==='Enter'){event.preventDefault();safe(()=>replace('\n',event.shiftKey));}
-    else if(event.key==='Tab'){event.preventDefault();safe(()=>replace('\t'));}
+    else if(event.key==='Tab'){event.preventDefault();safe(()=>{if(!external?.tableTab?.(event.shiftKey))replace('\t');});}
   };
   for(const kind of ['copy','cut'] as const)input.addEventListener(kind,event=>{
     if(host.composing()||!range||collapsed(range))return;event.preventDefault();

@@ -1,3 +1,5 @@
+import {verifyM21Writer,verifyM22Sheets,verifyM23Slides,verifySavedM22Sheets} from './m21-m24-interaction-check.mjs';
+import {verifyM20Writer,verifyM20Sheets,verifyM20Slides,verifySavedM20Sheets} from './m20-office-essentials-check.mjs';
 import {verifyM17Sheets,verifyM18Slides,verifyM19Ribbon,verifySavedM17Sheets,verifySavedM18Slides} from './m17-m19-check.mjs';
 import {verifyWriterM16Basics} from './writer-m16-basics-check.mjs';
 import {verifyM11Statistics,verifyM12Slides,verifyCommandSearch} from './m11-m13-check.mjs';
@@ -73,6 +75,7 @@ try{
  assert.equal(new Set(evidence.map(e=>e.pid)).size,4);assert.equal(new Set(evidence.map(e=>e.profile)).size,4);
  console.log('PASS four simultaneously running application processes and isolated profiles',JSON.stringify(evidence.map(({pid,name})=>({pid,name}))));
  await verifyWriterM16Basics(await apps.get('writer').firstWindow());console.log('PASS Writer caret typing formats and native superscript/subscript');
+ await verifyM20Writer(await apps.get('writer').firstWindow());console.log('PASS M20 Writer text format copy/apply and undo');await verifyM21Writer(await apps.get('writer').firstWindow());console.log('PASS M21 Writer table context and Tab navigation');
  await verifyWriterFind(await apps.get('writer').firstWindow());console.log('PASS Writer multi-paragraph search, replace and undo/redo');
  await verifyWriterEverydayFormatting(await apps.get('writer').firstWindow());console.log('PASS Writer change case, formatting, paragraph spacing and word count');
  await verifyWriterM10Completion(await apps.get('writer').firstWindow());console.log('PASS Writer outline, page settings, native highlight and table sizing');
@@ -80,13 +83,13 @@ try{
  await verifyM19Ribbon(await apps.get('writer').firstWindow(),{denseTab:'layout',searchTarget:'writer-word-count',searchQuery:'word count',closeSelector:'#writer-word-count-close'});console.log('PASS Writer collapsible compact ribbon');
  await verifySlidesFind(await apps.get('slides').firstWindow());console.log('PASS Slides cross-slide search, replace and undo/redo');
  await verifyM12Slides(await apps.get('slides').firstWindow());console.log('PASS Slides editable layout, command search and native wipe slideshow');
- const m18=await verifyM18Slides(await apps.get('slides').firstWindow());console.log('PASS M18 hidden slides, playback, size and M19 ribbon');await verifyNativeSave('slides','pptx',verifySavedM18Slides,m18);
+ const m18=await verifyM18Slides(await apps.get('slides').firstWindow());console.log('PASS M18 hidden slides, playback, size and M19 ribbon');await verifyM20Slides(await apps.get('slides').firstWindow());console.log('PASS M20 Slides selection pane');await verifyM23Slides(await apps.get('slides').firstWindow());console.log('PASS M23 Slides locks, snap controls and context menu');await verifyNativeSave('slides','pptx',verifySavedM18Slides,m18);
  const sheets=apps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  await verifySheetsScrollHeaders(await sheets.firstWindow());console.log('PASS Sheets fixed headers before and after scroll repaint');
  await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');
  await verifySheetsDataOperations(await sheets.firstWindow());console.log('PASS Sheets row sorting, filtering, visible copy/find and undo/redo');
  await verifyM11Statistics(await sheets.firstWindow());console.log('PASS Sheets visible selection statistics and command search');
- const m17=await verifyM17Sheets(await sheets.firstWindow());console.log('PASS M17 series, paste special, duplicate and M19 keyboard ribbon');await verifyNativeSave('sheets','xlsx',verifySavedM17Sheets,m17);
+ const m17=await verifyM17Sheets(await sheets.firstWindow());console.log('PASS M17 series, paste special, duplicate and M19 keyboard ribbon');await verifyM20Sheets(await sheets.firstWindow());console.log('PASS M20 Sheets AutoSum preview/commit/cancel and undo');await verifyM22Sheets(await sheets.firstWindow());console.log('PASS M22 Sheets drag fill and context menu');await verifyNativeSave('sheets','xlsx',async(d,e)=>{await verifySavedM17Sheets(d,e);verifySavedM20Sheets(d);verifySavedM22Sheets(d);},m17);
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');

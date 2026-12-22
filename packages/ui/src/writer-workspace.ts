@@ -7,11 +7,12 @@ import type { MessageKey } from '@office-ex/i18n';
 import { CanvasFontMetrics } from './font-metrics.js';
 import {nativeWriterPage,type NativePageCache,type NativeWriterController} from './native-writer-page.js';
 import {installRibbon,ribbonNodes,type RibbonState} from './office-ribbon.js';
+import {openOfficeContextMenu,type ContextCommand} from './office-context-menu.js';
 import {WriterPaginationEngine} from '@office-ex/render';
-import {findWriterText,replaceWriterText,clearWriterCharacterFormatting,changeWriterCase,setWriterParagraphFormatting,setWriterParagraphMetrics,writerStatistics,type WriterCaseMode,type WriterStatistics,typingTemplate,writerOutline,setWriterOutlineLevel,applyWriterParagraphStyle,createWriterStyleFromSelection,renameWriterCustomStyle,updateWriterCustomStyle,deleteWriterCustomStyle,writerCustomStyleUsed,stepWriterFontSize,setWriterPages,linkWriterPageStory,clearWriterPageStory,setWriterPageNumberStart,setWriterTableWidth,distributeWriterTableColumns,setWriterTablePadding,resizeInlineImageHeight,fitWriterImage,DEFAULT_TABLE_PADDING} from '@office-ex/writer';
+import {findWriterText,replaceWriterText,clearWriterCharacterFormatting,copyWriterTextFormat,changeWriterCase,setWriterParagraphFormatting,setWriterParagraphMetrics,writerStatistics,type WriterCaseMode,type WriterStatistics,typingTemplate,writerOutline,setWriterOutlineLevel,applyWriterParagraphStyle,createWriterStyleFromSelection,renameWriterCustomStyle,updateWriterCustomStyle,deleteWriterCustomStyle,writerCustomStyleUsed,stepWriterFontSize,setWriterPages,linkWriterPageStory,clearWriterPageStory,setWriterPageNumberStart,setWriterTableWidth,distributeWriterTableColumns,setWriterTablePadding,resizeInlineImageHeight,fitWriterImage,DEFAULT_TABLE_PADDING} from '@office-ex/writer';
 import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './document-find-dialog.js';
 
-export interface WriterViewState extends RibbonState{pageZoom?:number;paragraphId?:string;start:number;end:number;pageIndex:number;focus?:boolean;continuous?:boolean;groupRange?:WriterRange;pageSectionId?:string;pageMode?:boolean;pageRange?:WriterRange;nativeCache?:NativePageCache;pagination?:WriterPaginationEngine;find?:DocumentFindState;navigationMode?:'pages'|'outline';typingFormat?:{point:WriterPoint;revision:number;style:TextStyle}}
+export interface WriterViewState extends RibbonState{pageZoom?:number;paragraphId?:string;start:number;end:number;pageIndex:number;focus?:boolean;continuous?:boolean;groupRange?:WriterRange;pageSectionId?:string;pageMode?:boolean;pageRange?:WriterRange;nativeCache?:NativePageCache;pagination?:WriterPaginationEngine;find?:DocumentFindState;navigationMode?:'pages'|'outline';typingFormat?:{point:WriterPoint;revision:number;style:TextStyle};copiedTextFormat?:{documentId:string;legacy:boolean;style:TextStyle}}
 export interface WriterHost{
   snapshot():DocumentSnapshot;
   execute(command:DocumentCommand):boolean;
@@ -408,6 +409,19 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     const range=selectedTextRange();if(!range){if(pageMode)native?.setTypingStyle(style);return;}
     if(host.execute(formatWriterRange(host.snapshot(),range,style,crypto.randomUUID())))restoreRange(range);
   }
+  const hasCopiedFormat=()=>state.copiedTextFormat?.documentId===host.snapshot().document.documentId&&state.copiedTextFormat?.legacy===!!host.legacyWriter;
+  function copyTextFormat():void{
+    const range=selectedTextRange();if(!range||host.composing())return;
+    const snapshot=host.snapshot();
+    state.copiedTextFormat={documentId:snapshot.document.documentId,legacy:!!host.legacyWriter,style:copyWriterTextFormat(snapshot,range,!!host.legacyWriter)};
+    syncControls();
+  }
+  function pasteTextFormat():void{
+    if(!hasCopiedFormat()||!selectedTextRange()||host.composing())return;
+    applyDirectStyle(state.copiedTextFormat!.style);
+  }
+  tool('writerCopyFormat','writer-copy-format',copyTextFormat,true);
+  tool('writerPasteFormat','writer-paste-format',pasteTextFormat,true,hasCopiedFormat);
   function format(key:'bold'|'italic'|'underline'|'writerStrike'):void{applyDirectStyle({[key]:!selectedStyle(key)});}
   function script(mode:'superscript'|'subscript'):void{if(!host.legacyWriter)applyDirectStyle({writerVerticalAlign:selectedProperty('writerVerticalAlign',mode)?'baseline':mode});}
   const properties=node('div','','writer-format-fields');
@@ -567,6 +581,8 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     }
   },false,()=>!contextTable(),tableBar);
   function unmergedTable(){const c=contextTable();return c&&!hasMergedTableCells(c.table)?c:undefined;}
+  tool('writerInsertRowAbove','writer-table-row-above',()=>changeTable(c=>insertTableRow(host.snapshot(),c.tableId,c.row,crypto.randomUUID())),false,()=>!!unmergedTable(),tableBar);
+  tool('writerInsertColumnLeft','writer-table-column-left',()=>changeTable(c=>insertTableColumn(host.snapshot(),c.tableId,c.column,crypto.randomUUID())),false,()=>!!unmergedTable(),tableBar);
   tool('writerAddRow','writer-table-add-row',()=>changeTable(c=>insertTableRow(host.snapshot(),c.tableId,c.row+1,crypto.randomUUID()),1),false,()=>!!unmergedTable(),tableBar);
   tool('writerDeleteRow','writer-table-delete-row',()=>changeTable(c=>deleteTableRow(host.snapshot(),c.tableId,c.row)),false,()=>!!unmergedTable()&&unmergedTable()!.table.rows.length>1,tableBar);
   tool('writerAddColumn','writer-table-add-column',()=>changeTable(c=>insertTableColumn(host.snapshot(),c.tableId,c.column+1,crypto.randomUUID()),0,1),false,()=>!!unmergedTable(),tableBar);
@@ -1032,10 +1048,30 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
       requestAnimationFrame(()=>{if(input.isConnected){input.focus({preventScroll:true});storeRange();}});
     }catch(error){state.continuous=false;state.groupRange=undefined;host.error(error);}
   }
+  function openWriterContext(anchor:HTMLElement,position:{x:number;y:number}):void{
+    if(host.composing()||!currentSelection())return;syncControls();
+    const commands:ContextCommand[]=[
+      {id:'writer-copy-format'},{id:'writer-paste-format'},{id:'writer-bold',separator:true},{id:'writer-italic'},{id:'writer-underline'},{id:'writer-clear-character'},
+      {id:'writer-align-start',separator:true},{id:'writer-align-center'},{id:'writer-align-end'},{id:'writer-align-justify'}
+    ];
+    if(contextTable())commands.push({id:'writer-table-row-above',separator:true},{id:'writer-table-add-row',label:t('writerInsertRowBelow')},{id:'writer-table-column-left'},{id:'writer-table-add-column',label:t('writerInsertColumnRight')},{id:'writer-table-delete-row',separator:true},{id:'writer-table-delete-column'},{id:'writer-table-split-cell'});
+    else commands.push({id:'writer-page-break',separator:true},{id:'writer-insert-table'});
+    openOfficeContextMenu(root,anchor,position,commands,t('officeContextMenu'));
+  }
+  function navigateTableTab(backward:boolean):boolean{
+    const c=contextTable();if(!c)return false;
+    // Visit owning cells only; merged coverage is not another editable cell.
+    const slots=c.table.rows.flatMap((row,r)=>row.cells.flatMap((cell,col)=>cell.coveredBy?[]:[{r,col}]));
+    const index=slots.findIndex(x=>x.r===c.row&&x.col===c.column),next=slots[index+(backward?-1:1)];
+    if(next){
+      const p=c.table.rows[next.r]!.cells[next.col]!.blocks.find(b=>b.type==='paragraph');if(p)select(p.id,0,0,true);
+    }else if(!backward&&unmergedTable())changeTable(x=>insertTableRow(host.snapshot(),x.tableId,x.table.rows.length,crypto.randomUUID()),1,-c.column);
+    return true;
+  }
   if(pageMode){
     panes.remove();note.hidden=true;
     root.classList.add('writer-page-mode');
-    root.append(nativeWriterPage(host,state,{ready(controller){native=controller;},selection(){syncControls();continuousToggle.disabled=!state.paragraphId||host.composing();}}));
+    root.append(nativeWriterPage(host,state,{ready(controller){native=controller;},selection(){syncControls();continuousToggle.disabled=!state.paragraphId||host.composing();},context:openWriterContext,tableTab:navigateTableTab}));
   }
   function openFind(){
     if(host.composing()||state.find?.open)return;
@@ -1051,7 +1087,9 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
     if(!(event.target instanceof HTMLElement)||!event.target.matches('.writer-native-input,.writer-paragraph,.writer-continuous-input'))return;
     const key=event.key.toLowerCase(),mod=event.ctrlKey||event.metaKey;
     let action:(()=>void)|undefined;
-    if(event.shiftKey&&!mod&&!event.altKey&&key==='f3')action=cycleCase;
+    if(mod&&event.altKey&&!event.shiftKey&&key==='c')action=copyTextFormat;
+    else if(mod&&event.altKey&&!event.shiftKey&&key==='v')action=pasteTextFormat;
+    else if(event.shiftKey&&!mod&&!event.altKey&&key==='f3')action=cycleCase;
     else if(mod&&event.shiftKey&&!event.altKey&&(key==='+'||event.code==='Equal'))action=()=>script('superscript');
     else if(mod&&event.shiftKey&&!event.altKey&&(key==='_'||key==='-'||event.code==='Minus'))action=()=>script('subscript');
     else if(mod&&!event.shiftKey&&!event.altKey){
@@ -1078,13 +1116,14 @@ export function writerWorkspace(host:WriterHost,state:WriterViewState):HTMLEleme
   const pick=(...ids:string[])=>ribbonNodes(root,...ids);
   installRibbon(root,state,t,[
     {id:'home',label:'ribbonHome',groups:[
+      {label:'writerFormatPainter',rows:[pick('writer-copy-format'),pick('writer-paste-format')]},
       {label:'ribbonFont',rows:[pick('writer-font-family','writer-font-size','writer-change-case','writer-underline-style'),pick('writer-bold','writer-italic','writer-underline','writer-strike','writer-superscript','writer-subscript','writer-text-color','writer-shading-apply','writer-shading','writer-shading-clear','writer-clear-character')]},
       {label:'ribbonParagraph',rows:[pick('writer-align-start','writer-align-center','writer-align-end','writer-align-justify','writer-list-type'),pick('writer-list-level','writer-paragraph-direction','writer-line-spacing')]},
       {label:'ribbonStyles',rows:[pick('writer-paragraph-style','writer-heading-level'),pick('writer-character-style','writer-style-reset')]},{label:'writerManageStyles',rows:[pick('writer-create-style'),pick('writer-manage-styles')]},{label:'ribbonEditing',rows:[[findButton]]},
       {label:'ribbonInsert',rows:[[shortcut('writerTable','writer-ribbon-table','insert'),shortcut('ribbonPictures','writer-ribbon-pictures','insert')],pick('writer-page-break')]},{label:'ribbonPageSetup',rows:[[shortcut('ribbonMargins','writer-ribbon-layout','layout')],[shortcut('ribbonTypography','writer-ribbon-typography','format')]]}
     ]},
     {id:'insert',label:'ribbonInsert',groups:[
-      {label:'writerTable',rows:[pick('writer-table-rows','writer-table-columns','writer-insert-table'),pick('writer-table-add-row','writer-table-delete-row','writer-table-add-column','writer-table-delete-column')]},
+      {label:'writerTable',rows:[pick('writer-table-rows','writer-table-columns','writer-insert-table'),pick('writer-table-add-row','writer-table-delete-row','writer-table-add-column','writer-table-delete-column')]},{label:'writerTable',rows:[pick('writer-table-row-above'),pick('writer-table-column-left')]},
       {label:'writerMergeCells',rows:[pick('writer-table-merge-rows','writer-table-merge-columns'),pick('writer-table-merge','writer-table-split-cell')]},
       {label:'ribbonTableFormat',rows:[pick('writer-table-width','writer-table-total-width','writer-table-distribute'),pick('writer-table-border','writer-table-padding','writer-table-delete')]},
       {label:'ribbonPictures',rows:[pick('writer-insert-image','writer-insert-inline-image'),pick('writer-native-image-remove','writer-image-own-paragraph')]},

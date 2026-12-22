@@ -1,8 +1,9 @@
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
+import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -419,6 +420,18 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();step.focus();
   },!!host.readOnly||!!filterResult);
   second.append(pasteSpecial,fillSeries);
+  const autoSum=button('sheetAutoSum','sheet-autosum',()=>{
+    if(!root2.isConnected||!host.isCurrent())return;
+    if(filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
+    const range=selectionRange();
+    if(range.rowCount!==1||range.columnCount!==1)throw new OfficeError('invalid',t('sheetAutoSumNote'));
+    const suggestion=suggestAutoSum(host.snapshot(),sheet.id,state2.row,state2.column);
+    // Enter the ordinary formula editor; Esc discards the suggestion and
+    // Enter commits the same validated cell transaction as typed formulas.
+    const text=state2.inputMode==='regional'?localizeFormula(suggestion.source,host.locale()):suggestion.source;
+    beginEdit(text);suggestedSum=suggestion.range;formula.value=text;paint();
+  },!!host.readOnly||!!filterResult);
+  autoSum.setAttribute('aria-keyshortcuts','Alt+=');second.append(autoSum);
   root2.append(second);
   const conditionalDialog=make('dialog');conditionalDialog.id='sheet-conditional-dialog';
   const conditionalTitle=make('header');conditionalTitle.append(make('h2',t('sheetConditionalRules')),button('close','sheet-conditional-close',()=>conditionalDialog.close(),false));conditionalDialog.append(conditionalTitle);
@@ -637,6 +650,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   editor.spellcheck = false;
   editor.autocomplete = "off";
   layer.append(editor);
+  const fillHandle=make('div','','sheet-fill-handle');fillHandle.id='sheet-fill-handle';fillHandle.title=t('sheetDragFill');fillHandle.hidden=true;fillHandle.setAttribute('aria-hidden','true');layer.append(fillHandle);
+  const fillOutline=make('div','','sheet-fill-outline');fillOutline.hidden=true;layer.append(fillOutline);
   const bottom = make("div", "", "sheets-bottom");
   const sheetTabs = make("div", "", "sheet-tabs");
   sheetTabs.setAttribute("role", "tablist");
@@ -711,6 +726,28 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   if(sheet.tables?.length){const info=make('span','','sheet-table-status');info.id='sheet-table-status';status.append(info);}
   root2.append(status, make("p", t(host.readOnly ? "sheetSourceProtected" : "sheetHelp"), "muted sheets-help"));
   let editing = false, formulaDirty = false, addressDirty = false, frame = 0, dragging = false, summaryKey = "", controlsKey = "";
+  let suggestedSum:CellRange|undefined;
+  let fillGesture:{pointerId:number;revision:number;seed:CellRange;expanded?:CellRange}|undefined;
+  function fillBox(range:CellRange){
+    const left=screenX(range.column)-scroll.scrollLeft,top=screenY(range.row)-scroll.scrollTop;
+    const endRow=range.row+range.rowCount-1,endCol=range.column+range.columnCount-1;
+    return {left,top,right:screenX(endCol)-scroll.scrollLeft+columns.size(endCol),bottom:screenY(endRow)-scroll.scrollTop+rows.size(endRow)};
+  }
+  function fillAllowed(range:CellRange){
+    return !host.readOnly&&!filterResult&&!editing&&!formulaDirty&&!host.composing()&&!sheet.view?.rightToLeft&&range.rowCount*range.columnCount<=100000&&!sheet.merges.some(m=>m.row<range.row+range.rowCount&&range.row<m.row+m.rowCount&&m.column<range.column+range.columnCount&&range.column<m.column+m.columnCount)&&!sheet.tables?.some(t=>t.range.row<range.row+range.rowCount&&range.row<t.range.row+t.range.rowCount&&t.range.column<range.column+range.columnCount&&range.column<t.range.column+t.range.columnCount);
+  }
+  function paintFill(){
+    const range=selectionRange(),box=fillBox(range);
+    fillHandle.hidden=!!fillGesture||!fillAllowed(range)||box.right<headerWidth||box.right>scroll.clientWidth||box.bottom<headerHeight||box.bottom>scroll.clientHeight;
+    if(!fillHandle.hidden){fillHandle.style.left=box.right-6+'px';fillHandle.style.top=box.bottom-6+'px';}
+    const expanded=fillGesture?.expanded;
+    fillOutline.hidden=!expanded;
+    if(expanded){const b=fillBox(expanded);Object.assign(fillOutline.style,{left:Math.max(headerWidth,b.left)+'px',top:Math.max(headerHeight,b.top)+'px',width:Math.max(0,Math.min(scroll.clientWidth,b.right)-Math.max(headerWidth,b.left))+'px',height:Math.max(0,Math.min(scroll.clientHeight,b.bottom)-Math.max(headerHeight,b.top))+'px'});}
+  }
+  function cancelFill(){
+    const gesture=fillGesture;fillGesture=undefined;
+    if(gesture&&scroll.hasPointerCapture(gesture.pointerId))scroll.releasePointerCapture(gesture.pointerId);paintFill();
+  }
   const options = ():CellInputOptions => ({ mode: state2.inputMode, locale: host.locale(), dateSystem: model.dateSystem });
   const rangeAddress = () => {
     const range = selectionRange(), first = cellLabel(range.row, range.column);
@@ -773,6 +810,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   state2.flush = flush;
   function beginEdit(initial?:string):void {
     if (host.readOnly||filteredRows?.has(state2.row)) return;
+    suggestedSum=undefined;
     editing = true;
     formulaDirty = false;
     editor.value = initial ?? cellSource();
@@ -962,6 +1000,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
           rendered.conditionalSignature=signature;
         }
       }
+      current.classList.toggle("sheet-autosum-reference",!!suggestedSum&&contains2(suggestedSum,row,column));
       if(current.style.left!==left)current.style.left=left;
       if(current.style.top!==top)current.style.top=top;
       if(current.getAttribute("aria-selected")!==selected2)current.setAttribute("aria-selected",selected2);
@@ -1071,6 +1110,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(root2.dataset.calculatedRevision!==revision)root2.dataset.calculatedRevision=revision;
     if(root2.dataset.calculating!==calculating)root2.dataset.calculating=calculating;
     if (editing) positionEditor();
+    paintFill();
   }
   function schedule() {
     if (frame) return;
@@ -1085,7 +1125,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     schedule();
   };
   scroll.onpointerdown = (event) => {
-    if (event.target === editor || host.composing()) return;
+    if (event.button!==0||event.target === editor || host.composing()) return;
+    if(event.target===fillHandle){
+      const seed=selectionRange();if(!fillAllowed(seed))return;
+      event.preventDefault();scroll.focus();fillGesture={pointerId:event.pointerId,revision:host.snapshot().revision,seed};scroll.setPointerCapture(event.pointerId);paintFill();return;
+    }
     if (!flush()) {
       event.preventDefault();
       return;
@@ -1108,15 +1152,55 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     } else select(Number(node.dataset.row), Number(node.dataset.column), event.shiftKey, false);
   };
   scroll.onpointermove = (event) => {
+    if(fillGesture&&fillGesture.pointerId===event.pointerId){
+      const node=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLElement>('[data-row][data-column]'),seed=fillGesture.seed;
+      if(node&&layer.contains(node)){
+        const r=Number(node.dataset.row),c=Number(node.dataset.column),dr=r-(seed.row+seed.rowCount-1),dc=c-(seed.column+seed.columnCount-1);
+        fillGesture.expanded=dr>0&&(dc<=0||dr>=dc)?{...seed,rowCount:seed.rowCount+dr}:dc>0?{...seed,columnCount:seed.columnCount+dc}:undefined;
+      }else fillGesture.expanded=undefined;
+      paintFill();return;
+    }
     if (!dragging || !event.buttons) return;
     const node = (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row]") : null);
     if (node) select(Number(node.dataset.row), Number(node.dataset.column), true, false);
   };
-  scroll.onpointerup = () => {
-    dragging = false;
+  scroll.onpointerup = event => {
+    dragging=false;
+    if(fillGesture&&fillGesture.pointerId===event.pointerId){
+      const gesture=fillGesture;cancelFill();
+      if(!gesture.expanded)return;
+      guard(()=>{
+        if(host.snapshot().revision!==gesture.revision)throw new OfficeError('conflict','Worksheet changed during fill');
+        const command=extendCellFill(host.snapshot(),sheet.id,gesture.seed,gesture.expanded!);
+        if(host.execute(command)){state2.calculatedRevision=undefined;state2.anchorRow=gesture.expanded!.row;state2.anchorColumn=gesture.expanded!.column;state2.row=gesture.expanded!.row+gesture.expanded!.rowCount-1;state2.column=gesture.expanded!.column+gesture.expanded!.columnCount-1;host.render();}
+      });
+    }
   };
+  scroll.onpointercancel=()=>{dragging=false;cancelFill();};
+  scroll.onlostpointercapture=()=>{if(fillGesture)cancelFill();};
   scroll.onpointerleave = () => {
     dragging = false;
+  };
+  function showSheetContext(position:{x:number;y:number},axis?:'rows'|'columns'){
+    if(host.composing()||!flush()||!root2.isConnected)return;
+    const commands:ContextCommand[]=axis==='rows'?[{id:'sheet-insert-rows'},{id:'sheet-delete-rows'}]:axis==='columns'?[{id:'sheet-insert-columns'},{id:'sheet-delete-columns'}]:[
+      {id:'sheet-paste-special'},{id:'sheet-clear',separator:true},{id:'sheet-fill-down'},{id:'sheet-fill-right'},{id:'sheet-fill-series'},{id:'sheet-autosum'},
+      {id:'sheet-bold',separator:true},{id:'sheet-italic'},{id:'sheet-underline'},{id:'sheet-merge'},{id:'sheet-unmerge'},
+      {id:'sheet-insert-rows',separator:true},{id:'sheet-delete-rows'},{id:'sheet-insert-columns'},{id:'sheet-delete-columns'}
+    ];
+    openOfficeContextMenu(root2,scroll,position,commands,t('officeContextMenu'));
+  }
+  scroll.oncontextmenu=event=>{
+    if(event.target===editor||host.composing())return;event.preventDefault();guard(()=>{
+      if(!root2.isConnected)return;
+      const target=(event.target as HTMLElement).closest<HTMLElement>('[data-row],[data-header-row],[data-header-column]');
+      if(!target)return;
+      let axis:'rows'|'columns'|undefined;
+      if(target.dataset.headerRow){select(Number(target.dataset.headerRow),1,false,false);state2.column=limits.columns;paint();axis='rows';}
+      else if(target.dataset.headerColumn){select(1,Number(target.dataset.headerColumn),false,false);state2.row=limits.rows;paint();axis='columns';}
+      else{const r=Number(target.dataset.row),c=Number(target.dataset.column);if(!contains2(selectionRange(),r,c))select(r,c,false,false);}
+      showSheetContext({x:event.clientX,y:event.clientY},axis);
+    });
   };
   scroll.ondblclick = (event) => {
     const node = (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row]") : null);
@@ -1140,7 +1224,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     changed(clearCells(host.snapshot(), sheet.id, selectionRange()));
   };
   scroll.onkeydown = (event) => {
-    if (event.target === editor || host.composing()) return;
+    if (event.target === editor || host.composing() || event.isComposing || root2.querySelector('.office-context-menu')) return;
+    if(fillGesture&&event.key==='Escape'){event.preventDefault();cancelFill();return;}
+    if(contextMenuShortcut(event)){event.preventDefault();event.stopPropagation();showSheetContext(contextAnchor(scroll));return;}
+    if((event.altKey||event.metaKey)&&event.code==='Equal'&&!event.ctrlKey&&!event.shiftKey&&!host.readOnly&&!filterResult){event.preventDefault();autoSum.click();return;}
     if (event.ctrlKey || event.metaKey) {
       const key=event.key.toLowerCase();
       if(!host.readOnly&&!event.shiftKey&&(key==='d'||key==='r')){
@@ -1182,9 +1269,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         event.preventDefault();
         editing = false;
         formulaDirty = false;
+        suggestedSum=undefined;
         editor.hidden = true;
         formula.value = cellSource();
-        scroll.focus();
+        scroll.focus();paint();
       } else if (event.key === "Enter" || event.key === "Tab") {
         event.preventDefault();
         applyInput(input.value, input === editor ? event.key === "Tab" && event.shiftKey ? "BackTab" : event.key : void 0);
@@ -1202,6 +1290,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   editor.oninput = () => {
     formula.value = editor.value;
+    if(suggestedSum){suggestedSum=undefined;paint();}
   };
   // The address bar has independent draft input. Worker replies and resize/scroll
   // repaints must not replace it before the user confirms navigation.
@@ -1341,7 +1430,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonNumbers',rows:[pick('sheet-number-format'),pick('sheet-custom-format')]},
       {label:'ribbonStyles',rows:[pick('sheet-named-style','sheet-conditional-open')]},
       {label:'sheetCharts',rows:[pick('sheet-chart-open')]},
-      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]}
+      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]},{label:'sheetAutoSum',rows:[pick('sheet-autosum')]}
     ]},
     {id:'cells',label:'ribbonCells',groups:[
       {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},

@@ -53,6 +53,34 @@ export function clearWriterCharacterFormatting(snapshot:DocumentSnapshot,range:W
  return patchCommand(snapshot,'WRT-03',operations);
 }
 
+/** Capture the common visual character format of the first selected text.
+ * Language, paragraph properties, content and named style identity are not
+ * copied. Materialize absent booleans as false so the brush also clears them. */
+export function copyWriterTextFormat(snapshot:DocumentSnapshot,range:WriterRange,legacy=false):TextStyle{
+ assert(snapshot.document.kind==='writer','invalid','Expected Writer');
+ const model=snapshot.document,r=resolveWriterRange(snapshot,range);
+ for(const segment of r.segments){
+  if(segment.start===segment.end)continue;
+  const base=writerEffectiveStyle(model,segment.paragraph);let at=0;
+  for(const run of segment.paragraph.runs){
+   const end=at+inlineText(run).length;
+   if(run.type==='text'&&run.text.length&&at<segment.end&&end>segment.start){
+    const source=resolveTextStyle(base,model.styles,run.styleId?[run.styleId]:[],run.style??{}).style;
+    const format:TextStyle={fontFamily:source.fontFamily??source.fontAscii??source.fontHighAnsi??'Arial',fontSize:source.fontSize??152400,bold:!!source.bold,italic:!!source.italic,underline:!!source.underline,color:cloneData(source.color??{kind:'rgba',red:0,green:0,blue:0,alpha:255})};
+    if(!legacy){
+     for(const key of ['fontAscii','fontHighAnsi','fontEastAsia','fontComplex'] as const)format[key]=source[key]??format.fontFamily!;
+     format.complexFontSize=source.complexFontSize??format.fontSize!;
+     format.writerStrike=!!source.writerStrike;format.writerHighlight=source.writerHighlight??'none';format.writerShading=cloneData(source.writerShading??null);format.writerVerticalAlign=source.writerVerticalAlign??'baseline';
+     format.characterSpacing=source.characterSpacing??0;format.kerningThreshold=source.kerningThreshold??0;
+     if(format.underline&&source.writerUnderlineStyle)format.writerUnderlineStyle=source.writerUnderlineStyle;
+    }
+    validateTextStyle(format);return format;
+   }
+   at=end;
+  }
+ }
+ assert(false,'invalid','Select text to copy its format');
+}
 export type WriterCaseMode='lower'|'upper'|'title'|'sentence'|'toggle';
 const cased=/\p{Cased}/u;
 const words=new Intl.Segmenter('und',{granularity:'word'}),sentences=new Intl.Segmenter('und',{granularity:'sentence'});

@@ -528,3 +528,29 @@ body{-webkit-user-select:none;user-select:none}
 .slides-thumbnail.is-hidden-slide>span{font-style:italic;color:var(--muted)}
 .slides-thumbnail.is-current{border-color:var(--accent)}
 .sheet-tabs [role=tab]{flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* M20 object selection pane: independent of canvas hit testing. */
+.slide-selection-list{display:flex;flex-direction:column;gap:3px;max-height:50vh;overflow:auto;min-width:0;margin-block:8px}
+.slide-selection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.slide-selection-row{display:grid;grid-template-columns:26px minmax(0,1fr);gap:2px 7px;align-items:center;text-align:start;min-height:36px;width:100%;padding:6px 8px;border:1px solid transparent;border-radius:5px;background:var(--surface)}
+.slide-selection-row[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.slide-selection-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.slide-selection-order{font-size:11px;color:var(--muted);text-align:center}
+.slide-selection-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slide-selection-row small{grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px}
+
+.sheets-cell.sheet-autosum-reference{outline:2px dashed #1980d8;outline-offset:-2px}
+
+/* M24 unified native-editor context menus: compact, themed and keyboard visible. */
+.office-context-menu{position:fixed;z-index:10000;min-width:210px;max-width:min(320px,calc(100vw - 12px));max-height:calc(100vh - 12px);overflow:auto;display:flex;flex-direction:column;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 10px 32px #0003;box-sizing:border-box}
+.office-context-command{display:block;width:100%;text-align:start;padding:7px 12px;min-height:30px;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1.3}
+.office-context-command:focus,.office-context-command:not(:disabled):hover{background:var(--accent-soft);outline:none}
+.office-context-command:disabled{opacity:.45}
+.office-context-separator{height:1px;background:var(--line);margin:3px 5px;flex:none}
+.sheet-fill-handle{position:absolute;z-index:12;width:10px;height:10px;border:1px solid var(--surface);background:#168448;box-shadow:0 0 0 1px #168448;cursor:crosshair;touch-action:none;box-sizing:border-box}
+.sheet-fill-outline{position:absolute;z-index:11;pointer-events:none;border:2px dashed #168448;background:#16844814;box-sizing:border-box}
+.slides-selection-box.is-locked{border-style:dashed;opacity:.85}
+.slide-selection-row[data-locked=true]{border-inline-start:3px solid var(--muted)}
+.slides-snap-guide{position:absolute;pointer-events:none;background:#e95b8a;z-index:3}
+.slides-snap-guide[data-axis=x]{top:0;bottom:0;width:1px}
+.slides-snap-guide[data-axis=y]{left:0;right:0;height:1px}

@@ -523,3 +523,4 @@ export function setSlideTransition(snapshot:DocumentSnapshot,slideIds:readonly s
  }
  return command(snapshot,operations);
 }
+export * from './interaction.js';
