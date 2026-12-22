@@ -2,7 +2,7 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -419,6 +419,18 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();step.focus();
   },!!host.readOnly||!!filterResult);
   second.append(pasteSpecial,fillSeries);
+  const autoSum=button('sheetAutoSum','sheet-autosum',()=>{
+    if(!root2.isConnected||!host.isCurrent())return;
+    if(filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
+    const range=selectionRange();
+    if(range.rowCount!==1||range.columnCount!==1)throw new OfficeError('invalid',t('sheetAutoSumNote'));
+    const suggestion=suggestAutoSum(host.snapshot(),sheet.id,state2.row,state2.column);
+    // Enter the ordinary formula editor; Esc discards the suggestion and
+    // Enter commits the same validated cell transaction as typed formulas.
+    const text=state2.inputMode==='regional'?localizeFormula(suggestion.source,host.locale()):suggestion.source;
+    beginEdit(text);suggestedSum=suggestion.range;formula.value=text;paint();
+  },!!host.readOnly||!!filterResult);
+  autoSum.setAttribute('aria-keyshortcuts','Alt+=');second.append(autoSum);
   root2.append(second);
   const conditionalDialog=make('dialog');conditionalDialog.id='sheet-conditional-dialog';
   const conditionalTitle=make('header');conditionalTitle.append(make('h2',t('sheetConditionalRules')),button('close','sheet-conditional-close',()=>conditionalDialog.close(),false));conditionalDialog.append(conditionalTitle);
@@ -711,6 +723,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   if(sheet.tables?.length){const info=make('span','','sheet-table-status');info.id='sheet-table-status';status.append(info);}
   root2.append(status, make("p", t(host.readOnly ? "sheetSourceProtected" : "sheetHelp"), "muted sheets-help"));
   let editing = false, formulaDirty = false, addressDirty = false, frame = 0, dragging = false, summaryKey = "", controlsKey = "";
+  let suggestedSum:CellRange|undefined;
   const options = ():CellInputOptions => ({ mode: state2.inputMode, locale: host.locale(), dateSystem: model.dateSystem });
   const rangeAddress = () => {
     const range = selectionRange(), first = cellLabel(range.row, range.column);
@@ -773,6 +786,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   state2.flush = flush;
   function beginEdit(initial?:string):void {
     if (host.readOnly||filteredRows?.has(state2.row)) return;
+    suggestedSum=undefined;
     editing = true;
     formulaDirty = false;
     editor.value = initial ?? cellSource();
@@ -962,6 +976,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
           rendered.conditionalSignature=signature;
         }
       }
+      current.classList.toggle("sheet-autosum-reference",!!suggestedSum&&contains2(suggestedSum,row,column));
       if(current.style.left!==left)current.style.left=left;
       if(current.style.top!==top)current.style.top=top;
       if(current.getAttribute("aria-selected")!==selected2)current.setAttribute("aria-selected",selected2);
@@ -1140,7 +1155,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     changed(clearCells(host.snapshot(), sheet.id, selectionRange()));
   };
   scroll.onkeydown = (event) => {
-    if (event.target === editor || host.composing()) return;
+    if (event.target === editor || host.composing() || event.isComposing) return;
+    if((event.altKey||event.metaKey)&&event.code==='Equal'&&!event.ctrlKey&&!event.shiftKey&&!host.readOnly&&!filterResult){event.preventDefault();autoSum.click();return;}
     if (event.ctrlKey || event.metaKey) {
       const key=event.key.toLowerCase();
       if(!host.readOnly&&!event.shiftKey&&(key==='d'||key==='r')){
@@ -1182,9 +1198,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         event.preventDefault();
         editing = false;
         formulaDirty = false;
+        suggestedSum=undefined;
         editor.hidden = true;
         formula.value = cellSource();
-        scroll.focus();
+        scroll.focus();paint();
       } else if (event.key === "Enter" || event.key === "Tab") {
         event.preventDefault();
         applyInput(input.value, input === editor ? event.key === "Tab" && event.shiftKey ? "BackTab" : event.key : void 0);
@@ -1202,6 +1219,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   editor.oninput = () => {
     formula.value = editor.value;
+    if(suggestedSum){suggestedSum=undefined;paint();}
   };
   // The address bar has independent draft input. Worker replies and resize/scroll
   // repaints must not replace it before the user confirms navigation.
@@ -1341,7 +1359,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonNumbers',rows:[pick('sheet-number-format'),pick('sheet-custom-format')]},
       {label:'ribbonStyles',rows:[pick('sheet-named-style','sheet-conditional-open')]},
       {label:'sheetCharts',rows:[pick('sheet-chart-open')]},
-      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]}
+      {label:'ribbonEditing',rows:[pick('sheet-find-open','sheet-clear'),pick('sheet-fill-down','sheet-fill-right','sheet-fill-series')]},{label:'sheetPasteSpecial',rows:[pick('sheet-paste-special')]},{label:'sheetAutoSum',rows:[pick('sheet-autosum')]}
     ]},
     {id:'cells',label:'ribbonCells',groups:[
       {label:'ribbonRows',rows:[pick('sheet-insert-rows','sheet-delete-rows'),pick('sheet-row-height')]},

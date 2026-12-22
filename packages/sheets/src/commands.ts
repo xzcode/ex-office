@@ -1,7 +1,7 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
 import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
-import { parseFormula, serializeFormula, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
+import { parseFormula, serializeFormula, columnName, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
 export interface CellRange { row:number;column:number;rowCount:number;columnCount:number }
@@ -319,6 +319,32 @@ export function copyCells(snapshot:DocumentSnapshot, sourceSheetId:string, range
   }
   const merges = [...target.merges.filter((m) => !overlap(m, destination)), ...source.merges.filter((m) => contains(range, m)).map((m) => ({ ...m, row: m.row + row - range.row, column: m.column + column - range.column }))];
   return edit(snapshot, [...cellMapOperations(snapshot,targetIndex,cells), { op: "set", path: ["sheets", targetIndex, "merges"], value: merges }]);
+}
+/** Suggest SUM for contiguous numeric/formula cells above, then left of
+ * an empty destination. The caller previews the formula before committing.
+ * Stop at blank/text boundaries; reject merges and hidden data instead of
+ * silently totaling a different selection. */
+export function suggestAutoSum(snapshot:DocumentSnapshot,sheetId:string,row:number,column:number):{source:string;range:CellRange}{
+ assertCellAddress(row,column);const sheet=book(snapshot).sheets[sheetIndex(snapshot,sheetId)]!;
+ assert(!sheet.autoFilter?.criteria.length,'unsupported','Clear active filters before AutoSum');
+ const target=sheet.cells[cellKey(row,column)];
+ assert(!target||target.value.kind==='blank','invalid','AutoSum requires an empty target cell');
+ assert(!sheet.merges.some(m=>inside(m,row,column))&&!sheet.rows[String(row)]?.hidden&&!sheet.columns[String(column)]?.hidden,'unsupported','AutoSum target must be visible and unmerged');
+ const scan=(vertical:boolean):CellRange|undefined=>{
+  let r=row-(vertical?1:0),c=column-(vertical?0:1),count=0;
+  while(r>=1&&c>=1){
+   const value=sheet.cells[cellKey(r,c)]?.value;if(!value||value.kind!=='number'&&value.kind!=='formula')break;
+   assert(!sheet.rows[String(r)]?.hidden&&!sheet.columns[String(c)]?.hidden,'unsupported','AutoSum would include hidden cells');
+   if(value.kind==='formula')checkedAst(value.source);
+   assert(++count<=100000,'limit','AutoSum range exceeds budget');
+   r-=vertical?1:0;c-=vertical?0:1;
+  }
+  return count?{row:vertical?row-count:row,column:vertical?column:column-count,rowCount:vertical?count:1,columnCount:vertical?1:count}:undefined;
+ };
+ const range=scan(true)??scan(false);assert(range,'invalid','No adjacent numeric cells to sum');
+ assert(!sheet.merges.some(m=>overlap(m,range)),'unsupported','AutoSum requires an unmerged range');
+ const address=(r:number,c:number)=>columnName(c)+r;
+ return {source:'=SUM('+address(range.row,range.column)+':'+address(range.row+range.rowCount-1,range.column+range.columnCount-1)+')',range};
 }
 export type PasteSpecialMode='values'|'formats';
 /** Paste only typed values or represented cell format properties. This is an

@@ -2,6 +2,14 @@
 // Candidate translations; terminology review remains a release gate.
 export const m10Catalogs = {
   "en-US": {
+    "writerFormatPainter": "Format painter",
+    "writerCopyFormat": "Copy text format",
+    "writerPasteFormat": "Apply text format",
+    "sheetAutoSum": "AutoSum",
+    "sheetAutoSumNote": "Select an empty cell below or to the right of numeric cells.",
+    "slideSelectionPane": "Selection pane",
+    "slideSelectionHint": "Front objects appear first. Ctrl/Shift+click selects multiple objects; double-click a group to enter it.",
+    "slideSelectionEmpty": "No objects in this group or slide.",
     "sheetPasteSpecial": "Paste special",
     "sheetPasteCopyFirst": "Copy a range in this workbook first.",
     "sheetPasteValues": "Values only",
@@ -130,6 +138,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "zh-CN": {
+    "writerFormatPainter": "格式刷",
+    "writerCopyFormat": "复制文字格式",
+    "writerPasteFormat": "应用文字格式",
+    "sheetAutoSum": "自动求和",
+    "sheetAutoSumNote": "请选择数字区域下方或右侧的空单元格。",
+    "slideSelectionPane": "选择窗格",
+    "slideSelectionHint": "最前方对象排在顶部。Ctrl/Shift 单击可多选，双击组可进入组内。",
+    "slideSelectionEmpty": "当前组或幻灯片没有对象。",
     "sheetPasteSpecial": "选择性粘贴",
     "sheetPasteCopyFirst": "请先复制当前工作簿中的区域。",
     "sheetPasteValues": "仅值",
@@ -258,6 +274,14 @@ export const m10Catalogs = {
     "writerSubscript": "下标"
   },
   "zh-TW": {
+    "writerFormatPainter": "格式刷",
+    "writerCopyFormat": "複製文字格式",
+    "writerPasteFormat": "套用文字格式",
+    "sheetAutoSum": "自動加總",
+    "sheetAutoSumNote": "請選取數值範圍下方或右側的空白儲存格。",
+    "slideSelectionPane": "選取窗格",
+    "slideSelectionHint": "最前方物件位於頂端。Ctrl/Shift 點選可多選，連按兩下群組可進入群組。",
+    "slideSelectionEmpty": "目前群組或投影片沒有物件。",
     "sheetPasteSpecial": "選擇性貼上",
     "sheetPasteCopyFirst": "請先複製目前活頁簿中的範圍。",
     "sheetPasteValues": "僅值",
@@ -386,6 +410,14 @@ export const m10Catalogs = {
     "writerSubscript": "下標"
   },
   "ja-JP": {
+    "writerFormatPainter": "書式のコピー",
+    "writerCopyFormat": "文字書式をコピー",
+    "writerPasteFormat": "文字書式を適用",
+    "sheetAutoSum": "オートSUM",
+    "sheetAutoSumNote": "数値セルの下または右の空白セルを選択します。",
+    "slideSelectionPane": "選択ウィンドウ",
+    "slideSelectionHint": "最前面のオブジェクトが上に表示されます。Ctrl/Shift+クリックで複数選択、グループをダブルクリックして移動します。",
+    "slideSelectionEmpty": "このグループまたはスライドにはオブジェクトがありません。",
     "sheetPasteSpecial": "形式を選択して貼り付け",
     "sheetPasteCopyFirst": "先にこのブック内の範囲をコピーしてください。",
     "sheetPasteValues": "値のみ",
@@ -514,6 +546,14 @@ export const m10Catalogs = {
     "writerSubscript": "下付き文字"
   },
   "ko-KR": {
+    "writerFormatPainter": "서식 복사",
+    "writerCopyFormat": "텍스트 서식 복사",
+    "writerPasteFormat": "텍스트 서식 적용",
+    "sheetAutoSum": "자동 합계",
+    "sheetAutoSumNote": "숫자 셀 아래 또는 오른쪽의 빈 셀을 선택하세요.",
+    "slideSelectionPane": "선택 창",
+    "slideSelectionHint": "앞쪽 개체가 위에 표시됩니다. Ctrl/Shift+클릭으로 여러 개를 선택하고 그룹을 두 번 클릭하여 들어갑니다.",
+    "slideSelectionEmpty": "이 그룹 또는 슬라이드에 개체가 없습니다.",
     "sheetPasteSpecial": "선택하여 붙여넣기",
     "sheetPasteCopyFirst": "먼저 이 통합 문서의 범위를 복사하세요.",
     "sheetPasteValues": "값만",
@@ -642,6 +682,14 @@ export const m10Catalogs = {
     "writerSubscript": "아래 첨자"
   },
   "fr-FR": {
+    "writerFormatPainter": "Reproduire la mise en forme",
+    "writerCopyFormat": "Copier le format du texte",
+    "writerPasteFormat": "Appliquer le format du texte",
+    "sheetAutoSum": "Somme automatique",
+    "sheetAutoSumNote": "Sélectionnez une cellule vide sous les valeurs ou à leur droite.",
+    "slideSelectionPane": "Volet de sélection",
+    "slideSelectionHint": "Les objets au premier plan sont en haut. Ctrl/Maj+clic pour sélectionner plusieurs objets ; double-cliquez sur un groupe pour y entrer.",
+    "slideSelectionEmpty": "Aucun objet dans ce groupe ou cette diapositive.",
     "sheetPasteSpecial": "Collage spécial",
     "sheetPasteCopyFirst": "Copiez d’abord une plage de ce classeur.",
     "sheetPasteValues": "Valeurs seules",
@@ -770,6 +818,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indice"
   },
   "de-DE": {
+    "writerFormatPainter": "Format übertragen",
+    "writerCopyFormat": "Textformat kopieren",
+    "writerPasteFormat": "Textformat anwenden",
+    "sheetAutoSum": "AutoSumme",
+    "sheetAutoSumNote": "Wählen Sie eine leere Zelle unter oder rechts neben Zahlenzellen.",
+    "slideSelectionPane": "Auswahlbereich",
+    "slideSelectionHint": "Vordere Objekte stehen oben. Strg/Umschalt+Klick wählt mehrere Objekte; Doppelklick öffnet eine Gruppe.",
+    "slideSelectionEmpty": "Keine Objekte in dieser Gruppe oder Folie.",
     "sheetPasteSpecial": "Inhalte einfügen",
     "sheetPasteCopyFirst": "Kopieren Sie zuerst einen Bereich dieser Arbeitsmappe.",
     "sheetPasteValues": "Nur Werte",
@@ -898,6 +954,14 @@ export const m10Catalogs = {
     "writerSubscript": "Tiefgestellt"
   },
   "es-ES": {
+    "writerFormatPainter": "Copiar formato",
+    "writerCopyFormat": "Copiar formato de texto",
+    "writerPasteFormat": "Aplicar formato de texto",
+    "sheetAutoSum": "Autosuma",
+    "sheetAutoSumNote": "Selecciona una celda vacía debajo o a la derecha de valores numéricos.",
+    "slideSelectionPane": "Panel de selección",
+    "slideSelectionHint": "Los objetos delanteros aparecen arriba. Ctrl/Mayús+clic selecciona varios; haz doble clic en un grupo para entrar.",
+    "slideSelectionEmpty": "No hay objetos en este grupo o diapositiva.",
     "sheetPasteSpecial": "Pegado especial",
     "sheetPasteCopyFirst": "Copia primero un rango de este libro.",
     "sheetPasteValues": "Solo valores",
@@ -1026,6 +1090,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subíndice"
   },
   "pt-BR": {
+    "writerFormatPainter": "Pincel de formatação",
+    "writerCopyFormat": "Copiar formato de texto",
+    "writerPasteFormat": "Aplicar formato de texto",
+    "sheetAutoSum": "AutoSoma",
+    "sheetAutoSumNote": "Selecione uma célula vazia abaixo ou à direita das células numéricas.",
+    "slideSelectionPane": "Painel de seleção",
+    "slideSelectionHint": "Objetos à frente aparecem primeiro. Ctrl/Shift+clique seleciona vários; clique duas vezes em um grupo para entrar.",
+    "slideSelectionEmpty": "Não há objetos neste grupo ou slide.",
     "sheetPasteSpecial": "Colar especial",
     "sheetPasteCopyFirst": "Copie primeiro um intervalo desta pasta.",
     "sheetPasteValues": "Somente valores",
@@ -1154,6 +1226,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscrito"
   },
   "ru-RU": {
+    "writerFormatPainter": "Формат по образцу",
+    "writerCopyFormat": "Копировать формат текста",
+    "writerPasteFormat": "Применить формат текста",
+    "sheetAutoSum": "Автосумма",
+    "sheetAutoSumNote": "Выберите пустую ячейку под числами или справа от них.",
+    "slideSelectionPane": "Область выделения",
+    "slideSelectionHint": "Передние объекты показаны сверху. Ctrl/Shift+щелчок выбирает несколько; двойной щелчок открывает группу.",
+    "slideSelectionEmpty": "В этой группе или на слайде нет объектов.",
     "sheetPasteSpecial": "Специальная вставка",
     "sheetPasteCopyFirst": "Сначала скопируйте диапазон в этой книге.",
     "sheetPasteValues": "Только значения",
@@ -1282,6 +1362,14 @@ export const m10Catalogs = {
     "writerSubscript": "Подстрочный"
   },
   "it-IT": {
+    "writerFormatPainter": "Copia formato",
+    "writerCopyFormat": "Copia formato testo",
+    "writerPasteFormat": "Applica formato testo",
+    "sheetAutoSum": "Somma automatica",
+    "sheetAutoSumNote": "Seleziona una cella vuota sotto o a destra delle celle numeriche.",
+    "slideSelectionPane": "Riquadro di selezione",
+    "slideSelectionHint": "Gli oggetti in primo piano sono in alto. Ctrl/Maiusc+clic seleziona più oggetti; doppio clic per entrare in un gruppo.",
+    "slideSelectionEmpty": "Nessun oggetto in questo gruppo o diapositiva.",
     "sheetPasteSpecial": "Incolla speciale",
     "sheetPasteCopyFirst": "Copia prima un intervallo di questa cartella.",
     "sheetPasteValues": "Solo valori",
@@ -1410,6 +1498,14 @@ export const m10Catalogs = {
     "writerSubscript": "Pedice"
   },
   "ar": {
+    "writerFormatPainter": "نسخ التنسيق",
+    "writerCopyFormat": "نسخ تنسيق النص",
+    "writerPasteFormat": "تطبيق تنسيق النص",
+    "sheetAutoSum": "جمع تلقائي",
+    "sheetAutoSumNote": "حدد خلية فارغة أسفل الخلايا الرقمية أو إلى يمينها.",
+    "slideSelectionPane": "جزء التحديد",
+    "slideSelectionHint": "تظهر الكائنات الأمامية أولًا. Ctrl/Shift مع النقر للتحديد المتعدد، والنقر المزدوج لدخول مجموعة.",
+    "slideSelectionEmpty": "لا توجد كائنات في هذه المجموعة أو الشريحة.",
     "sheetPasteSpecial": "لصق خاص",
     "sheetPasteCopyFirst": "انسخ نطاقًا من هذا المصنف أولًا.",
     "sheetPasteValues": "القيم فقط",
@@ -1538,6 +1634,14 @@ export const m10Catalogs = {
     "writerSubscript": "منخفض"
   },
   "he-IL": {
+    "writerFormatPainter": "מברשת עיצוב",
+    "writerCopyFormat": "העתק עיצוב טקסט",
+    "writerPasteFormat": "החל עיצוב טקסט",
+    "sheetAutoSum": "סכום אוטומטי",
+    "sheetAutoSumNote": "בחר תא ריק מתחת לתאים מספריים או מימינם.",
+    "slideSelectionPane": "חלונית בחירה",
+    "slideSelectionHint": "האובייקטים הקדמיים מופיעים ראשונים. Ctrl/Shift ולחיצה לבחירה מרובה; לחיצה כפולה לכניסה לקבוצה.",
+    "slideSelectionEmpty": "אין אובייקטים בקבוצה או בשקופית זו.",
     "sheetPasteSpecial": "הדבקה מיוחדת",
     "sheetPasteCopyFirst": "תחילה העתק טווח בחוברת זו.",
     "sheetPasteValues": "ערכים בלבד",
@@ -1666,6 +1770,14 @@ export const m10Catalogs = {
     "writerSubscript": "כתב תחתי"
   },
   "hi-IN": {
+    "writerFormatPainter": "स्वरूप चित्रकार",
+    "writerCopyFormat": "पाठ का स्वरूप कॉपी करें",
+    "writerPasteFormat": "पाठ का स्वरूप लागू करें",
+    "sheetAutoSum": "स्वतः योग",
+    "sheetAutoSumNote": "संख्या वाले सेलों के नीचे या दाईं ओर खाली सेल चुनें।",
+    "slideSelectionPane": "चयन फलक",
+    "slideSelectionHint": "सामने की वस्तुएँ पहले दिखती हैं। कई वस्तुओं के लिए Ctrl/Shift+क्लिक करें, समूह खोलने के लिए डबल-क्लिक करें।",
+    "slideSelectionEmpty": "इस समूह या स्लाइड में कोई वस्तु नहीं है।",
     "sheetPasteSpecial": "विशेष पेस्ट",
     "sheetPasteCopyFirst": "पहले इस कार्यपुस्तिका की कोई श्रेणी कॉपी करें।",
     "sheetPasteValues": "केवल मान",
@@ -1794,6 +1906,14 @@ export const m10Catalogs = {
     "writerSubscript": "अधोलिखित"
   },
   "th-TH": {
+    "writerFormatPainter": "ตัวคัดวางรูปแบบ",
+    "writerCopyFormat": "คัดลอกรูปแบบข้อความ",
+    "writerPasteFormat": "ใช้รูปแบบข้อความ",
+    "sheetAutoSum": "ผลรวมอัตโนมัติ",
+    "sheetAutoSumNote": "เลือกเซลล์ว่างด้านล่างหรือด้านขวาของเซลล์ตัวเลข",
+    "slideSelectionPane": "บานหน้าต่างการเลือก",
+    "slideSelectionHint": "วัตถุด้านหน้าอยู่ด้านบน ใช้ Ctrl/Shift+คลิกเพื่อเลือกหลายรายการ ดับเบิลคลิกกลุ่มเพื่อเข้าไป",
+    "slideSelectionEmpty": "ไม่มีวัตถุในกลุ่มหรือสไลด์นี้",
     "sheetPasteSpecial": "วางแบบพิเศษ",
     "sheetPasteCopyFirst": "คัดลอกช่วงในสมุดงานนี้ก่อน",
     "sheetPasteValues": "เฉพาะค่า",
@@ -1922,6 +2042,14 @@ export const m10Catalogs = {
     "writerSubscript": "ตัวห้อย"
   },
   "vi-VN": {
+    "writerFormatPainter": "Sao chép định dạng",
+    "writerCopyFormat": "Sao chép định dạng văn bản",
+    "writerPasteFormat": "Áp dụng định dạng văn bản",
+    "sheetAutoSum": "Tính tổng tự động",
+    "sheetAutoSumNote": "Chọn ô trống bên dưới hoặc bên phải các ô số.",
+    "slideSelectionPane": "Ngăn chọn",
+    "slideSelectionHint": "Đối tượng phía trước ở trên. Ctrl/Shift+bấm để chọn nhiều đối tượng; bấm đúp để vào nhóm.",
+    "slideSelectionEmpty": "Không có đối tượng trong nhóm hoặc trang chiếu này.",
     "sheetPasteSpecial": "Dán đặc biệt",
     "sheetPasteCopyFirst": "Trước tiên sao chép một vùng trong sổ làm việc này.",
     "sheetPasteValues": "Chỉ giá trị",
@@ -2050,6 +2178,14 @@ export const m10Catalogs = {
     "writerSubscript": "Chỉ số dưới"
   },
   "id-ID": {
+    "writerFormatPainter": "Penyalin format",
+    "writerCopyFormat": "Salin format teks",
+    "writerPasteFormat": "Terapkan format teks",
+    "sheetAutoSum": "Jumlah otomatis",
+    "sheetAutoSumNote": "Pilih sel kosong di bawah atau di kanan sel angka.",
+    "slideSelectionPane": "Panel pilihan",
+    "slideSelectionHint": "Objek terdepan ditampilkan pertama. Ctrl/Shift+klik untuk memilih banyak objek; klik ganda untuk masuk ke grup.",
+    "slideSelectionEmpty": "Tidak ada objek di grup atau slide ini.",
     "sheetPasteSpecial": "Tempel khusus",
     "sheetPasteCopyFirst": "Salin rentang dalam buku kerja ini terlebih dahulu.",
     "sheetPasteValues": "Hanya nilai",
@@ -2178,6 +2314,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "ms-MY": {
+    "writerFormatPainter": "Penyalin format",
+    "writerCopyFormat": "Salin format teks",
+    "writerPasteFormat": "Gunakan format teks",
+    "sheetAutoSum": "Jumlah automatik",
+    "sheetAutoSumNote": "Pilih sel kosong di bawah atau di kanan sel nombor.",
+    "slideSelectionPane": "Anak tetingkap pemilihan",
+    "slideSelectionHint": "Objek hadapan muncul dahulu. Ctrl/Shift+klik untuk memilih berbilang objek; klik dua kali untuk masuk ke kumpulan.",
+    "slideSelectionEmpty": "Tiada objek dalam kumpulan atau slaid ini.",
     "sheetPasteSpecial": "Tampal khas",
     "sheetPasteCopyFirst": "Salin julat dalam buku kerja ini dahulu.",
     "sheetPasteValues": "Nilai sahaja",
@@ -2306,6 +2450,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subskrip"
   },
   "tr-TR": {
+    "writerFormatPainter": "Biçim boyacısı",
+    "writerCopyFormat": "Metin biçimini kopyala",
+    "writerPasteFormat": "Metin biçimini uygula",
+    "sheetAutoSum": "Otomatik toplam",
+    "sheetAutoSumNote": "Sayı hücrelerinin altındaki veya sağındaki boş hücreyi seçin.",
+    "slideSelectionPane": "Seçim bölmesi",
+    "slideSelectionHint": "Öndeki nesneler önce görünür. Ctrl/Shift+tıklama ile çoklu seçim; gruba girmek için çift tıklayın.",
+    "slideSelectionEmpty": "Bu grupta veya slaytta nesne yok.",
     "sheetPasteSpecial": "Özel yapıştır",
     "sheetPasteCopyFirst": "Önce bu çalışma kitabında bir aralık kopyalayın.",
     "sheetPasteValues": "Yalnızca değerler",
@@ -2434,6 +2586,14 @@ export const m10Catalogs = {
     "writerSubscript": "Alt simge"
   },
   "nl-NL": {
+    "writerFormatPainter": "Opmaak kopiëren",
+    "writerCopyFormat": "Tekstopmaak kopiëren",
+    "writerPasteFormat": "Tekstopmaak toepassen",
+    "sheetAutoSum": "AutoSom",
+    "sheetAutoSumNote": "Selecteer een lege cel onder of rechts van numerieke cellen.",
+    "slideSelectionPane": "Selectievenster",
+    "slideSelectionHint": "Voorste objecten staan bovenaan. Ctrl/Shift+klik voor meerdere objecten; dubbelklik om een groep te openen.",
+    "slideSelectionEmpty": "Geen objecten in deze groep of dia.",
     "sheetPasteSpecial": "Plakken speciaal",
     "sheetPasteCopyFirst": "Kopieer eerst een bereik in deze werkmap.",
     "sheetPasteValues": "Alleen waarden",
@@ -2562,6 +2722,14 @@ export const m10Catalogs = {
     "writerSubscript": "Subscript"
   },
   "pl-PL": {
+    "writerFormatPainter": "Malarz formatów",
+    "writerCopyFormat": "Kopiuj format tekstu",
+    "writerPasteFormat": "Zastosuj format tekstu",
+    "sheetAutoSum": "Autosumowanie",
+    "sheetAutoSumNote": "Wybierz pustą komórkę poniżej lub na prawo od liczb.",
+    "slideSelectionPane": "Okienko zaznaczenia",
+    "slideSelectionHint": "Obiekty z przodu są na górze. Ctrl/Shift+klik zaznacza wiele; kliknij dwukrotnie, aby wejść do grupy.",
+    "slideSelectionEmpty": "Brak obiektów w tej grupie lub slajdzie.",
     "sheetPasteSpecial": "Wklej specjalnie",
     "sheetPasteCopyFirst": "Najpierw skopiuj zakres w tym skoroszycie.",
     "sheetPasteValues": "Tylko wartości",
@@ -2690,6 +2858,14 @@ export const m10Catalogs = {
     "writerSubscript": "Indeks dolny"
   },
   "uk-UA": {
+    "writerFormatPainter": "Формат за зразком",
+    "writerCopyFormat": "Копіювати формат тексту",
+    "writerPasteFormat": "Застосувати формат тексту",
+    "sheetAutoSum": "Автосума",
+    "sheetAutoSumNote": "Виберіть порожню клітинку під числами або праворуч від них.",
+    "slideSelectionPane": "Область виділення",
+    "slideSelectionHint": "Передні об’єкти показані вгорі. Ctrl/Shift+клацання для множинного вибору; подвійне клацання відкриває групу.",
+    "slideSelectionEmpty": "У цій групі або на слайді немає об’єктів.",
     "sheetPasteSpecial": "Спеціальне вставлення",
     "sheetPasteCopyFirst": "Спочатку скопіюйте діапазон у цій книзі.",
     "sheetPasteValues": "Лише значення",

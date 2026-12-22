@@ -10,7 +10,7 @@ import {documentFindDialog,documentFindShortcut,type DocumentFindState} from './
 import {createPanelSplitter,panelWidth,panelCollapsed,persistPanelCollapsed} from './panel-splitter.js';
 import { createSlideSceneElement, slideCssColor, applySlideTextStyle, overflowingSlideText, measureSlideTextFit, measureSlideShapeGrowth, updateSlideShapeGeometry } from './slides-scene-dom.js';
 
-export interface SlidesViewState extends RibbonState {inspectorMode?:'object'|'text'|'slide';inspectorCollapsed?:boolean;slideId?:string;groupId?:string;selectedIds:string[];zoom:number;lockAspect?:boolean;flush?:()=>boolean;dispose?:()=>void;find?:DocumentFindState}
+export interface SlidesViewState extends RibbonState {inspectorMode?:'object'|'text'|'slide'|'selection';inspectorCollapsed?:boolean;slideId?:string;groupId?:string;selectedIds:string[];zoom:number;lockAspect?:boolean;flush?:()=>boolean;dispose?:()=>void;find?:DocumentFindState}
 export interface SlidesHost {
   snapshot():DocumentSnapshot;execute(command:DocumentCommand):boolean;render():void;error(error:unknown):void;
   composing():boolean;setComposing(value:boolean):void;t(key:MessageKey,args?:Readonly<Record<string,string|number>>):string;number(value:number):string;
@@ -431,9 +431,52 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
   const ribbonTextControls=[font,size,textColor,...Array.from(textTools.querySelectorAll<HTMLButtonElement>('button'))];
   const inspectorHead=element('div','','office-properties-head'),inspectorTitle=element('strong',t('ribbonProperties'));
   const collapse=element('button',t('close'));collapse.type='button';collapse.id='slide-properties-close';decorateOfficeButton(collapse,'close',true);inspectorHead.append(inspectorTitle,collapse);
+  const selectionGroup=element('fieldset');selectionGroup.dataset.propertyPanel='selection';selectionGroup.id='slide-selection-pane';
+  selectionGroup.append(element('legend',t('slideSelectionPane')));
+  const selectionHint=element('p',t('slideSelectionHint'),'muted'),selectionList=element('div','','slide-selection-list');selectionList.id='slide-selection-list';selectionList.setAttribute('role','group');selectionList.setAttribute('aria-label',t('slideSelectionPane'));
+  const selectionTools=element('div','','slide-selection-actions');
+  const bring=button('slideForward',()=>apply(reorderShapes(snap(),state.slideId!,state.selectedIds,'forward')),selectionTools,'slide-selection-forward',true);
+  const send=button('slideBackward',()=>apply(reorderShapes(snap(),state.slideId!,state.selectedIds,'backward')),selectionTools,'slide-selection-backward',true);
+  const enter=button('slideEditGroup',()=>{const group=selected()[0];if(state.selectedIds.length===1&&group?.type==='group')enterGroup(group);},selectionTools,'slide-selection-enter',true,false);
+  const leave=button('slideExitGroup',()=>leaveGroup(),selectionTools,'slide-selection-exit',false,false);
+  selectionGroup.append(selectionHint,selectionTools,selectionList);inspector.append(selectionGroup);
+  function syncSelectionPane(){
+    if(state.inspectorMode!=='selection')return;
+    const scope=scopeShapes(),priorFocus=document.activeElement instanceof HTMLElement?document.activeElement.dataset.selectionShape:undefined,scroll=selectionList.scrollTop;
+    const existing=new Map([...selectionList.querySelectorAll<HTMLButtonElement>('button[data-selection-shape]')].map(b=>[b.dataset.selectionShape!,b]));
+    const keep=new Set(scope.map(s=>s.id));for(const [id,row]of existing)if(!keep.has(id)){row.remove();existing.delete(id);}
+    selectionList.querySelector('p')?.remove();
+    const labels:Record<string,MessageKey>={text:'slideText',rect:'slideRectangle',ellipse:'slideEllipse',line:'slideLine',image:'ribbonPictures',table:'slideTable',group:'ribbonGrouping',roundRect:'slideRoundRect',triangle:'slideTriangle',diamond:'slideDiamond',parallelogram:'slideParallelogram'};
+    for(let i=scope.length-1;i>=0;i--){
+      const shape=scope[i]!,label=t(labels[shape.type]??'ribbonObject'),row=existing.get(shape.id)??element('button','','slide-selection-row');row.type='button';row.dataset.selectionShape=shape.id;row.setAttribute('aria-pressed',String(state.selectedIds.includes(shape.id)));
+      const text=shape.type==='text'?shapeText(shape).replace(/\s+/g,' ').slice(0,100):'';
+      const number=host.number(i+1),signature=JSON.stringify([number,label,text]);
+      if(row.dataset.signature!==signature){row.replaceChildren(element('span',number,'slide-selection-order'),element('span',label,'slide-selection-name'));if(text)row.append(element('small',text));row.dataset.signature=signature;}
+      row.onclick=event=>safe(()=>choose(event.ctrlKey||event.metaKey||event.shiftKey?state.selectedIds.includes(shape.id)?state.selectedIds.filter(id=>id!==shape.id):[...state.selectedIds,shape.id]:[shape.id]));
+      row.ondblclick=()=>safe(()=>{if(shape.type==='group')enterGroup(shape);});
+      const index=scope.length-1-i;if(selectionList.children[index]!==row)selectionList.insertBefore(row,selectionList.children[index]??null);
+    }
+    if(!scope.length)selectionList.append(element('p',t('slideSelectionEmpty'),'muted'));
+    const selectedIds=new Set(state.selectedIds),canMove=scope.length>1&&selectedIds.size>0&&!host.readOnly;
+    bring.disabled=!canMove||scope.every((s,i)=>!selectedIds.has(s.id)||i===scope.length-1||selectedIds.has(scope[i+1]!.id));
+    send.disabled=!canMove||scope.every((s,i)=>!selectedIds.has(s.id)||i===0||selectedIds.has(scope[i-1]!.id));
+    enter.disabled=state.selectedIds.length!==1||selected()[0]?.type!=='group';leave.disabled=!state.groupId;
+    selectionList.scrollTop=scroll;
+    if(priorFocus)Array.from(selectionList.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.dataset.selectionShape===priorFocus)?.focus({preventScroll:true});
+  }
+  selectionGroup.addEventListener('keydown',event=>{
+    if(event.isComposing||host.composing())return;
+    const target=event.target;if(!(target instanceof HTMLElement)||!target.matches('[data-selection-shape]'))return;
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){event.preventDefault();event.stopPropagation();safe(()=>choose(scopeShapes().map(s=>s.id)));return;}
+    if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){
+      event.preventDefault();event.stopPropagation();const rows=[...selectionList.querySelectorAll<HTMLButtonElement>('button')],i=rows.indexOf(target as HTMLButtonElement),next=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(event.key==='ArrowUp'?-1:1)));rows[next]?.focus();return;
+    }
+    if(['ArrowLeft','ArrowRight','Delete','Backspace','Enter','Escape'].includes(event.key))event.stopPropagation();
+  });
+  const selectionButton=element('button',t('slideSelectionPane'));selectionButton.type='button';selectionButton.id='slide-selection-toggle';selectionButton.onclick=()=>safe(()=>{if(!flush())return;state.inspectorMode='selection';state.inspectorCollapsed=false;showInspector();syncSelectionPane();resize();});
   const inspectorTabs=element('div','','office-properties-tabs'),propertyButtons=new Map<string,HTMLButtonElement>();
-  for(const [mode,key] of [['object','ribbonObject'],['text','ribbonText'],['slide','ribbonSlide']] as const){
-    const b=element('button',t(key));b.type='button';b.dataset.propertyTab=mode;b.onclick=()=>safe(()=>{if(flush()){state.inspectorMode=mode;showInspector();}});inspectorTabs.append(b);propertyButtons.set(mode,b);
+  for(const [mode,key] of [['object','ribbonObject'],['text','ribbonText'],['slide','ribbonSlide'],['selection','slideSelectionPane']] as const){
+    const b=element('button',t(key));b.type='button';b.dataset.propertyTab=mode;b.onclick=()=>safe(()=>{if(flush()){state.inspectorMode=mode;showInspector();syncSelectionPane();}});inspectorTabs.append(b);propertyButtons.set(mode,b);
   }
   inspector.prepend(inspectorHead,inspectorTabs);
   geometryGroup.dataset.propertyPanel=paintGroup.dataset.propertyPanel=cropGroup.dataset.propertyPanel='object';textGroup.dataset.propertyPanel='text';slideGroup.dataset.propertyPanel='slide';
@@ -450,7 +493,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     geometryGroup.hidden=state.inspectorMode!=='object';
     paintGroup.hidden=state.inspectorMode!=='object';
     textGroup.hidden=state.inspectorMode!=='text';
-    slideGroup.hidden=state.inspectorMode!=='slide';
+    slideGroup.hidden=state.inspectorMode!=='slide';selectionGroup.hidden=state.inspectorMode!=='selection';selectionButton.setAttribute('aria-pressed',String(!state.inspectorCollapsed&&state.inspectorMode==='selection'));
     cropGroup.hidden=state.inspectorMode!=='object'||selected()[0]?.type!=='image';
   }
   function syncInspector():void {
@@ -488,12 +531,12 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
     textGroup.disabled=!text||!!host.readOnly;
     for(const c of ribbonTextControls)c.disabled=!text||!!host.readOnly;
     if(state.inspectorMode!==undefined&&state.selectedIds.join(',')!==lastInspectorSelection){
-      lastInspectorSelection=state.selectedIds.join(',');state.inspectorMode=text?'text':single||shapes.length?'object':'slide';showInspector();
+      lastInspectorSelection=state.selectedIds.join(',');if(state.inspectorMode!=='selection')state.inspectorMode=text?'text':single||shapes.length?'object':'slide';showInspector();
     }
 
     if(text){if(editingId!==text.id||!textDirty){const focused=document.activeElement===textEditor,start=textEditor.selectionStart,end=textEditor.selectionEnd;textEditor.value=shapeText(text);if(focused)textEditor.setSelectionRange(Math.min(start,textEditor.value.length),Math.min(end,textEditor.value.length));}editingId=text.id;const style={...m.defaultTextStyle,...text.textStyle,...text.runs[0]?.style};font.value=style.fontFamily??'sans-serif';size.value=String((style.fontSize??304800)/EMU_PER_POINT);textColor.value=colorHex(style.color,'#182030');language.value=style.language??'und';direction.value=text.textFrame?.direction==='rtl'?'rtl':'ltr';wrap.checked=text.textFrame?.wrap??true;vertical.value=text.textFrame?.verticalAlignment??'top';textEditor.dir=text.textFrame?.direction??style.paragraphDirection??'auto';}
     else {editingId=undefined;textEditor.value='';textDirty=false;}
-    syncListControls();
+    syncListControls();syncSelectionPane();
     transition.value=current.slide.transition?.kind??'none';
     transitionSpeed.value=current.slide.transition?.speed??'med';transitionDirection.value=current.slide.transition?.kind==='wipe'?current.slide.transition.direction:'l';
     transition.disabled=applyTransitions.disabled=!!host.readOnly||!!host.legacyPresentation;
@@ -713,7 +756,7 @@ export function slidesWorkspace(host:SlidesHost,state:SlidesViewState):HTMLEleme
       {label:'slideTransitions',rows:[pick('slide-transition-kind','slide-transition-speed','slide-transition-direction'),pick('slide-transition-all')]}
     ]},
     {id:'view',label:'ribbonView',groups:[
-      {label:'ribbonWindow',rows:[[propertiesButton]]}
+      {label:'ribbonWindow',rows:[[propertiesButton,selectionButton]]}
     ]}
   ],()=>!host.composing()&&flush());
   // Formatting fields remain controlled by the same selection sync.
