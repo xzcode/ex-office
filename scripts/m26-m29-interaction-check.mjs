@@ -25,9 +25,9 @@ export async function verifyM26Writer(page){
  const grip=paper.locator('.writer-column-grip').first();await grip.waitFor({state:'visible'});
  const first=paper.locator('.writer-native-cell').first(),before=(await first.boundingBox()).width,rect=await grip.boundingBox();
  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();await page.mouse.move(rect.x+rect.width/2+18,rect.y+rect.height/2,{steps:5});await paper.locator('.writer-column-guide').waitFor({state:'visible'});await page.mouse.up();
- await page.waitForFunction(before=>document.querySelector('#writer-native-page .writer-native-cell').getBoundingClientRect().width>before+8,before);
- await page.locator('#undo').click();await page.waitForFunction(before=>Math.abs(document.querySelector('#writer-native-page .writer-native-cell').getBoundingClientRect().width-before)<1,before);
- await page.locator('#undo').click();await page.waitForFunction(()=>!document.querySelector('#writer-native-page .writer-native-cell'));
+ await page.waitForFunction(before=>{const cell=document.querySelector('#writer-native-page .writer-native-cell');return !!cell&&cell.getBoundingClientRect().width>before+8;},before);
+ await page.locator('#undo').click();await page.waitForFunction(before=>{const cell=document.querySelector('#writer-native-page .writer-native-cell');return !!cell&&Math.abs(cell.getBoundingClientRect().width-before)<1;},before);
+ await page.locator('#undo').click();await page.waitForFunction(()=>!!document.querySelector('#writer-native-page .writer-native-paragraph')&&!document.querySelector('#writer-native-page .writer-native-cell'));
  assert.equal(await page.locator('#undo').isEnabled(),false);
  await input.focus();
 }
