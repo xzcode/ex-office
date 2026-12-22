@@ -67,7 +67,7 @@ export function containsPoint(shape: DeepReadonly<Shape>, point: Point, toleranc
 }
 /** Shapes are in paint order; selection resolves the topmost hit. */
 export function hitTest(shapes: readonly DeepReadonly<Shape>[], point: Point, tolerance = 0): string | undefined {
-  for (let index = shapes.length - 1; index >= 0; index--) if (containsPoint(shapes[index]!, point, tolerance)) return shapes[index]!.id;
+  for (let index = shapes.length - 1; index >= 0; index--) if (!shapes[index]!.hidden&&containsPoint(shapes[index]!, point, tolerance)) return shapes[index]!.id;
   return undefined;
 }
 

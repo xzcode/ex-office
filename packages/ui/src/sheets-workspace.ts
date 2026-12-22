@@ -1155,8 +1155,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(fillGesture&&fillGesture.pointerId===event.pointerId){
       const node=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLElement>('[data-row][data-column]'),seed=fillGesture.seed;
       if(node&&layer.contains(node)){
-        const r=Number(node.dataset.row),c=Number(node.dataset.column),dr=r-(seed.row+seed.rowCount-1),dc=c-(seed.column+seed.columnCount-1);
-        fillGesture.expanded=dr>0&&(dc<=0||dr>=dc)?{...seed,rowCount:seed.rowCount+dr}:dc>0?{...seed,columnCount:seed.columnCount+dc}:undefined;
+        const r=Number(node.dataset.row),c=Number(node.dataset.column),endRow=seed.row+seed.rowCount-1,endCol=seed.column+seed.columnCount-1;
+        const dr=r<seed.row?r-seed.row:r>endRow?r-endRow:0,dc=c<seed.column?c-seed.column:c>endCol?c-endCol:0;
+        fillGesture.expanded=dr!==0&&Math.abs(dr)>=Math.abs(dc)?{...seed,row:Math.min(r,seed.row),rowCount:seed.rowCount+Math.abs(dr)}:dc!==0?{...seed,column:Math.min(c,seed.column),columnCount:seed.columnCount+Math.abs(dc)}:undefined;
       }else fillGesture.expanded=undefined;
       paintFill();return;
     }
@@ -1171,8 +1172,22 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       if(!gesture.expanded)return;
       guard(()=>{
         if(host.snapshot().revision!==gesture.revision)throw new OfficeError('conflict','Worksheet changed during fill');
-        const command=extendCellFill(host.snapshot(),sheet.id,gesture.seed,gesture.expanded!);
-        if(host.execute(command)){state2.calculatedRevision=undefined;state2.anchorRow=gesture.expanded!.row;state2.anchorColumn=gesture.expanded!.column;state2.row=gesture.expanded!.row+gesture.expanded!.rowCount-1;state2.column=gesture.expanded!.column+gesture.expanded!.columnCount-1;host.render();}
+        const expanded=gesture.expanded!,seed=gesture.seed;
+        // Preview validation runs before asking for overwrite permission.
+        const candidate=extendCellFill(host.snapshot(),sheet.id,seed,expanded,true);
+        let occupied=0;
+        for(let r=expanded.row;r<expanded.row+expanded.rowCount;r++)for(let c=expanded.column;c<expanded.column+expanded.columnCount;c++){if(contains2(seed,r,c))continue;const cell=sheet.cells[r+':'+c];if(cell&&cell.value.kind!=='blank')occupied++;}
+        const commit=()=>{
+          if(!host.isCurrent()||host.snapshot().revision!==gesture.revision)throw new OfficeError('conflict','Worksheet changed during fill');
+          if(host.execute(candidate)){state2.calculatedRevision=undefined;state2.anchorRow=expanded.row;state2.anchorColumn=expanded.column;state2.row=expanded.row+expanded.rowCount-1;state2.column=expanded.column+expanded.columnCount-1;host.render();}
+        };
+        if(!occupied){commit();return;}
+        const dialog=make('dialog');dialog.id='sheet-fill-overwrite-dialog';
+        const cancel=make('button',t('cancel')),confirm=make('button',t('sheetFillOverwrite'));
+        cancel.type=confirm.type='button';cancel.id='sheet-fill-overwrite-cancel';confirm.id='sheet-fill-overwrite-confirm';
+        dialog.append(make('h2',t('sheetFillOverwrite')),make('p',t('sheetFillOverwriteNote')+' ('+String(occupied)+')'),cancel,confirm);
+        cancel.onclick=()=>dialog.close();confirm.onclick=()=>guard(()=>{commit();dialog.close();});
+        dialog.addEventListener('close',()=>{dialog.remove();if(scroll.isConnected)scroll.focus({preventScroll:true});},{once:true});root2.append(dialog);dialog.showModal();cancel.focus();
       });
     }
   };

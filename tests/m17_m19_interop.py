@@ -51,6 +51,22 @@ def run(directory):
     assert portrait.slide_width==6858000 and portrait.slide_height==9144000
     assert portrait.slides[1]._element.get('show')=='0'
     assert portrait.slides[0].shapes[0].left==Inches(1)
+    from xml.etree import ElementTree as ET
+    object_hidden=Presentation(p/'independent-object-hidden.pptx')
+    assert len(object_hidden.slides[0].shapes)==1
+    assert object_hidden.slides[0].shapes[0].text=='Slide 1'
+    assert object_hidden.slides[0].shapes[0]._element.xpath('.//p:cNvPr')[0].get('hidden')=='1'
+    with ZipFile(p/'independent.pptx') as a,ZipFile(p/'independent-object-hidden.pptx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name!='ppt/slides/slide1.xml':assert a.read(name)==b.read(name),name
+        original=ET.fromstring(a.read('ppt/slides/slide1.xml'))
+        edited=ET.fromstring(b.read('ppt/slides/slide1.xml'))
+        ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main'}
+        node=edited.find('.//p:sp/p:nvSpPr/p:cNvPr',ns)
+        assert node.attrib.pop('hidden')=='1'
+        assert ET.tostring(original)==ET.tostring(edited)
+    print('PASS M25: independent native hidden object retains content and unrelated source package bytes')
     print('PASS M17/M18: independent native XLSX copy/series/paste and PPTX hidden slide/portrait source readback')
 
 if __name__=='__main__':
