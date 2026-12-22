@@ -61,6 +61,39 @@ def run(directory):
             if name in b.namelist():
                 assert b'OexStyle-InteropParagraph' in b.read(name)
                 assert b'OexStyle-InteropCharacter' in b.read(name)
+    managed=Document(p/'m16-independent-managed.docx')
+    assert managed.styles['EX Renamed Heading'].font.size==Pt(25)
+    assert managed.paragraphs[1].style.name=='EX Renamed Heading'
+    assert managed.paragraphs[1].runs[0].style.name=='EX Custom Accent'
+    assert 'EX Unused' not in [style.name for style in managed.styles]
+    with ZipFile(p/'m16-independent-styles.docx') as a,ZipFile(p/'m16-independent-managed.docx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name not in ('word/document.xml','word/styles.xml','word/stylesWithEffects.xml'):
+                assert a.read(name)==b.read(name),name
+        for name in ('word/styles.xml','word/stylesWithEffects.xml'):
+            if name in b.namelist():
+                assert b'OexStyle-InteropUnused' not in b.read(name)
+                assert b'EX Renamed Heading' in b.read(name)
+    floating=Document(p/'m16-independent-floating.docx')
+    anchors=floating._element.xpath('.//wp:anchor')
+    assert len(anchors)==1
+    anchor=anchors[0]
+    assert anchor.find(qn('wp:wrapSquare')).get('wrapText')=='right'
+    assert anchor.find(qn('wp:positionH')).get('relativeFrom')=='column'
+    assert anchor.find(qn('wp:positionH')).find(qn('wp:posOffset')).text==str(20*12700)
+    assert anchor.find(qn('wp:positionV')).get('relativeFrom')=='paragraph'
+    assert anchor.find(qn('wp:positionV')).find(qn('wp:posOffset')).text==str(12*12700)
+    assert anchor.get('distR')==str(6*12700)
+    assert anchor.find(qn('wp:extent')).get('cx')==str(120*12700)
+    assert anchor.find(qn('wp:extent')).get('cy')==str(90*12700)
+    assert len(floating.inline_shapes)==0
+    with ZipFile(p/'m10-independent.docx') as a,ZipFile(p/'m16-independent-floating.docx') as b:
+        assert set(a.namelist())==set(b.namelist())
+        for name in a.namelist():
+            if name!='word/document.xml':assert a.read(name)==b.read(name),name
+    print('PASS M16: independent floating anchor, square wrap, native coordinates and unchanged media')
+    print('PASS M16: native rename, update, unused deletion after reopen in both style parts')
     print('PASS M16.4: independently read reusable paragraph/character styles and preserved unrelated source parts')
     print('PASS M10: independent native heading/highlight, spacing, table, picture and source-part preservation')
 if __name__=='__main__':

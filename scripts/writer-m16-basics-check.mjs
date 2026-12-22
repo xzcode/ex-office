@@ -67,6 +67,48 @@ export async function verifyWriterM16Basics(page){
  for(let i=0;i<3;i++)await page.locator('#undo').click();
  await page.waitForFunction(()=>!document.querySelector('#writer-native-page img')&&[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')].every(e=>!e.textContent.replace(/\u200b/g,'').trim()));
  assert.equal(await page.locator('#undo').isEnabled(),false);
+ // Native floating anchor: actual text flow and editable x/y offsets.
+ await input.focus();await page.keyboard.insertText('Words flow beside the picture. '.repeat(48));
+ const floatInsert=await revealControl(page,'#writer-insert-inline-image');
+ const floatChoosing=page.waitForEvent('filechooser');await floatInsert.click();
+ await (await floatChoosing).setFiles({name:'writer-float.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHklEQVR4nGP8z8Cgl7mKAQMw6mITZWBgYMIqSl0JAOavA4uzO/5KAAAAAElFTkSuQmCC','base64')});
+ await page.waitForFunction(()=>!!document.querySelector('#writer-native-page img'));
+ async function wrap(mode,x,y){
+  await (await revealControl(page,'#writer-picture-wrap')).click();
+  await page.locator('#writer-picture-wrap-dialog').waitFor({state:'visible'});
+  await page.locator('#writer-picture-wrap-mode').selectOption(mode);
+  if(mode!=='inline'){await page.locator('#writer-picture-offset-x').fill(String(x));await page.locator('#writer-picture-offset-y').fill(String(y));}
+  await page.locator('#writer-picture-wrap-apply').click();
+  await page.locator('#writer-picture-wrap-dialog').waitFor({state:'hidden'});
+ }
+ await wrap('left',12,0);
+ await page.waitForFunction(()=>document.querySelector('#writer-native-page .writer-floating-picture')?.getAttribute('data-wrap-side')==='left');
+ const floatWidth=await revealControl(page,'#writer-native-image-width');await floatWidth.fill('80');await floatWidth.press('Tab');
+ await page.waitForFunction(()=>{const f=document.querySelector('#writer-native-page .writer-floating-picture img');return f&&Math.abs(parseFloat(f.style.width)-80*4/3)<.01;});
+ // Verify actual browser text-range positions, not only a CSS class.
+ await page.waitForFunction(()=>{
+  const p=document.querySelector('#writer-native-page .writer-native-paragraph:has(.writer-floating-picture)'),img=p?.querySelector('img');if(!p||!img)return false;
+  const pic=img.getBoundingClientRect(),text=[...p.querySelectorAll('span')].find(e=>e.firstChild?.nodeType===Node.TEXT_NODE&&e.textContent.includes('Words flow'));
+  if(!text)return false;
+  const scale=pic.width/parseFloat(img.style.width),origin=p.getBoundingClientRect().left;
+  if(Math.abs(pic.left-origin-16*scale)>2)return false;
+  const r=document.createRange(),n=text.firstChild;r.setStart(n,0);r.setEnd(n,1);
+  if(r.getBoundingClientRect().left<pic.right+6*4/3*scale-2)return false;
+  for(let i=1;i<n.length;i++){r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();if(b.top>=pic.bottom-1&&b.left<pic.right-2)return true;}
+  return false;
+ });
+ await wrap('right',250,18);
+ await page.waitForFunction(()=>{
+  const p=document.querySelector('#writer-native-page .writer-native-paragraph:has(.writer-floating-picture)'),f=p?.querySelector('.writer-floating-picture'),img=f?.querySelector('img');if(!p||!img||f.dataset.wrapSide!=='right')return false;
+  const b=img.getBoundingClientRect(),origin=p.getBoundingClientRect(),scale=b.width/parseFloat(img.style.width);
+  return Math.abs(b.left-origin.left-250*4/3*scale)<2&&Math.abs(b.top-origin.top-18*4/3*scale)<2;
+ });
+ await wrap('inline',0,0);
+ await page.waitForFunction(()=>!!document.querySelector('#writer-native-page img')&&!document.querySelector('#writer-native-page .writer-floating-picture'));
+ for(let i=0;i<6;i++)await page.locator('#undo').click();
+ await page.waitForFunction(()=>{const p=[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')];return p.length>0&&!document.querySelector('#writer-native-page img')&&p.every(e=>!e.textContent.replace(/\u200b/g,'').trim());});
+ assert.equal(await page.locator('#undo').isEnabled(),false);
+ await input.focus();
  // Author a real custom paragraph style and apply it after clearing direct run formatting.
  await input.focus();await page.keyboard.insertText('Custom style sample');await input.press('Control+a');
  await (await revealControl(page,'#writer-bold')).click();
@@ -80,12 +122,43 @@ export async function verifyWriterM16Basics(page){
  const styles=await revealControl(page,'#writer-paragraph-style');
  const option=styles.locator('option').filter({hasText:'M16 Custom Heading'});await option.waitFor({state:'attached'});
  const styleId=await option.getAttribute('value');assert.match(styleId,/^OexStyle-/);
+ await (await revealControl(page,'#writer-manage-styles')).click();
+ await page.locator('#writer-manage-styles-dialog').waitFor({state:'visible'});
+ await page.locator('#writer-manage-style-choice').selectOption(styleId);
+ await page.locator('#writer-manage-style-name').fill('M16 Renamed Heading');
+ await page.locator('#writer-rename-style').click();
+ await page.locator('#writer-manage-styles-dialog').waitFor({state:'hidden'});
+ await page.locator('#writer-paragraph-style option').filter({hasText:'M16 Renamed Heading'}).waitFor({state:'attached'});
  await input.focus();await input.press('Control+a');
  await (await revealControl(page,'#writer-clear-character')).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Custom style sample'&&e.style.fontWeight==='400'));
  await (await revealControl(page,'#writer-paragraph-style')).selectOption(styleId);
  await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Custom style sample'&&e.style.fontWeight==='700'&&parseFloat(e.style.fontSize)===24));
- for(let i=0;i<6;i++)await page.locator('#undo').click();
+ await input.focus();await input.press('Control+a');
+ const updatedSize=await revealControl(page,'#writer-font-size');await updatedSize.fill('22');await updatedSize.press('Tab');
+ await (await revealControl(page,'#writer-manage-styles')).click();
+ await page.locator('#writer-manage-styles-dialog').waitFor({state:'visible'});
+ assert.equal(await page.locator('#writer-delete-style').isDisabled(),true);
+ await page.locator('#writer-update-style').click();
+ await page.locator('#writer-manage-styles-dialog').waitFor({state:'hidden'});
+ await input.focus();await input.press('Control+a');
+ await (await revealControl(page,'#writer-clear-character')).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#writer-native-page .writer-native-paragraph span')].some(e=>e.textContent==='Custom style sample'&&e.style.fontWeight==='700'&&Math.abs(parseFloat(e.style.fontSize)-22*4/3)<.01));
+ // Create and delete a separate unused definition; never remove an applied one.
+ await (await revealControl(page,'#writer-create-style')).click();
+ await page.locator('#writer-create-style-dialog').waitFor({state:'visible'});
+ await page.locator('#writer-new-style-name').fill('M16 Unused');
+ await page.locator('#writer-new-style-kind').selectOption('character');
+ await page.locator('#writer-create-style-apply').click();
+ await page.locator('#writer-create-style-dialog').waitFor({state:'hidden'});
+ const unused=await page.locator('#writer-character-style option').filter({hasText:'M16 Unused'}).getAttribute('value');
+ await (await revealControl(page,'#writer-manage-styles')).click();
+ await page.locator('#writer-manage-style-choice').selectOption(unused);
+ assert.equal(await page.locator('#writer-delete-style').isEnabled(),true);
+ await page.locator('#writer-delete-style').click();
+ await page.locator('#writer-manage-styles-dialog').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#writer-character-style option').filter({hasText:'M16 Unused'}).count(),0);
+ for(let i=0;i<12;i++)await page.locator('#undo').click();
  await page.waitForFunction(()=>{const p=[...document.querySelectorAll('#writer-native-page .writer-native-paragraph')];return p.length>0&&p.every(e=>!e.textContent.replace(/\u200b/g,'').trim());});
  assert.equal(await page.locator('#undo').isEnabled(),false);
  assert.equal(await page.locator('#writer-paragraph-style option').filter({hasText:'M16 Custom Heading'}).count(),0);
