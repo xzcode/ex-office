@@ -92,7 +92,7 @@ export function writerBookmarkAnchors(doc:DeepReadonly<WriterDocument>){
   return doc.sections.flatMap(s=>s.blocks.flatMap(p=>p.type==='paragraph'?(p.nativeBookmarks??[]).map(marker=>({paragraphId:p.id,marker})):[]));
 }
 
-export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string } | { kind: 'number'; value: number } | { kind: 'boolean'; value: boolean } | { kind: 'error'; value: '#NULL!' | '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#NUM!' | '#N/A' } | { kind: 'formula'; source: string };
+export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string } | { kind: 'number'; value: number } | { kind: 'boolean'; value: boolean } | { kind: 'error'; value: '#NULL!' | '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#NUM!' | '#N/A' | '#SPILL!' | '#CALC!' } | { kind: 'formula'; source: string };
 export type CellBorderSide='left'|'right'|'top'|'bottom';
 export type CellBorderLine='hair'|'thin'|'medium'|'thick'|'dotted'|'dashed'|'mediumDashed'|'double'|'dashDot'|'mediumDashDot'|'dashDotDot'|'mediumDashDotDot'|'slantDashDot';
 export interface CellBorderEdge {line:CellBorderLine;color:Color}
@@ -821,7 +821,7 @@ export function validateCell(value: unknown, styles: Record<string, unknown> = {
     if (item.kind === 'string') text(item.value, 32767);
     else if (item.kind === 'number') assert(typeof item.value === 'number' && Number.isFinite(item.value), 'invalid', 'Invalid numeric cell');
     else if (item.kind === 'boolean') bool(item.value);
-    else assert(item.kind === 'error' && ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A'].includes(String(item.value)), 'invalid', 'Invalid cell value');
+    else assert(item.kind === 'error' && ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#SPILL!', '#CALC!'].includes(String(item.value)), 'invalid', 'Invalid cell value');
   }
 }
 

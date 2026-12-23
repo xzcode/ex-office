@@ -34,8 +34,8 @@ export async function verifyM31Formulas(page){
  await go('U4');await page.locator('#sheets-insert-function').click();const dialog=page.locator('#sheets-function-dialog');await dialog.waitFor({state:'visible'});
  await page.locator('#sheets-function-search').fill('ROUND');await page.locator('#sheets-function-list').selectOption('ROUND');
  assert.ok((await page.locator('#sheets-function-details').textContent()).includes('num_digits'));
- await page.locator('#sheets-function-insert').click();assert.equal(await formula.inputValue(),'=ROUND()');
- await page.keyboard.insertText('1.475,2');await formula.press('Enter');await page.waitForFunction(()=>document.querySelector('[data-address="U4"]')?.textContent==='1.48');
+ await page.locator('#sheets-function-insert').click();
+ await page.locator('#sheets-function-arg-0').fill('1.475');await page.locator('#sheets-function-arg-1').fill('2');await page.locator('#sheets-function-arguments-apply').click();await page.waitForFunction(()=>document.querySelector('[data-address="U4"]')?.textContent==='1.48');
  // Unsupported functions remain visible as uncalculated source, never a fabricated zero.
  await go('U5');await formula.fill('=NO_SUCH_FUNCTION(');await page.locator('.formula-unsupported').waitFor({state:'visible'});await formula.press('Escape');await formula.press('Escape');
  await go('U6');await formula.fill('=SUM(');await formula.dispatchEvent('compositionstart');

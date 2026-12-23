@@ -9,7 +9,7 @@ const marked=(text:string)=>{const caret=text.indexOf('|');return {source:text.r
 test('Every implemented formula has explicit discoverable syntax, example and partial scope',()=>{
  const names=FORMULA_FUNCTION_CATALOG.map(f=>f.name);assert.equal(new Set(names).size,names.length);
  assert.deepEqual(availableFormulaFunctions().map(f=>f.name).sort(),[...SUPPORTED_FUNCTIONS].sort());
- for(const f of availableFormulaFunctions()){assert.ok(f.example.startsWith('='+f.name+'('),f.name);assert.ok(['scalar-range','lookup-linear','date-serial'].includes(f.scope));}
+ for(const f of availableFormulaFunctions()){assert.ok(f.example.startsWith('='+f.name+'('),f.name);assert.ok(['scalar-range','lookup-linear','lookup-search','date-serial','dynamic-array','lexical'].includes(f.scope));}
 });
 test('Function completion operates at the caret and retains the remainder of nested expressions',()=>{
  const {source,caret}=marked('=IF(A1>0,SU|,0)'),result=getFormulaAssistance(source,caret);

@@ -578,3 +578,10 @@ body{-webkit-user-select:none;user-select:none}
 .office-context-quick-command{display:flex;align-items:center;justify-content:center;width:32px;min-height:30px;padding:4px;border:1px solid transparent}
 .office-context-quick-command .office-context-label,.office-context-quick-command .office-context-meta{display:none}
 .office-context-quick-command[aria-checked=true]{border-color:var(--accent);background:var(--accent-soft)}
+/* Native dynamic-array selection and read-only derived formula text. */
+.sheets-cell.sheet-spill-top{border-top:2px solid var(--accent,#3375d7)!important}
+.sheets-cell.sheet-spill-bottom{border-bottom:2px solid var(--accent,#3375d7)!important}
+.sheets-cell.sheet-spill-left{border-left:2px solid var(--accent,#3375d7)!important}
+.sheets-cell.sheet-spill-right{border-right:2px solid var(--accent,#3375d7)!important}
+.sheets-formula-spill{color:var(--muted,#697586)!important}
+.sheets-picking-formula-range .sheets-cell{cursor:crosshair}

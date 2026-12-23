@@ -45,7 +45,7 @@ test('M31 constant, scalar information and parity functions preserve input types
     ['=TRUE(1)',error('#VALUE!')],['=N()',error('#VALUE!')],['=TYPE(1,2)',error('#VALUE!')]
   ];
   for(const [source,value]of fixtures)expected(source,value);
-  assert.equal(result('=TYPE(A1:A2)').state,'unsupported');
+  expected('=TYPE(A1:A2)',number(64));
   assert.equal(result('=N(FUTUREFUNCTION(1))').state,'unsupported');
 });
 
@@ -161,14 +161,18 @@ test('M31 horizontal lookup and cross-sheet sources use actual relative coordina
   assert.deepEqual(result.get('lookup-other',2,1).value,number(3));
 });
 
-test('M31 lookup blank, error, dynamic-array and binary profiles never invent valid caches',()=>{
+test('Modern lookup blanks, error keys and binary search produce typed values; unknown regex preserves cache',()=>{
   const values={'1:1':number(4),'3:1':number(6),'1:2':number(40),'2:2':number(50),'3:2':number(60)};
   expected('=XLOOKUP(,A1:A3,B1:B3)',number(50),values);
-  expected('=XLOOKUP(6,A1:A3,B1:B3)',number(60),values);
-  for(const source of ['=XLOOKUP(0,A1:A3,B1:B3)','=XMATCH(5,A1:A3,-1)','=XLOOKUP(4,A1:A3,B1:C3)','=XLOOKUP(4,A1:A3,B1:B3,,0,2)','=XMATCH(4,A1:A3,0,-2)'])assert.equal(result(source,values).state,'unsupported',source);
-  expected('=XLOOKUP(6,A1:A3,B1:B3)',error('#VALUE!'),{...values,'2:1':error('#VALUE!')});
+  expected('=XLOOKUP(0,A1:A3,B1:B3)',error('#N/A'),values);
+  expected('=XMATCH(5,A1:A3,-1)',number(1),values);
+  expected('=XLOOKUP(6,A1:A3,B1:B3)',number(60),{...values,'2:1':error('#VALUE!')});
   expected('=XLOOKUP(4,A1:A3,B1:B3)',number(40),{...values,'2:1':error('#VALUE!')});
-  const doc=workbook({...values,'1:26':formula('=IFNA(XLOOKUP(4,A1:A3,B1:B3,,0,2),42)')});
+  const sorted={...values,'2:1':number(5)};
+  expected('=XLOOKUP(4,A1:A3,B1:B3,,0,2)',number(40),sorted);
+  expected('=XMATCH(4,A1:A3,0,-2)',number(3),{...sorted,'1:1':number(6),'3:1':number(4)});
+  assert.deepEqual(result('=XLOOKUP(4,A1:A3,B1:C3)',values).array,{rows:1,columns:2,values:[number(40),number(0)]});
+  const doc=workbook({...values,'1:26':formula('=IFNA(XLOOKUP(4,A1:A3,B1:B3,,3),42)')});
   const key=calculationKey(doc.sheets[0]!.id,1,26),r=new WorkbookCalculator().calculate(doc,{cachedValues:new Map([[key,number(99)]])});
   assert.equal(r.get(doc.sheets[0]!.id,1,26).state,'unsupported');
   assert.deepEqual(r.get(doc.sheets[0]!.id,1,26).value,number(99));
@@ -183,7 +187,7 @@ test('M31 MAXIFS/MINIFS match multiple criteria, exact shapes, sparse no-match a
   expected('=MINIFS(A1:A4,C1:C4,D1)',number(0),values);
   expected('=MAXIFS(A:A,B:B,"absent")',number(0),values);
   expected('=MAXIFS(A1:A4)',error('#VALUE!'),values);
-  assert.equal(result('=MINIFS(A1:A5,B1:B5,"")',values).state,'unsupported');
+  expected('=MINIFS(A1:A5,B1:B5,"")',number(0),values);
 });
 
 test('M31 sparse full-column lookups and criteria stay bounded; changes and undo invalidate results',()=>{

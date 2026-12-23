@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument,type CellValue} from '@office-ex/core';
-import {formulaToXlsx,formulaFromXlsx,parseFormula,WorkbookCalculator,createCalculationUpdate,createWorkerCalculationUpdate,unpackWorkerCalculationUpdate,applyCalculationUpdate,isLegacyFormulaFunction,type WorkerCalculationUpdate} from '@office-ex/sheets';
+import {formulaToXlsx,formulaFromXlsx,parseFormula,serializeFormula,WorkbookCalculator,createCalculationUpdate,createWorkerCalculationUpdate,unpackWorkerCalculationUpdate,applyCalculationUpdate,isLegacyFormulaFunction,type WorkerCalculationUpdate} from '@office-ex/sheets';
 import {writeSheetsXlsx,openSheetsXlsx,saveSheetsXlsx,openOpc} from '@office-ex/ooxml';
 import {writeLegacyXls,openLegacyXls,saveLegacyXls} from '@office-ex/format-service';
 import {readCfb,writeCfb} from '@office-ex/cfb';
@@ -25,7 +25,12 @@ test('M31 future-function names are exchanged only in call tokens',()=>{
  assert.equal(formulaToXlsx(source),native);
  assert.equal(formulaToXlsx(native),native);
  assert.equal(formulaFromXlsx(native),source);
- assert.deepEqual(parseFormula(source),parseFormula(native));
+ // M33 distinguishes explicitly prefixed built-ins from local LAMBDA bindings.
+ const nativeAst=parseFormula(native),sourceAst=parseFormula(source);
+ assert.equal(nativeAst.kind,'call');assert.equal(nativeAst.explicitBuiltin,true);
+ assert.equal(nativeAst.args[0]?.kind,'call');assert.equal(nativeAst.args[0].explicitBuiltin,true);
+ assert.deepEqual(parseFormula(formulaFromXlsx(native)),sourceAst);
+ assert.equal(serializeFormula(nativeAst),serializeFormula(sourceAst));
  assert.equal(formulaToXlsx('=_xlfn.FUTUREFUNCTION(A1)+IFNA!A1'),'=_xlfn.FUTUREFUNCTION(A1)+IFNA!A1');
  assert.equal(formulaFromXlsx('=_xlfn.FUTUREFUNCTION("_xlfn.IFNA(")'),'=_xlfn.FUTUREFUNCTION("_xlfn.IFNA(")');
 });

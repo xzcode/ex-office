@@ -28,6 +28,7 @@ const results=await Promise.all([
   build({...common,entryPoints:['packages/ui/src/verify-docx.ts'],outfile:'dist/ui/verify-docx.js',platform:'browser',format:'esm',target:'chrome156',metafile:true}),
   build({...common,entryPoints:['packages/ui/src/renderer.ts'],outfile:'dist/ui/renderer.js',platform:'browser',format:'esm',target:'chrome156',metafile:true,plugins:[pdfEngine]}),
   build({...common,entryPoints:['packages/ui/src/sheets-recalc-worker.ts'],outfile:'dist/ui/sheets-recalc-worker.js',platform:'browser',format:'esm',target:'chrome156',metafile:true}),
+  build({...common,entryPoints:['packages/ui/src/sheets-formula-preview-worker.ts'],outfile:'dist/ui/sheets-formula-preview-worker.js',platform:'browser',format:'esm',target:'chrome156',metafile:true}),
   build({...common,entryPoints:['packages/ui/src/format-worker.ts'],outfile:'dist/ui/format-worker.js',platform:'browser',format:'esm',target:'chrome156',metafile:true})
 ]);
 // Prove the renderer and printer no longer embed the PDF.js distribution.

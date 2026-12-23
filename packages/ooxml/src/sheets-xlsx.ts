@@ -12,6 +12,7 @@ import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
 import { writeZip } from './zip.js';
 import type { ContainerOptions } from './limits.js';
 import {readChartGraph,createChartGraph,chartRelationFile,type SheetChartGraph} from './sheets-charts.js';
+import {writeDynamicArrayMetadata,readDynamicArrayMetadata,DYNAMIC_ARRAY_METADATA_REL,DYNAMIC_ARRAY_METADATA_TYPE} from './sheets-dynamic-arrays.js';
 
 const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -32,7 +33,7 @@ const relationFile=(path:string)=>{const i=path.lastIndexOf('/');return path.sli
 const builtins:Readonly<Record<number,string>>={0:'General',1:'0',2:'0.00',3:'#,##0',4:'#,##0.00',9:'0%',10:'0.00%',11:'0.00E+00',14:'mm-dd-yy',20:'h:mm',21:'h:mm:ss',22:'m/d/yy h:mm',49:'@'};
 const FONT_KEYS=['fontFamily','fontSize','bold','italic','underline','color'] as const;
 const STYLE_KEYS=[...FONT_KEYS,'fill','border','borderEdges','diagonalBorder','alignment','verticalAlignment','wrapText'];
-const ERROR=new Set(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A']);
+const ERROR=new Set(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A','#SPILL!','#CALC!']);
 function requireProfile(condition:unknown,detail:string):asserts condition{if(!condition)throw new OfficeError('unsupported','XLSX profile: '+detail);}
 function esc(s:string):string{requireProfile(!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(s),'XML text contains unsupported controls');return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/\r/g,'&#13;');}
 function encodeText(s:string):string{return esc(s.replace(/_x[0-9a-f]{4}_/gi,m=>'_x005F_'+m.slice(1)));}
@@ -55,6 +56,8 @@ function plain(e:Element,allowed:readonly string[]=[]):void{requireProfile(leaf(
 function coordinate(s:string|undefined):[number,number]{const m=/^([A-Z]{1,3})([1-9]\d*)$/.exec(s??'');requireProfile(m,'Invalid cell address');const row=Number(m[2]),col=columnNumber(m[1]);assertCellAddress(row,col);return [row,col];}
 function range(s:string|undefined){const [a,b,...rest]=(s??'').split(':');requireProfile(a&&b&&!rest.length,'Invalid range');const [r,c]=coordinate(a),[rr,cc]=coordinate(b);requireProfile(rr>=r&&cc>=c,'Invalid range order');return {row:r,column:c,rowCount:rr-r+1,columnCount:cc-c+1};}
 function address(row:number,col:number){return columnName(col)+row;}
+const arrayRange=(value:string|undefined):SheetRange=>{if(value?.includes(':'))return range(value);const [row,column]=coordinate(value);return {row,column,rowCount:1,columnCount:1};};
+const arrayRef=(r:DeepReadonly<SheetRange>)=>r.rowCount===1&&r.columnCount===1?address(r.row,r.column):rangeRef(r);
 const rangeRef=(r:DeepReadonly<SheetRange>)=>address(r.row,r.column)+':'+address(r.row+r.rowCount-1,r.column+r.columnCount-1);
 const filterDbRef=(name:string,r:DeepReadonly<SheetRange>)=>"'"+name.replaceAll("'","''")+"'!$"+columnName(r.column)+"$"+r.row+":$"+columnName(r.column+r.columnCount-1)+"$"+(r.row+r.rowCount-1);
 const nativeWildcardEscape=(s:string)=>s.replace(/[~*?]/g,c=>'~'+c);
@@ -410,21 +413,26 @@ function readStyles(bytes:Uint8Array,options:ContainerOptions,theme:ColorContext
   requireProfile(styles.length>0,'Missing cell styles');const dxfs=counted('dxfs','dxf',false).map(e=>readDxf(e,context));return {font:fonts[0],styles,dxfs,named:definitions,namedIds,context};
 }
 function scalarXml(v:CalculatedValue):{type:string;body:string}{switch(v.kind){case 'blank':return {type:'',body:''};case 'string':return {type:' t="inlineStr"',body:'<is><t xml:space="preserve">'+encodeText(v.value)+'</t></is>'};case 'number':return {type:'',body:'<v>'+v.value+'</v>'};case 'boolean':return {type:' t="b"',body:'<v>'+Number(v.value)+'</v>'};case 'error':return {type:' t="e"',body:'<v>'+esc(v.value)+'</v>'};}}
-export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
+export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:ReadonlySet<string>=new Set()):Uint8Array{
   const document=validateDocument(input);requireProfile(document.kind==='sheets','Expected workbook');requireProfile(document.sheets.length<=128,'Sheet budget exceeded');
   const style=styleWriter(document),calculation=new WorkbookCalculator().calculate(document,{maxSteps:5_000_000});
   const parts:Record<string,Uint8Array>={},encoder=new TextEncoder(),put=(path:string,value:string)=>{parts[path]=encoder.encode(value);};
   const sheets:string[]=[],rels:string[]=[],types:string[]=[],chartParts=new Map<string,Uint8Array>();
-  let chartIndex=0,tableIndex=0;
+  let chartIndex=0,tableIndex=0,hasDynamicArrays=false,outputCount=0;
+  const derived=new Map<string,Map<string,CalculatedValue>>();
+  for(const result of calculation.cells.values())if(result.spill&&(result.spill.rowOffset||result.spill.columnOffset)&&result.value){const spill=result.spill,values=derived.get(spill.anchor.sheetId)??new Map<string,CalculatedValue>();values.set((spill.anchor.row+spill.rowOffset)+':'+(spill.anchor.column+spill.columnOffset),result.value);derived.set(spill.anchor.sheetId,values);}
   for(const [i,sheet] of document.sheets.entries()){
     const id=i+1,path='xl/worksheets/sheet'+id+'.xml';sheets.push('<sheet name="'+esc(sheet.name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>');rels.push('<Relationship Id="rId'+id+'" Type="'+REL+'/worksheet" Target="worksheets/sheet'+id+'.xml"/>');types.push('<Override PartName="/'+path+'" ContentType="'+CT+'worksheet+xml"/>');
     const rows=new Map<number,{col:number;xml:string}[]>();
-    for(const [key,cell] of Object.entries(sheet.cells)){
-      const [r,c]=key.split(':').map(Number);const sid=style.styleId(cell),styleAttr=sid?' s="'+sid+'"':'';
+    const outputCells=new Map(Object.entries(sheet.cells)),spillValues=derived.get(sheet.id)??new Map<string,CalculatedValue>();
+    for(const [key,value]of spillValues)outputCells.set(key,{...sheet.cells[key],value});
+    requireProfile((outputCount+=outputCells.size)<=100000,'Cell and spill cache budget exceeded');
+    for(const [key,cell] of outputCells){
+      const [r,c]=key.split(':').map(Number);const sid=style.styleId(cell),styleAttr=sid?' s="'+sid+'"':'';let metadata='';
       let v:{type:string;body:string};
-      if(cell.value.kind==='formula'){const ast=parseFormula(cell.value.source);requireProfile(formulaIsSupported(ast),'Unknown formula prevents semantic save');const result=calculation.get(sheet.id,r,c);requireProfile(result.state==='valid'||result.state==='error','Formula not calculated');const cache=result.value;requireProfile(cache,'Missing formula result');const scalar=cache.kind==='string'?{type:' t="str"',body:'<v>'+encodeText(cache.value)+'</v>'}:scalarXml(cache);v={type:scalar.type,body:'<f>'+esc(formulaToXlsx(cell.value.source).slice(1))+'</f>'+scalar.body};}
+      if(cell.value.kind==='formula'){const ast=parseFormula(cell.value.source);requireProfile(formulaIsSupported(ast),'Unknown formula prevents semantic save');const result=calculation.get(sheet.id,r,c);requireProfile(result.state==='valid'||result.state==='error','Formula not calculated');const cache=result.value;requireProfile(cache,'Missing formula result');const scalar=cache.kind==='string'?{type:' t="str"',body:'<v>'+encodeText(cache.value)+'</v>'}:scalarXml(cache);const dynamic=!!(result.array||result.dynamicArray||retainedArrayAnchors.has(calculationKey(sheet.id,r,c)));if(dynamic){hasDynamicArrays=true;metadata=' cm="1"';}const ref=result.array?arrayRef({row:r,column:c,rowCount:result.array.rows,columnCount:result.array.columns}):address(r,c);v={type:scalar.type,body:'<f'+(dynamic?' t="array" ref="'+ref+'"':'')+'>'+esc(formulaToXlsx(cell.value.source).slice(1))+'</f>'+scalar.body};}
       else v=cell.richText?{type:' t="inlineStr"',body:richXml(cell.richText)}:scalarXml(cell.value);
-      const row=rows.get(r)??[];row.push({col:c,xml:'<c r="'+address(r,c)+'"'+styleAttr+v.type+'>'+v.body+'</c>'});rows.set(r,row);
+      const row=rows.get(r)??[];row.push({col:c,xml:'<c r="'+address(r,c)+'"'+styleAttr+metadata+v.type+'>'+v.body+'</c>'});rows.set(r,row);
     }
     const hidden=filterHidden(document,sheet);
     for(const r of [...Object.keys(sheet.rows).map(Number),...hidden])if(!rows.has(r))rows.set(r,[]);
@@ -440,6 +448,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
     const filter=sheet.autoFilter&&sheet.autoFilter.tableId===undefined?autoFilterXml(sheet.autoFilter):'';
     put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId(r.style))).join('')+graph.drawing+tableGraph.tableParts+'</worksheet>');
   }
+  if(hasDynamicArrays){parts['xl/metadata.xml']=writeDynamicArrayMetadata();rels.push('<Relationship Id="rIdDynamicArrays" Type="'+DYNAMIC_ARRAY_METADATA_REL+'" Target="metadata.xml"/>');types.push('<Override PartName="/xl/metadata.xml" ContentType="'+DYNAMIC_ARRAY_METADATA_TYPE+'"/>');}
   rels.push('<Relationship Id="rIdStyles" Type="'+REL+'/styles" Target="styles.xml"/>');
   put('xl/styles.xml',style.xml());put('xl/workbook.xml',DECL+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><workbookPr date1904="'+Number(document.dateSystem==='1904')+'"/><sheets>'+sheets.join('')+'</sheets>'+filterNames(document)+'<calcPr fullCalcOnLoad="1"/></workbook>');
   put('xl/_rels/workbook.xml.rels',DECL+'<Relationships xmlns="'+PKG+'/relationships">'+rels.join('')+'</Relationships>');
@@ -449,7 +458,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
   return writeZip(parts);
 }
 interface NativeSheet {id:string;path:string;relId:string;numericId:number}
-export interface SheetsXlsxSource {document:SheetsDocument;cachedValues:[string,CalculatedValue][];native:{opc:OpcPackage;sheetParts:NativeSheet[];stylesPath?:string;sharedPath?:string;metadataPaths:string[];themePath?:string;chartGraphs:Map<string,SheetChartGraph>;tableGraphs:Map<string,TableGraph>;conversionBlocked:boolean}}
+export interface SheetsXlsxSource {document:SheetsDocument;cachedValues:[string,CalculatedValue][];native:{opc:OpcPackage;sheetParts:NativeSheet[];stylesPath?:string;sharedPath?:string;metadataPaths:string[];dynamicMetadataPath?:string;dynamicArrays:Map<string,Map<string,SheetRange>>;themePath?:string;chartGraphs:Map<string,SheetChartGraph>;tableGraphs:Map<string,TableGraph>;conversionBlocked:boolean}}
 /** Common Excel extended-properties sheet-name vector. Accept only one
  * worksheet category, exact counts and the actual workbook title sequence. */
 function sheetTitleMetadata(element:Element,names?:readonly string[]):{count:Element;vector:Element;titles:Element[]}|undefined{
@@ -518,11 +527,14 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   const opc=openOpc(bytes,options);requireProfile(opc.kind==='xlsx'&&opc.conformance==='transitional'&&!opc.hasMacros&&!opc.hasSignatures&&!opc.externalRelationships,'Protected or unsupported package');
   const main=opc.mainPart;requireProfile(main,'Missing workbook main part');
   const rr=opc.relationships.get('')??[],metadataPaths=admitMetadata(opc,rr,options);
-  const wrels=opc.relationships.get(main)??[];requireProfile(wrels.every(r=>[REL+'/worksheet',REL+'/styles',REL+'/sharedStrings',REL+'/theme'].includes(r.type)&&r.mode==='Internal'&&r.targetPart&&!r.fragment),'Unknown workbook dependency');
+  const wrels=opc.relationships.get(main)??[];requireProfile(wrels.every(r=>[REL+'/worksheet',REL+'/styles',REL+'/sharedStrings',REL+'/theme',DYNAMIC_ARRAY_METADATA_REL].includes(r.type)&&r.mode==='Internal'&&r.targetPart&&!r.fragment),'Unknown workbook dependency');
   const targets=wrels.map(r=>r.targetPart!);requireProfile(new Set(targets).size===targets.length,'Aliased workbook dependency');
   for(const rel of wrels){const type=rel.type.slice(REL.length+1),mime=type==='theme'?'application/vnd.openxmlformats-officedocument.theme+xml':CT+type+'+xml';requireProfile(opc.contentTypes.get(rel.targetPart!)===mime,'Unexpected workbook part content type');}
   const expected=new Set(['[Content_Types].xml','_rels/.rels',main,relationFile(main),...metadataPaths,...targets]);
-  const chartGraphs=new Map<string,SheetChartGraph>(),tableGraphs=new Map<string,TableGraph>();
+  const chartGraphs=new Map<string,SheetChartGraph>(),tableGraphs=new Map<string,TableGraph>(),dynamicArrays=new Map<string,Map<string,SheetRange>>();
+  const dynamicRelations=wrels.filter(r=>r.type===DYNAMIC_ARRAY_METADATA_REL);requireProfile(dynamicRelations.length<=1,'Duplicate dynamic metadata relationship');
+  const dynamicMetadataPath=dynamicRelations[0]?.targetPart??undefined,dynamicIndices=dynamicMetadataPath?readDynamicArrayMetadata(opc.parts.get(dynamicMetadataPath)!,options):new Set<number>();
+  if(dynamicMetadataPath)requireProfile(!(opc.relationships.get(dynamicMetadataPath)??[]).length,'Unexpected dynamic metadata dependencies');
   const wb=root(opc.parts.get(main)!,'workbook',options);attrs(wb,[]);const children=nodes(wb,['fileVersion','workbookPr','workbookProtection','bookViews','sheets','definedNames','calcPr']);
   const fileVersion=one(children,'fileVersion',false);if(fileVersion)plain(fileVersion,['appName','lastEdited','lowestEdited','rupBuild']);
   const protection=one(children,'workbookProtection',false);if(protection)plain(protection);
@@ -553,7 +565,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     plain(def,['name','sheetId','r:id','state']);requireProfile((get(def,'state')??'visible')==='visible','Hidden worksheet outside profile');const name=get(def,'name');requireProfile(name,'Missing sheet name');
     const sheetNo=integer(get(def,'sheetId'),1,2147483647);requireProfile(!ids.has(sheetNo),'Duplicate sheet ID');ids.add(sheetNo);
     const id=def.getAttributeNS(REL,'id'),rel=wrels.find(r=>r.id===id&&r.type===REL+'/worksheet');requireProfile(rel?.targetPart&&!used.has(rel.targetPart),'Missing or duplicate sheet relationship');used.add(rel.targetPart);
-    const sheet:Sheet={id:'sheet-'+(i+1),name,cells:{},rows:{},columns:{},merges:[]};
+    const sheet:Sheet={id:'sheet-'+(i+1),name,cells:{},rows:{},columns:{},merges:[]};const arrayRanges=new Map<string,SheetRange>();
     sheetParts.push({id:sheet.id,path:rel.targetPart,relId:rel.id,numericId:sheetNo});
     const inspected=takeInspectedWorksheet(opc,rel.targetPart,options);
     const top=inspected?inspected.documentElement:root(opc.parts.get(rel.targetPart)!,'worksheet',options);
@@ -566,13 +578,23 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     const views=one(elements,'sheetViews',false);if(views){attrs(views,[]);const view=one(nodes(views,['sheetView']),'sheetView')!;attrs(view,['workbookViewId','rightToLeft','showGridLines','tabSelected','zoomScale','zoomScaleNormal','zoomScaleSheetLayoutView','zoomScalePageLayoutView','topLeftCell','showZeros','showOutlineSymbols','showRowColHeaders','view']);requireProfile((get(view,'view')??'normal')==='normal'&&flag(get(view,'showZeros'),true)&&flag(get(view,'showOutlineSymbols'),true)&&flag(get(view,'showRowColHeaders'),true),'Unsupported worksheet view mode');if(get(view,'topLeftCell'))coordinate(get(view,'topLeftCell'));requireProfile(get(view,'workbookViewId')==='0','Unsupported workbook view');sheet.view={};if(get(view,'rightToLeft')!==undefined)sheet.view.rightToLeft=flag(get(view,'rightToLeft'));if(get(view,'showGridLines')!==undefined)sheet.view.showGridLines=flag(get(view,'showGridLines'));const viewNodes=nodes(view,['pane','selection']);for(const sel of viewNodes.filter(x=>x.localName==='selection'))verifySelection(sel);const pane=one(viewNodes,'pane',false);if(pane){plain(pane,['xSplit','ySplit','topLeftCell','activePane','state']);requireProfile(get(pane,'state')==='frozen','Unsupported split pane');const fc=integer(get(pane,'xSplit')??'0',0,16383),fr=integer(get(pane,'ySplit')??'0',0,1048575);requireProfile(fr||fc,'Empty frozen pane');requireProfile(get(pane,'topLeftCell')===address(fr+1,fc+1),'Noncanonical frozen pane origin');requireProfile(get(pane,'activePane')===(fr&&fc?'bottomRight':fr?'bottomLeft':'topRight'),'Unexpected active pane');sheet.view.frozenRows=fr;sheet.view.frozenColumns=fc;}if(!Object.keys(sheet.view).length)delete sheet.view;}
     const cols=one(elements,'cols',false);if(cols){attrs(cols,[]);for(const e of nodes(cols,['col'])){plain(e,['min','max','width','customWidth','hidden']);const start=integer(get(e,'min'),1,16384),end=integer(get(e,'max'),start,16384);const width=get(e,'width'),hidden=get(e,'hidden');for(let col=start;col<=end;col++){requireProfile(!sheet.columns[col],'Overlapping column metadata');sheet.columns[col]={...(width!==undefined?{width:Math.round(decimal(width,.00001,255)*9525*7)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};}}}
     const data=one(elements,'sheetData')!;attrs(data,[]);const rowSeen=new Set<number>();for(const row of nodes(data,['row'])){attrs(row,['r','ht','customHeight','hidden','spans']);if(get(row,'spans'))requireProfile(/^\d+:\d+$/.test(get(row,'spans')!),'Invalid row spans');const r=integer(get(row,'r'),1,1048576);requireProfile(!rowSeen.has(r),'Duplicate row');rowSeen.add(r);const ht=get(row,'ht'),hidden=get(row,'hidden');if(ht!==undefined||hidden!==undefined)sheet.rows[r]={...(ht!==undefined?{height:Math.round(decimal(ht,.00001,409)*12700)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};
-      for(const el of nodes(row,['c'])){requireProfile(++cellCount<=100000,'Cell budget exceeded');attrs(el,['r','s','t']);const [rr,c]=coordinate(get(el,'r'));requireProfile(rr===r,'Cell row mismatch');const key=r+':'+c;requireProfile(!sheet.cells[key],'Duplicate cell');const st=imported.styles[integer(get(el,'s')??'0',0,imported.styles.length-1)];const type=get(el,'t'),ch=nodes(el,['f','v','is']),f=one(ch,'f',false),v=one(ch,'v',false),is=one(ch,'is',false);let value:Cell['value'];let richText:SheetRichRun[]|undefined;
-        if(f){requireProfile(!is&&type!=='s'&&type!=='inlineStr','Invalid formula cell');const source=formulaFromXlsx('='+leaf(f));requireProfile(formulaIsSupported(parseFormula(source)),'Unknown formula outside editable profile');value={kind:'formula',source};if(v){const content=leaf(v);if(content!==''||type==='str')cachedValues.push([calculationKey(sheet.id,r,c),scalar(type,content)]);}}
-        else if(type==='inlineStr'){requireProfile(is&&!v,'Invalid inline string');const rich=readRichString(is,imported.context);value={kind:'string',value:rich.text};richText=rich.richText;}
-        else{requireProfile(!is,'Unexpected inline string');const content=v?leaf(v):undefined;value=scalar(type,content);if(type==='s')richText=shared[integer(content,0,shared.length-1)].richText;}
+      for(const el of nodes(row,['c'])){requireProfile(++cellCount<=100000,'Cell budget exceeded');attrs(el,['r','s','t','cm']);const [rr,c]=coordinate(get(el,'r'));requireProfile(rr===r,'Cell row mismatch');const key=r+':'+c;requireProfile(!sheet.cells[key],'Duplicate cell');const st=imported.styles[integer(get(el,'s')??'0',0,imported.styles.length-1)];const type=get(el,'t'),ch=nodes(el,['f','v','is']),f=one(ch,'f',false),v=one(ch,'v',false),is=one(ch,'is',false);let value:Cell['value'];let richText:SheetRichRun[]|undefined;
+        if(f){requireProfile(!is&&type!=='s'&&type!=='inlineStr','Invalid formula cell');const cm=get(el,'cm'),isArray=get(f,'t')==='array';
+          if(isArray){requireProfile(cm!==undefined&&dynamicIndices.has(integer(cm,1,10000)),'Legacy or unknown array formula metadata');const bounds=arrayRange(get(f,'ref'));requireProfile(bounds.row===r&&bounds.column===c&&bounds.rowCount*bounds.columnCount<=100000,'Invalid dynamic array bounds');arrayRanges.set(key,bounds);for(const flagName of ['aca','ca'])if(get(f,flagName)!==undefined)flag(get(f,flagName));}
+          else requireProfile(cm===undefined,'Metadata on a non-array formula');
+          const source=formulaFromXlsx('='+leaf(f,isArray?['t','ref','aca','ca']:[]));requireProfile(formulaIsSupported(parseFormula(source)),'Unknown formula outside editable profile');value={kind:'formula',source};if(v){const content=leaf(v);if(content!==''||type==='str')cachedValues.push([calculationKey(sheet.id,r,c),scalar(type,content)]);}}
+        else if(type==='inlineStr'){requireProfile(get(el,'cm')===undefined,'Metadata without an array formula');requireProfile(is&&!v,'Invalid inline string');const rich=readRichString(is,imported.context);value={kind:'string',value:rich.text};richText=rich.richText;}
+        else{requireProfile(get(el,'cm')===undefined,'Metadata without an array formula');requireProfile(!is,'Unexpected inline string');const content=v?leaf(v):undefined;value=scalar(type,content);if(type==='s')richText=shared[integer(content,0,shared.length-1)].richText;}
         sheet.cells[key]={value,...st,...(richText?{richText}:{})};
       }}
+    if(arrayRanges.size){
+      const owners=new Set<string>();let area=0;
+      for(const [anchor,bounds]of arrayRanges){requireProfile((area+=bounds.rowCount*bounds.columnCount)<=100000,'Dynamic array cache budget exceeded');for(let r=bounds.row;r<bounds.row+bounds.rowCount;r++)for(let c=bounds.column;c<bounds.column+bounds.columnCount;c++){const key=r+':'+c;requireProfile(!owners.has(key),'Overlapping dynamic arrays');owners.add(key);if(key===anchor)continue;const cell=sheet.cells[key];if(!cell)continue;requireProfile(cell.value.kind!=='formula'&&!cell.richText,'Dynamic array overlaps independent source content');cachedValues.push([calculationKey(sheet.id,r,c),cell.value]);const preserved={...cell,value:{kind:'blank' as const}};if(Object.keys(preserved).length>1)sheet.cells[key]=preserved;else delete sheet.cells[key];}}
+      dynamicArrays.set(sheet.id,arrayRanges);
+    }
     const merges=one(elements,'mergeCells',false);if(merges){attrs(merges,['count']);sheet.merges=nodes(merges,['mergeCell']).map(e=>{plain(e,['ref']);return range(get(e,'ref'));});if(get(merges,'count')!==undefined)requireProfile(integer(get(merges,'count'),0,10000)===sheet.merges.length,'Merge count mismatch');}
+    const overlaps=(a:SheetRange,b:SheetRange)=>a.row<b.row+b.rowCount&&b.row<a.row+a.rowCount&&a.column<b.column+b.columnCount&&b.column<a.column+a.columnCount;
+    for(const bounds of arrayRanges.values())if(bounds.rowCount*bounds.columnCount>1)requireProfile(!sheet.merges.some(m=>overlaps(bounds,m))&&!sheet.tables?.some(t=>overlaps(bounds,t.range)),'Dynamic array cache overlaps merge or table source');
     // Covered non-anchor values may not be discarded in a semantic editor.
     for(const [key,cell] of Object.entries(sheet.cells)){if(cell.value.kind==='blank')continue;const [r,c]=key.split(':').map(Number);requireProfile(!sheet.merges.some(m=>r>=m.row&&r<m.row+m.rowCount&&c>=m.column&&c<m.column+m.columnCount&&(r!==m.row||c!==m.column)),'Merged cell hides source content');}
     document.sheets.push(sheet);
@@ -597,7 +619,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   const chartOwners=new Set([...chartGraphs.values(),...tableGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
   requireProfile(opc.parts.size===expected.size&&[...opc.parts.keys()].every(p=>expected.has(p))&&[...opc.relationships.keys()].every(p=>p===''||p===main||chartOwners.has(p)),'Unknown package parts/dependencies');
   for(const path of metadataPaths)if(opc.contentTypes.get(path)==='application/vnd.openxmlformats-officedocument.extended-properties+xml')sheetTitleMetadata(parseXml(opc.parts.get(path)!,options).documentElement!,document.sheets.map(s=>s.name));
-  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,conversionBlocked:!!(chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
+  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,dynamicMetadataPath,dynamicArrays,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,conversionBlocked:!!(dynamicArrays.size||chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
 }
 /** Append only newly required styles; original style ids never move. */
 function mergeSourceStyles(source:SheetsXlsxSource,generated:SheetsXlsxSource):{mapping:number[];dxfMapping:number[];bytes?:Uint8Array}{
@@ -663,10 +685,11 @@ function worksheetCells(top:Element):Map<string,Element>{
  return out;
 }
 function effectiveCellStyle(cell:Cell|undefined):unknown{return {style:cell?.style??{},numberFormat:cell?.numberFormat??'General',namedStyle:cell?.namedStyle};}
-function dimensionRef(sheet:Sheet):string{
+function dimensionRef(sheet:Sheet,derivedKeys:Iterable<string>=[]):string{
  let r1=1048576,c1=16384,r2=1,c2=1,any=false;
  const take=(r:number,c:number)=>{any=true;r1=Math.min(r1,r);c1=Math.min(c1,c);r2=Math.max(r2,r);c2=Math.max(c2,c);};
  for(const key of Object.keys(sheet.cells)){const [r,c]=key.split(':').map(Number);take(r!,c!);}
+ for(const key of derivedKeys){const [r,c]=key.split(':').map(Number);take(r!,c!);}
  for(const m of sheet.merges){take(m.row,m.column);take(m.row+m.rowCount-1,m.column+m.columnCount-1);}
  if(!any)return 'A1';
  const a=address(r1,c1),b=address(r2,c2);return a===b?a:a+':'+b;
@@ -681,14 +704,18 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  const oldId=old?.id??'',freshId=fresh.id;
  const unchangedFormula=(key:string)=>same(sourceCache.get(oldId+'!'+key),freshCache.get(freshId+'!'+key));
  const equalSheet=old&&same({...old,id:fresh.id},fresh);
- const equalCaches=equalSheet&&Object.entries(fresh.cells).every(([k,c])=>c.value.kind!=='formula'||unchangedFormula(k));
- if(prior&&equalSheet&&equalCaches)return source.native.opc.parts.get(prior.path)!;
+ const cacheKeys=(map:Map<string,CalculatedValue>,id:string)=>[...map.keys()].filter(k=>k.startsWith(id+'!')).map(k=>k.slice(id.length+1)).sort();
+ const oldCacheKeys=cacheKeys(sourceCache,oldId),newCacheKeys=cacheKeys(freshCache,freshId);
+ const equalCaches=equalSheet&&same(oldCacheKeys,newCacheKeys)&&newCacheKeys.every(unchangedFormula);
+ const metadataSignature=(cell:Element)=>{const f=one(childElements(cell),'f',false);return [get(cell,'cm'),f&&get(f,'t'),f&&get(f,'ref')];};
+ const equalArrays=same(Object.fromEntries(source.native.dynamicArrays.get(oldId)??[]),Object.fromEntries(generated.native.dynamicArrays.get(freshId)??[]));
+ if(prior&&equalSheet&&equalCaches&&equalArrays)return source.native.opc.parts.get(prior.path)!;
  const nextCells=worksheetCells(next),nextData=one(childElements(next),'sheetData')!;
  for(const [key,cell]of nextCells){
   const current=fresh.cells[key]!,previous=old?.cells[key],sourceCell=oldCells.get(key);
   // Retain unchanged cell XML including source shared-string index and theme
   // style id. Formula caches are updated whenever derived values differ.
-  if(oldDoc&&sourceCell&&same(previous,current)&&(current.value.kind!=='formula'||unchangedFormula(key))){
+  if(oldDoc&&sourceCell&&same(previous,current)&&(!sourceCache.has(oldId+'!'+key)&&!freshCache.has(freshId+'!'+key)||unchangedFormula(key))&&same(metadataSignature(sourceCell),metadataSignature(cell))){
    cell.parentNode!.replaceChild(nextDoc.importNode(sourceCell,true),cell);continue;
   }
   let mapped=styles[integer(get(cell,'s')??'0',0,styles.length-1)]!;
@@ -725,7 +752,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
   }
   replace('sheetViews',newView);
  }
- const dimension=one(childElements(top),'dimension',false);if(dimension)dimension.setAttribute('ref',dimensionRef(fresh));
+ const dimension=one(childElements(top),'dimension',false);if(dimension)dimension.setAttribute('ref',dimensionRef(fresh,nextCells.keys()));
  return xmlBytes(doc);
 }
 /** Preserve original native workbook graph, inactive metadata and all
@@ -735,7 +762,17 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  const model=validateDocument(input);requireProfile(model.kind==='sheets','Expected workbook');
  const original=openSheetsXlsx(bytes,model.documentId,model.title),native=original.native,opc=native.opc;
  if(same(original.document,model))return bytes.slice();
- const generated=openSheetsXlsx(writeSheetsXlsx(model),model.documentId,model.title),stylePlan=mergeSourceStyles(original,generated);
+ const retainedArrayAnchors=new Set<string>();
+ for(const sheet of model.sheets){
+  const previous=original.document.sheets.find(s=>s.id===sheet.id);
+  for(const key of native.dynamicArrays.get(sheet.id)?.keys()??[]){
+   const value=sheet.cells[key]?.value,oldValue=previous?.cells[key]?.value;
+   if(value?.kind==='formula'&&oldValue?.kind==='formula'&&value.source===oldValue.source){
+    const [row,column]=key.split(':').map(Number);retainedArrayAnchors.add(calculationKey(sheet.id,row!,column!));
+   }
+  }
+ }
+ const generated=openSheetsXlsx(writeSheetsXlsx(model,retainedArrayAnchors),model.documentId,model.title),stylePlan=mergeSourceStyles(original,generated);
  const parts=new Map(opc.parts),main=opc.mainPart!,mainDoc=parseXml(parts.get(main)!),top=mainDoc.documentElement!;
  const sheetList=one(childElements(top),'sheets')!,oldDefinitions=childElements(sheetList),byId=new Map(native.sheetParts.map((p,i)=>[p.id,{...p,element:oldDefinitions[i]!}]));
  const oldRels=opc.relationships.get(main)??[],relDoc=parseXml(parts.get(relationFile(main))!),relTop=relDoc.documentElement!;
@@ -748,6 +785,7 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  const removeType=(path:string)=>{const node=typeNode(path);if(node)types.removeChild(node);};
  const addRel=(id:string,type:string,path:string)=>{const e=relDoc.createElementNS(PKG+'/relationships','Relationship');e.setAttribute('Id',id);e.setAttribute('Type',REL+'/'+type);e.setAttribute('Target','/'+path);relTop.appendChild(e);};
  let graphChanged=false,typesChanged=false,mainChanged=false;
+ if(generated.native.dynamicMetadataPath&&!native.dynamicMetadataPath){const path=nextPath('xl/office-ex-dynamic-metadata-','.xml');parts.set(path,writeDynamicArrayMetadata());addRel(allocate('rIdOexDynamicArrays',usedRelIds),'sheetMetadata',path);addType(path,DYNAMIC_ARRAY_METADATA_TYPE);graphChanged=typesChanged=true;}
  const currentIds=new Set(model.sheets.map(s=>s.id));
  for(const prior of native.sheetParts)if(!currentIds.has(prior.id)){
   parts.delete(prior.path);removeType(prior.path);

@@ -16,10 +16,9 @@ export function summarizeSelection(book:WorkbookSnapshot,sheetId:string,range:Ce
  const result:SelectionStatistics={numericCount:0,nonempty:0,pending:0,errors:0,sum:0};let mean=0,m2=0;
  const visit=(row:number,col:number)=>{
   if(excluded?.has(row)||sheet.rows[row]?.hidden||sheet.columns[col]?.hidden)return;
-  const cell=sheet.cells[row+':'+col];if(!cell)return;
-  let value=cell.value.kind==='formula'?calculated?.get(calculationKey(sheetId,row,col)):undefined;
-  if(cell.value.kind==='formula'&&(!value||value.state==='unsupported'||value.state==='stale')){result.nonempty++;result.pending++;return;}
-  const v=cell.value.kind==='formula'?value?.value:cell.value;
+  const cell=sheet.cells[row+':'+col],value=calculated?.get(calculationKey(sheetId,row,col));if(!cell&&!value?.spill)return;
+  if((cell?.value.kind==='formula'||value?.spill)&&(!value||value.state==='unsupported'||value.state==='stale')){result.nonempty++;result.pending++;return;}
+  const v=cell?.value.kind==='formula'||value?.spill?value?.value:cell?.value;
   if(!v||v.kind==='blank')return;
   result.nonempty++;
   if(v.kind==='error'){result.errors++;return;}
@@ -30,10 +29,12 @@ export function summarizeSelection(book:WorkbookSnapshot,sheetId:string,range:Ce
  };
  if(range.rowCount*range.columnCount<=10000){
   for(let r=range.row;r<range.row+range.rowCount;r++)for(let c=range.column;c<range.column+range.columnCount;c++)visit(r,c);
- }else for(const key of Object.keys(sheet.cells)){
+ }else {
+  const keys=new Set(Object.keys(sheet.cells));for(const value of calculated?.values()??[])if(value.spill?.anchor.sheetId===sheetId)keys.add((value.spill.anchor.row+value.spill.rowOffset)+':'+(value.spill.anchor.column+value.spill.columnOffset));
+  for(const key of keys){
   const [r,c]=key.split(':').map(Number);
   if(r!>=range.row&&r!<range.row+range.rowCount&&c!>=range.column&&c!<range.column+range.columnCount)visit(r!,c!);
- }
+ }}
  if(result.numericCount)result.mean=mean;
  if(result.numericCount>1)result.sampleDeviation=Math.sqrt(Math.max(0,m2/(result.numericCount-1)));
  return result;
