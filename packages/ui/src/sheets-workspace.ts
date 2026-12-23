@@ -1227,8 +1227,16 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         const cancel=make('button',t('cancel')),confirm=make('button',t('sheetFillOverwrite'));
         cancel.type=confirm.type='button';cancel.id='sheet-fill-overwrite-cancel';confirm.id='sheet-fill-overwrite-confirm';
         dialog.append(make('h2',t('sheetFillOverwrite')),make('p',t('sheetFillOverwriteNote')+' ('+String(occupied)+')'),cancel,confirm);
-        cancel.onclick=()=>dialog.close();confirm.onclick=()=>guard(()=>{commit();dialog.close();});
-        dialog.addEventListener('close',()=>{dialog.remove();if(scroll.isConnected)scroll.focus({preventScroll:true});},{once:true});root2.append(dialog);dialog.showModal();cancel.focus();
+        let finished=false;
+        const finish=()=>{
+          if(finished)return;finished=true;
+          // close is dispatched later: restore focus in this action, before
+          // another field can receive focus, never from the queued event.
+          dialog.close();dialog.remove();if(scroll.isConnected)scroll.focus({preventScroll:true});
+        };
+        cancel.onclick=finish;confirm.onclick=()=>guard(()=>{commit();finish();});
+        dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();cancel.focus();
       });
     }
   };
