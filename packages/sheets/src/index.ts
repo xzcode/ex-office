@@ -19,3 +19,5 @@ export * from './function-arguments.js';
 export * from './date-functions.js';
 
 export * from './defined-names.js';
+
+export * from './formula-audit.js';

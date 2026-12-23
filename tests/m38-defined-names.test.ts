@@ -72,13 +72,11 @@ test('M38 usage and atomic rename preserve lexical parameters and scope; in-use 
  assert.ok(session.undo());
  assert.deepEqual(session.snapshot().document,before.document);
 });
-test('M38 validates profile, refuses relative references, built-ins, duplicate scope and unsupported structural edits',()=>{
+test('M38 validates profile, refuses relative references, built-ins, duplicate scope and legacy conversion',()=>{
  const d=fixture();
  for(const invalid of [{name:'A1',source:'=1'},{name:'SUM',source:'=1'},{name:'Tax',source:'=1'},{name:'BadRel',source:'=Data!A1'},{name:'BadExternal',source:"='[external.xlsx]Data'!$A$1"}]){
   const next=structuredClone(d);next.definedNames!.push(invalid);assert.throws(()=>validateDefinedNameProfile(next));
  }
- assert.throws(()=>renameSheet(snap(d),'sheet-1','New'),/defined names/i);
- assert.throws(()=>insertRows(snap(d),'sheet-1',1),/defined names/i);
  assert.throws(()=>writeLegacyXls(d),/defined names/i);
  validateCatalogs();validateDocument(d);
 });

@@ -92,6 +92,34 @@ export async function verifyM34DynamicArrays(page){
  assert.match(await page.locator('#sheet-defined-name-usage').textContent(),/1/);
  await page.locator('#sheet-defined-name').fill('M38TripleRenamed');await saveName();
  await go('AB19');assert.equal(await formula.inputValue(),'=M38TRIPLERENAMED(4)');await values({AB19:'12'});
+ // M39: use the actual formula-audit ribbon and virtualized worksheet.
+ const audit=page.locator('#sheet-audit-dialog');
+ const openAudit=async mode=>{await (await revealControl(page,'#sheet-audit-'+mode)).click();await audit.waitFor({state:'visible'});};
+ const closeAudit=async()=>{await page.locator('#sheet-audit-close').click();await audit.waitFor({state:'detached'});};
+ await go('AA19');await openAudit('precedents');
+ assert.ok(await audit.locator('[data-audit-address$="!AA1:AA2"]').count());
+ await audit.locator('[data-audit-address$="!AA1:AA2"]').click();await audit.waitFor({state:'detached'});
+ await page.waitForFunction(()=>document.querySelector('[data-address="AA1"]')?.classList.contains('sheet-audit-precedent'));
+ await openAudit('dependents');assert.ok(await audit.locator('[data-audit-address$="!AA19"]').count());await closeAudit();
+ await go('AA19');await page.waitForFunction(()=>document.querySelector('[data-address="AA19"]')?.classList.contains('sheet-audit-dependent'));
+ await (await revealControl(page,'#sheet-audit-clear')).click();
+ assert.equal(await page.locator('[data-address="AA19"]').evaluate(el=>el.classList.contains('sheet-audit-dependent')),false);
+ await go('AB19');await openAudit('evaluate');
+ await page.waitForFunction(()=>document.getElementById('sheet-audit-final')?.textContent?.includes('12'));
+ assert.ok((await page.locator('#sheet-audit-position').textContent()).includes('/'));
+ assert.equal(await page.locator('#sheet-audit-next').isEnabled(),true);
+ const first=await page.locator('#sheet-audit-position').textContent();await page.locator('#sheet-audit-next').click();
+ assert.notEqual(await page.locator('#sheet-audit-position').textContent(),first);
+ await closeAudit();assert.equal(await formula.inputValue(),'=M38TRIPLERENAMED(4)');
+ await type('AC19','=1/0');await values({AC19:'#DIV/0!'});
+ await openAudit('errors');const issue=audit.locator('[data-audit-address$="!AC19"]');assert.ok((await issue.textContent()).includes('#DIV/0!'));
+ await issue.click();await audit.waitFor({state:'detached'});assert.equal(await address.inputValue(),'AC19');
+ // Name-aware structure editing is atomic and undoable. Insertion shifts the
+ // native definition and callers; undo restores every existing verification fixture.
+ const row=await revealControl(page,'#sheet-insert-rows');await row.click();
+ await go('AA20');await values({AA20:'4',AB20:'12',AC20:'#DIV/0!'});
+ await page.locator('#undo').click();await go('AB19');await values({AA19:'4',AB19:'12',AC19:'#DIV/0!'});
+
 
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
 }
@@ -110,7 +138,7 @@ export function verifySavedM34DynamicArrays(document){
   '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))',
   '16:27':'=PMT(0,4,100)','16:28':'=DEC2BIN(10,5)','16:29':'=PERCENTILE.INC(AA1#,0.5)',
   '16:30':'=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))','16:31':'=BITOR(6,1)',
-  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)'
+  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)','19:29':'=1/0'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }

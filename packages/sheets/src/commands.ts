@@ -1,9 +1,10 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
-import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, columnName, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
+import {visibleDefinedNames,validateDefinedNameProfile,assertNameScopePreserved} from './defined-names.js';
 export interface CellRange { row:number;column:number;rowCount:number;columnCount:number }
 export interface CellEdit { row:number;column:number;cell:Cell|null }
 type SheetSnapshot = WorkbookSnapshot['sheets'][number];
@@ -85,9 +86,9 @@ export function setCells(snapshot:DocumentSnapshot, sheetId:string, edits:readon
   }
   return finish(cellMapOperations(snapshot,index,cells));
 }
-function checkedAst(source:string):FormulaNode {
+function checkedAst(source:string,names?:ReadonlySet<string>):FormulaNode {
   const ast = parseFormula(source);
-  assert(formulaIsSupported(ast), "unsupported", "Unknown formulas prevent structural edits");
+  assert(formulaIsSupported(ast,names), "unsupported", "Unknown formulas prevent structural edits");
   return ast;
 }
 function transform(ast:FormulaNode, ref:(r:FormulaReference)=>FormulaNode, range?:(r:FormulaRange)=>FormulaNode):FormulaNode {
@@ -105,12 +106,12 @@ function transform(ast:FormulaNode, ref:(r:FormulaReference)=>FormulaNode, range
   if (ast.kind === "array") return {...ast,rows:ast.rows.map(row=>row.map(value=>transform(value,ref,range)))};
   return ast;
 }
-function rewrite(sheets:readonly SheetSnapshot[], apply:(ast:FormulaNode,sheet:SheetSnapshot)=>FormulaNode):Sheet[] {
+function rewrite(document:WorkbookSnapshot,apply:(ast:FormulaNode,sheet:SheetSnapshot)=>FormulaNode,sheets:readonly SheetSnapshot[]=document.sheets):Sheet[] {
   return sheets.map((sheet) => {
     const cells:Record<string,Cell> = {};
     for (const [key, cell] of Object.entries(sheet.cells)) {
       if (cell.value.kind === "formula") {
-        const ast = checkedAst(cell.value.source), after = apply(ast, sheet);
+        const ast = checkedAst(cell.value.source,visibleDefinedNames(document,sheet.id)), after = apply(ast, sheet);
         const same = JSON.stringify(ast) === JSON.stringify(after);
         cells[key] = { ...cloneData(cell), value: { kind: "formula", source: same ? cell.value.source : serializeFormula(after) } };
       } else cells[key] = cloneData(cell);
@@ -118,20 +119,33 @@ function rewrite(sheets:readonly SheetSnapshot[], apply:(ast:FormulaNode,sheet:S
     return { ...cloneData(sheet), cells } as Sheet;
   });
 }
-function setSheets(snapshot:DocumentSnapshot, sheets:Sheet[]):DocumentCommand {
-  return edit(snapshot, [{ op: "set", path: ["sheets"], value: sheets }]);
+/** Transform each definition in its own scope, with no implicit caller sheet.
+ * Existing profile guarantees explicit absolute references. */
+function rewriteNames(document:WorkbookSnapshot,apply:(ast:FormulaNode,scopeId:string)=>FormulaNode):SheetDefinedName[]|undefined{
+ if(!document.definedNames)return undefined;
+ validateDefinedNameProfile(document);
+ return document.definedNames.map(d=>{
+  const ast=checkedAst(d.source,visibleDefinedNames(document,d.sheetId)),next=apply(ast,d.sheetId??'');
+  return {...d,source:JSON.stringify(ast)===JSON.stringify(next)?d.source:serializeFormula(next)};
+ });
+}
+function setSheets(snapshot:DocumentSnapshot, sheets:Sheet[], definitions?:SheetDefinedName[]):DocumentCommand {
+  const document=book(snapshot),ops:PatchOperation[]=[{op:'set',path:['sheets'],value:sheets}];
+  const names=definitions??document.definedNames;
+  validateDefinedNameProfile({...document,sheets,definedNames:names});
+  if(definitions!==undefined&&JSON.stringify(document.definedNames??[])!==JSON.stringify(definitions))
+    ops.push(definitions.length?{op:'set',path:['definedNames'],value:definitions}:{op:'delete',path:['definedNames']});
+  return edit(snapshot,ops);
 }
 export function renameSheet(snapshot:DocumentSnapshot, sheetId:string, name:string):DocumentCommand {
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
-  const index = sheetIndex(snapshot, sheetId), old = book(snapshot).sheets[index].name.toLowerCase();
-  const sheets = rewrite(book(snapshot).sheets, (ast) => transform(ast, (r) => r.sheet?.toLowerCase() === old ? { ...r, sheet: name } : r));
-  sheets[index].name = name;
-  return setSheets(snapshot, sheets);
+  const document=book(snapshot),index=sheetIndex(snapshot,sheetId),old=document.sheets[index].name.toLowerCase();
+  const apply=(ast:FormulaNode)=>transform(ast,r=>r.sheet?.toLowerCase()===old?{...r,sheet:name}:r);
+  const sheets=rewrite(document,apply);sheets[index].name=name;
+  return setSheets(snapshot,sheets,rewriteNames(document,apply));
 }
 export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, index?:number):DocumentCommand {
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const document2 = book(snapshot);
-  const sheets = rewrite(document2.sheets, (ast) => ast);
+  const sheets = rewrite(document2,(ast)=>ast);
   let next = 1;
   while (sheets.some((s) => s.id === `sheet-${next}`)) next++;
   const identifier = id ?? `sheet-${next}`, target = index ?? sheets.length;
@@ -144,12 +158,11 @@ export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, ind
  * references stay local; explicit self references are retargeted to the copy.
  * Workbook-wide table IDs/names are allocated instead of duplicated. */
 export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:string,id:string):DocumentCommand{
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
  const d=book(snapshot),index=sheetIndex(snapshot,sheetId),source=d.sheets[index]!;
  assertId(id);assert(d.sheets.length<128&&!d.sheets.some(s=>s.id===id||s.name.toLowerCase()===name.toLowerCase()),'invalid','Duplicate worksheet identity or sheet count limit');
  const copy=cloneData(source) as Sheet;copy.id=id;copy.name=name;
  for(const [key,c]of Object.entries(copy.cells))if(c.value.kind==='formula'){
-  const ast=checkedAst(c.value.source),next=transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r);
+  const ast=checkedAst(c.value.source,visibleDefinedNames(d,source.id)),next=transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r);
   if(JSON.stringify(ast)!==JSON.stringify(next))copy.cells[key]={...c,value:{kind:'formula',source:serializeFormula(next)}};
  }
  const tables=d.sheets.flatMap(s=>s.tables??[]),ids=new Set(tables.map(t=>t.id)),names=new Set(tables.map(t=>t.name.toLowerCase())),remap=new Map<number,number>();let nextId=1;
@@ -161,19 +174,27 @@ export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:str
   names.add(newName.toLowerCase());table.name=newName;
  }
  if(copy.autoFilter?.tableId!==undefined){const tableId=remap.get(copy.autoFilter.tableId);assert(tableId!==undefined,'invalid','Missing copied table');copy.autoFilter.tableId=tableId;}
- return edit(snapshot,[{op:'splice',path:['sheets'],index:index+1,deleteCount:0,items:[copy]}]);
+ const definitions=d.definedNames?.map(n=>({...n}))??[];
+ for(const def of d.definedNames??[])if(def.sheetId===source.id){
+  const ast=checkedAst(def.source,visibleDefinedNames(d,source.id)),next=transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r);
+  definitions.push({...def,sheetId:id,source:JSON.stringify(ast)===JSON.stringify(next)?def.source:serializeFormula(next)});
+ }
+ const sheets=[...d.sheets.slice(0,index+1),copy,...d.sheets.slice(index+1)] as Sheet[];
+ validateDefinedNameProfile({...d,sheets,definedNames:definitions});
+ const operations:PatchOperation[]=[{op:'splice',path:['sheets'],index:index+1,deleteCount:0,items:[copy]}];
+ if(definitions.length!==(d.definedNames?.length??0))operations.push({op:'set',path:['definedNames'],value:definitions});
+ return edit(snapshot,operations);
 }
 export function deleteSheet(snapshot:DocumentSnapshot, sheetId:string):DocumentCommand {
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const document2 = book(snapshot), index = sheetIndex(snapshot, sheetId);
   assert(document2.sheets.length > 1, "invalid", "A workbook must retain one sheet");
   const old = document2.sheets[index].name.toLowerCase();
-  const sheets = rewrite(document2.sheets.filter((s) => s.id !== sheetId), (ast) => transform(ast, (r) => r.sheet?.toLowerCase() === old ? { kind: "error", value: "#REF!" } : r));
-  return setSheets(snapshot, sheets);
+  const apply=(ast:FormulaNode)=>transform(ast,r=>r.sheet?.toLowerCase()===old?{kind:'error',value:'#REF!'}:r);
+  const sheets=rewrite(document2,apply,document2.sheets.filter(s=>s.id!==sheetId));
+  return setSheets(snapshot,sheets,rewriteNames(document2,apply)?.filter(d=>d.sheetId!==sheetId));
 }
 export function moveSheet(snapshot:DocumentSnapshot, sheetId:string, index:number):DocumentCommand {
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
-  const previous = sheetIndex(snapshot, sheetId), sheets = rewrite(book(snapshot).sheets, (ast) => ast);
+  const previous = sheetIndex(snapshot, sheetId), sheets = rewrite(book(snapshot),(ast)=>ast);
   assert(Number.isInteger(index) && index >= 0 && index < sheets.length, "invalid", "Invalid sheet order");
   const [sheet] = sheets.splice(previous, 1);
   sheets.splice(index, 0, sheet);
@@ -189,23 +210,24 @@ function shiftInterval(first:number, last:number, start:number, count:number, re
   return a <= b ? [a, b] : void 0;
 }
 function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start:number, count:number, removing:boolean):DocumentCommand {
-  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const index = sheetIndex(snapshot, sheetId), target = book(snapshot).sheets[index], dimension = axis === "rows" ? "row" : "column", size = axis === "rows" ? "rowCount" : "columnCount", maximum = axis === "rows" ? 1048576 : 16384;
   assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");
-  const refers = (ref:FormulaReference, sheet2:SheetSnapshot) => ref.sheet === void 0 ? sheet2.id === sheetId : ref.sheet.toLowerCase() === target.name.toLowerCase();
-  const sheets = rewrite(book(snapshot).sheets, (ast, sheet2) => transform(ast, (r) => {
-    if (!refers(r, sheet2)) return r;
+  const refers = (ref:FormulaReference, scopeId:string) => ref.sheet === void 0 ? scopeId === sheetId : ref.sheet.toLowerCase() === target.name.toLowerCase();
+  const apply=(ast:FormulaNode,scopeId:string)=>transform(ast, (r) => {
+    if (!refers(r, scopeId)) return r;
     const value = r[dimension];
     if (removing && value >= start && value < start + count) return { kind: "error", value: "#REF!" };
     const next = value >= start ? value + (removing ? -count : count) : value;
     return next > maximum ? { kind: "error", value: "#REF!" } : { ...r, [dimension]: next };
   }, (r) => {
-    if (!refers(r.start, sheet2) || r.axis === "columns" && axis === "rows" || r.axis === "rows" && axis === "columns") return r;
+    if (!refers(r.start, scopeId) || r.axis === "columns" && axis === "rows" || r.axis === "rows" && axis === "columns") return r;
     const backwards = r.start[dimension] > r.end[dimension], bounds = shiftInterval(Math.min(r.start[dimension], r.end[dimension]), Math.max(r.start[dimension], r.end[dimension]), start, count, removing);
     if (!bounds || bounds[1] > maximum) return { kind: "error", value: "#REF!" };
     return { ...r, start: { ...r.start, [dimension]: bounds[backwards ? 1 : 0] }, end: { ...r.end, [dimension]: bounds[backwards ? 0 : 1] } };
-  }));
+  });
+  const document=book(snapshot),sheets=rewrite(document,(ast,sh)=>apply(ast,sh.id));
+  const definitions=rewriteNames(document,apply);
   const sheet = sheets[index], cells:Record<string,Cell> = {};
   // All chart ranges are local, bounded single-column vectors. Rebase
   // anchors and source references atomically. Reject an edit that would
@@ -266,7 +288,7 @@ function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start
     const field = axis === "rows" ? "frozenRows" : "frozenColumns", value = sheet.view[field];
     if (value !== void 0 && start <= value) sheet.view[field] = removing ? Math.max(start - 1, value - count) : Math.min(maximum - 1, value + count);
   }
-  return setSheets(snapshot, sheets);
+  return setSheets(snapshot,sheets,definitions);
 }
 export function insertRows(snapshot:DocumentSnapshot, sheetId:string, start:number, count = 1):DocumentCommand {
   return dimensions2(snapshot, sheetId, "rows", start, count, false);
@@ -297,8 +319,9 @@ export function unmergeCells(snapshot:DocumentSnapshot, sheetId:string, range:Ce
   assert(sheet.merges.every((m) => !overlap(m, range) || contains(range, m)), "unsupported", "Select the complete merged range");
   return edit(snapshot, [{ op: "set", path: ["sheets", index, "merges"], value: sheet.merges.filter((m) => !overlap(m, range)) }]);
 }
-export function shiftFormula(source:string, rowDelta:number, columnDelta:number):string {
-  const ast = checkedAst(source);
+export function shiftFormula(source:string, rowDelta:number, columnDelta:number, context?:{document:WorkbookSnapshot;sheetId:string;targetSheetId?:string}):string {
+  const ast = checkedAst(source,context?visibleDefinedNames(context.document,context.sheetId):undefined);
+  if(context?.targetSheetId)assertNameScopePreserved(context.document,ast,context.sheetId,context.targetSheetId);
   const shifted = transform(ast, (r) => {
     const row = r.row + (r.rowAbsolute ? 0 : rowDelta), column = r.column + (r.columnAbsolute ? 0 : columnDelta);
     return row < 1 || row > 1048576 || column < 1 || column > 16384 ? { kind: "error", value: "#REF!" } : { ...r, row, column };
@@ -324,7 +347,7 @@ export function copyCells(snapshot:DocumentSnapshot, sourceSheetId:string, range
   for (const [key, cell] of Object.entries(source.cells)) {
     const [r, c] = key.split(":").map(Number);
     if (!inside(range, r, c)) continue;
-    cells[cellKey(r + row - range.row, c + column - range.column)] = cell.value.kind === "formula" ? { ...cell, value: { kind: "formula", source: shiftFormula(cell.value.source, row - range.row, column - range.column) } } : cell;
+    cells[cellKey(r + row - range.row, c + column - range.column)] = cell.value.kind === "formula" ? { ...cell, value: { kind: "formula", source: shiftFormula(cell.value.source, row - range.row, column - range.column,{document:book(snapshot),sheetId:sourceSheetId,targetSheetId}) } } : cell;
   }
   const merges = [...target.merges.filter((m) => !overlap(m, destination)), ...source.merges.filter((m) => contains(range, m)).map((m) => ({ ...m, row: m.row + row - range.row, column: m.column + column - range.column }))];
   return edit(snapshot, [...cellMapOperations(snapshot,targetIndex,cells), { op: "set", path: ["sheets", targetIndex, "merges"], value: merges }]);
@@ -502,7 +525,7 @@ export function extendCellFill(snapshot:DocumentSnapshot,sheetId:string,seed:Cel
   const offset=vertical?r-seed.row:c-seed.column,repeat=((offset%count)+count)%count,sr=vertical?seed.row+repeat:r,sc=horizontal?seed.column+repeat:c,source=sheet.cells[cellKey(sr,sc)];
   let cell=source?cloneData(source) as Cell:null;
   if(series){const value=series.start+offset*series.step;assert(Number.isFinite(value),'invalid','Series overflow');cell={...(cell??{}),value:{kind:'number',value}};}
-  else if(cell?.value.kind==='formula')cell={...cell,value:{kind:'formula',source:shiftFormula(cell.value.source,r-sr,c-sc)}};
+  else if(cell?.value.kind==='formula')cell={...cell,value:{kind:'formula',source:shiftFormula(cell.value.source,r-sr,c-sc,{document:book(snapshot),sheetId})}};
   edits.push({row:r,column:c,cell});
  }
  return setCells(snapshot,sheetId,edits);
@@ -515,7 +538,7 @@ export function fillCells(snapshot:DocumentSnapshot, sheetId:string, range:CellR
   for (let r = range.row; r < range.row + range.rowCount; r++) for (let c = range.column; c < range.column + range.columnCount; c++) {
     const sr = direction === "down" ? range.row : r, sc = direction === "right" ? range.column : c, source = sheet.cells[cellKey(sr, sc)], key = cellKey(r, c);
     if (!source) delete cells[key];
-    else cells[key] = source.value.kind === "formula" ? { ...source, value: { kind: "formula", source: shiftFormula(source.value.source, r - sr, c - sc) } } : source;
+    else cells[key] = source.value.kind === "formula" ? { ...source, value: { kind: "formula", source: shiftFormula(source.value.source, r - sr, c - sc,{document:book(snapshot),sheetId}) } } : source;
   }
   return cellsCommand(snapshot, index, cells);
 }

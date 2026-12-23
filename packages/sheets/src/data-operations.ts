@@ -88,7 +88,7 @@ export function sortDataRows(snapshot:DocumentSnapshot,sheetId:string,options:So
    const source=sheet.cells[from+':'+c],target=sheet.cells[to+':'+c];
    if(!source&&!target)continue;
    let cell:Cell|null=source?cloneData(source):null;
-   if(cell?.value.kind==='formula')cell.value={kind:'formula',source:shiftFormula(cell.value.source,to-from,0)};
+   if(cell?.value.kind==='formula')cell.value={kind:'formula',source:shiftFormula(cell.value.source,to-from,0,{document:snapshot.document as Extract<DocumentSnapshot['document'],{kind:'sheets'}>,sheetId})};
    edits.push({row:to,column:c,cell});
   }
  }

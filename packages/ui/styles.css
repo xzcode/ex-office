@@ -592,3 +592,14 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-name-manager label > input,.sheet-name-manager label > select,.sheet-name-manager textarea {width:100%;box-sizing:border-box;min-width:0;}
 .sheet-name-manager textarea {resize:vertical;font:inherit;}
 .sheet-name-manager-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px;}
+
+/* M39: read-only auditing and actual evaluation trace. */
+.sheet-audit-dialog{width:min(680px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto}
+.sheet-audit-results{display:grid;gap:6px;max-height:45vh;overflow:auto;padding:2px}
+.sheet-audit-hit{display:grid;gap:4px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.sheet-audit-step{display:grid;gap:8px;padding:12px;background:var(--accent-soft);border-radius:6px;overflow-wrap:anywhere}
+.sheet-audit-results code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.sheet-audit-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sheet-audit-final{font-weight:700;overflow-wrap:anywhere}
+.sheets-cell.sheet-audit-precedent{outline:2px solid #3279d4;outline-offset:-2px}
+.sheets-cell.sheet-audit-dependent{outline:2px dashed #b47316;outline-offset:-2px}

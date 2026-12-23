@@ -6,7 +6,7 @@ import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextComm
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -26,6 +26,8 @@ export interface SheetsViewState extends RibbonState {
   find?:SheetsFindState;
   dataDialog?:SheetsDataState;
   filters?:Map<string,DataFilter>;
+  auditTrace?:{documentId:string;revision:number;mode:'precedents'|'dependents';references:readonly AuditReference[]};
+  auditNavigate?:AuditCell;
 }
 export interface SheetsHost {
   snapshot():DocumentSnapshot;
@@ -610,6 +612,102 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(defs.length){select.value='0';load(0);select.focus();}else reset();
   };
   management.append(button('sheetNameManager','sheet-name-manager',openNames,!!host.readOnly||host.format==='xls'));
+  if(state2.auditTrace&&(state2.auditTrace.documentId!==model.documentId||state2.auditTrace.revision!==snapshot.revision))delete state2.auditTrace;
+  const auditModeKeys={precedents:'sheetAuditPrecedents',dependents:'sheetAuditDependents',errors:'sheetAuditErrors',evaluate:'sheetAuditEvaluate'} as const;
+  function openAudit(mode:keyof typeof auditModeKeys){
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const doc=before.document,revision=before.revision,calc=state2.calculatedRevision===revision?state2.calculation:undefined;
+    const selected={sheetId:sheet.id,row:state2.row,column:state2.column};
+    const anchor=calc?.get(calculationKey(selected.sheetId,selected.row,selected.column))?.spill?.anchor??selected;
+    const target=mode==='dependents'?selected:anchor;
+    const dialog=make('dialog');dialog.id='sheet-audit-dialog';dialog.className='sheet-audit-dialog';
+    const heading=make('h2',t(auditModeKeys[mode]));heading.id='sheet-audit-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const addressFor=(r:AuditCell&{rowCount?:number;columnCount?:number})=>{
+      const a=cellLabel(r.row,r.column),b=cellLabel(r.row+(r.rowCount??1)-1,r.column+(r.columnCount??1)-1);
+      return (doc.sheets.find(s=>s.id===r.sheetId)?.name??r.sheetId)+'!'+a+(a===b?'':':'+b);
+    };
+    const context=make('p',addressFor(target),'muted');context.dir='auto';
+    const status=make('p','','muted');status.id='sheet-audit-status';status.setAttribute('role','status');
+    const list=make('div','','sheet-audit-results');list.id='sheet-audit-results';
+    const actions=make('div','','sheet-audit-actions');
+    let worker:Worker|undefined,timer:ReturnType<typeof setTimeout>|undefined;
+    const stop=()=>{if(timer!==undefined)clearTimeout(timer);worker?.terminate();worker=undefined;};
+    const close=()=>{stop();if(dialog.open)dialog.close();};
+    const go=(r:AuditCell)=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision){close();return;}
+      close();
+      if(r.sheetId===sheet.id){state2.navigate?.(r.row,r.column,r.row,r.column,true);return;}
+      state2.sheetId=r.sheetId;state2.row=state2.anchorRow=r.row;state2.column=state2.anchorColumn=r.column;
+      state2.scrollTop=state2.scrollLeft=0;state2.auditNavigate=r;host.render();
+    };
+    const hit=(r:AuditCell&{rowCount?:number;columnCount?:number},detail:string)=>{
+      const item=make('button','','sheet-audit-hit');item.type='button';
+      item.dataset.auditAddress=addressFor(r);item.append(make('strong',addressFor(r)),make('small',detail,'muted'));
+      item.onclick=()=>go(r);list.append(item);
+    };
+    actions.append(button('cancel','sheet-audit-close',close,false));
+    dialog.append(heading,context,status,list,actions);dialog.addEventListener('close',()=>{stop();dialog.remove();if(root2.isConnected)scroll.focus();},{once:true});root2.append(dialog);
+    if(mode==='precedents'||mode==='dependents'){
+      const report=mode==='precedents'?tracePrecedents(doc,target,calc):traceDependents(doc,target,calc);
+      state2.auditTrace={documentId:doc.documentId,revision,mode,references:report.references};
+      for(const r of report.references)hit(r,(r.name??'')+(r.spill?' #':''));
+      status.textContent=t('sheetAuditPotential')+(report.incomplete||report.truncated?' · '+t('sheetAuditPartial'):'')+(report.references.length?'':' · '+t('sheetAuditNone'));
+      paint();
+    }else if(mode==='errors'){
+      const report=findFormulaIssues(doc,calc);
+      for(const issue of report.issues)hit(issue,issue.source+' · '+(issue.detail||t(issue.state==='unsupported'?'sheetUnsupported':issue.state==='stale'?'sheetStale':'sheetCalcError'))+(issue.reason==='cycle'?' · '+t('sheetAuditCycle'):''));
+      status.textContent=(!calc?t('sheetStale')+' · ':'')+(report.issues.length?String(report.issues.length):t('sheetAuditNone'))+(report.truncated?' · '+t('sheetAuditPartial'):'');
+    }else{
+      const cell=doc.sheets.find(s=>s.id===target.sheetId)?.cells[target.row+':'+target.column]?.value;
+      if(cell?.kind!=='formula'){status.textContent=t('sheetAuditNone');}
+      else{
+        status.textContent=t('sheetFormulaPending');const original=make('code',cell.source);original.dir='ltr';list.append(original);
+        const stepPanel=make('div','','sheet-audit-step');stepPanel.id='sheet-audit-step';
+        const finalPanel=make('p','','sheet-audit-final');finalPanel.id='sheet-audit-final';
+        const position=make('small','','muted');position.id='sheet-audit-position';
+        const back=button('sheetAuditBack','sheet-audit-back',()=>showStep(step-1),true),next=button('sheetAuditNext','sheet-audit-next',()=>showStep(step+1),true);
+        actions.prepend(back,position,next);list.append(stepPanel,finalPanel);
+        let step=0,trace:CalculationTrace|undefined;
+        const display=(v:CalculatedValue|undefined)=>v?formatCellValue(v,'General',{locale:host.locale(),dateSystem:doc.dateSystem}):'';
+        const stepValue=(s:CalculationTraceStep)=>{
+          if(s.kind==='scalar')return display(s.value);
+          if(s.kind==='array'||s.kind==='range')return (s.kind==='array'?t('formulaArgumentsTypeRangeArray'):t('sheetAddress'))+' '+s.rows+' × '+s.columns+(s.value?' · '+display(s.value):'');
+          return s.kind==='lambda'?'LAMBDA':t(s.kind==='unsupported'?'sheetUnsupported':'sheetStale');
+        };
+        const showStep=(i:number)=>{
+          if(!trace?.steps.length)return;
+          step=Math.max(0,Math.min(i,trace.steps.length-1));const s=trace.steps[step]!;
+          const expression=make('code',s.source);expression.dir='ltr';stepPanel.replaceChildren(expression,make('strong',stepValue(s)));
+          position.textContent=(step+1)+' / '+trace.steps.length;back.disabled=step===0;next.disabled=step+1===trace.steps.length;
+        };
+        const unavailable=()=>{stop();if(dialog.isConnected)status.textContent=t('sheetAuditPartial');};
+        try{
+          worker=new Worker(new URL('./sheets-formula-audit-worker.js',import.meta.url),{type:'module'});
+          worker.onmessage=(event:MessageEvent<{ok:boolean;trace?:CalculationTrace;final?:{state:CalculationCell['state'];value?:CalculatedValue;rows?:number;columns?:number}}>)=>{
+            stop();if(!dialog.isConnected||!host.isCurrent()||host.snapshot().revision!==revision)return;
+            if(!event.data.ok){unavailable();return;}
+            trace=event.data.trace;const final=event.data.final;
+            status.textContent=t('sheetAuditExecution')+(trace?.truncated?' · '+t('sheetAuditPartial'):'');
+            if(final)finalPanel.textContent=t('sheetAuditResult')+': '+(display(final.value)||t(final.state==='unsupported'?'sheetUnsupported':final.state==='stale'?'sheetStale':'sheetCalcError'))+(final.rows?' · '+final.rows+' × '+final.columns:'');
+            showStep(0);
+          };
+          worker.onerror=unavailable;
+          const update=createWorkerCalculationUpdate(undefined,doc,revision);
+          worker.postMessage({update,cell:target,maxRows:limits.rows,maxColumns:limits.columns},update.kind==='packed-full'?update.sheets.map(s=>s.numbers.buffer):[]);
+          timer=setTimeout(unavailable,3500);
+        }catch{unavailable();}
+      }
+    }
+    dialog.showModal();
+  }
+  management.append(
+    button('sheetAuditPrecedents','sheet-audit-precedents',()=>openAudit('precedents'),false),
+    button('sheetAuditDependents','sheet-audit-dependents',()=>openAudit('dependents'),false),
+    button('sheetAuditErrors','sheet-audit-errors',()=>openAudit('errors'),false),
+    button('sheetAuditEvaluate','sheet-audit-evaluate',()=>openAudit('evaluate'),false),
+    button('sheetAuditClear','sheet-audit-clear',()=>{delete state2.auditTrace;paint();},false)
+  );
+
   const updateView = (patch:SheetView) => {
     const snap = host.snapshot();
     if (snap.document.kind !== "sheets") return;
@@ -1124,6 +1222,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         }
       }
       current.classList.toggle("sheet-autosum-reference",!!suggestedSum&&contains2(suggestedSum,row,column));
+      const audit=state2.auditTrace,tracked=!!audit&&audit.revision===snapshot.revision&&audit.references.some(r=>r.sheetId===sheet.id&&contains2(r,row,column));
+      current.classList.toggle('sheet-audit-precedent',tracked&&audit!.mode==='precedents');
+      current.classList.toggle('sheet-audit-dependent',tracked&&audit!.mode==='dependents');
+
       const marked=!!spill&&!!selectedSpill&&spill.anchor.row===selectedSpill.anchor.row&&spill.anchor.column===selectedSpill.anchor.column;
       current.classList.toggle('sheet-spill-top',marked&&spill!.rowOffset===0);current.classList.toggle('sheet-spill-bottom',marked&&spill!.rowOffset===spill!.rows-1);current.classList.toggle('sheet-spill-left',marked&&spill!.columnOffset===0);current.classList.toggle('sheet-spill-right',marked&&spill!.columnOffset===spill!.columns-1);
       current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild));
@@ -1582,6 +1684,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     scroll.scrollLeft = state2.scrollLeft;
     recalculate(host, state2);
     paint();
+    const jump=state2.auditNavigate;if(jump?.sheetId===sheet.id){delete state2.auditNavigate;select(jump.row,jump.column,false);scroll.focus();}
     const find=state2.find;
     if(find?.navigate&&find.navigate.sheetId===sheet.id){const hit=find.navigate;delete find.navigate;select(hit.row,hit.column,false);}
     if(find?.open&&findDialog&&!findDialog.open)findDialog.showModal();
@@ -1639,7 +1742,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},
       {label:'ribbonNumbers',rows:[pick('sheet-date-system')]},
-      {label:'sheetNameManager',rows:[pick('sheet-name-manager')]}
+      {label:'sheetNameManager',rows:[pick('sheet-name-manager')]},
+      {label:'sheetAuditTitle',rows:[pick('sheet-audit-precedents','sheet-audit-dependents','sheet-audit-clear'),pick('sheet-audit-errors','sheet-audit-evaluate')]}
     ]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}

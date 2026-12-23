@@ -55,6 +55,17 @@ function mapFree(ast:FormulaNode,fn:(name:string,bound:ReadonlySet<string>)=>str
  default:return ast;
  }
 }
+/** Collect identifiers not declared by a lexical LET/LAMBDA scope. */
+export function freeFormulaNames(ast:FormulaNode):ReadonlySet<string>{
+ const names=new Set<string>();mapFree(ast,name=>{names.add(name.toUpperCase());return name;});return names;
+}
+export function assertNameScopePreserved(book:DefinedNameBook,ast:FormulaNode,from:string,to:string):void{
+ if(from===to)return;
+ for(const name of freeFormulaNames(ast)){
+  const a=resolveDefinedName(book,name,from),b=resolveDefinedName(book,name,to);
+  assert(a&&b&&definedNameKey(a)===definedNameKey(b),'unsupported','Cross-sheet copy would change a defined-name scope');
+ }
+}
 function workbook(s:DocumentSnapshot){assert(s.document.kind==='sheets','invalid','Expected workbook');return s.document;}
 export function changeDefinedName(snapshot:DocumentSnapshot,previous:Pick<DefinedName,'name'|'sheetId'>|undefined,replacement:SheetDefinedName|undefined):DocumentCommand{
  const book=workbook(snapshot),defs=(book.definedNames??[]).map(d=>({...d})),oldKey=previous?definedNameKey(previous):undefined;

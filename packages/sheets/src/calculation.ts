@@ -10,7 +10,7 @@ import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
 import { evaluateM37Scalar,evaluateM37Range,m37Collection,m37IsPaired,type M37Input,type M37Result } from './m37-evaluator.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
-import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
+import { parseFormula, serializeFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
 import { ARRAY_CELL_LIMIT, checkArraySize, createArray, arrayAt, asArrayValue, freezeArray, type CalculationArray, type ArrayValue } from './array-values.js';
 import { sequenceArray, transposeArray, filterArray, sortArray, sortByArray, uniqueArray } from './array-functions.js';
 import {sliceArray,stackArrays,selectArray,expandArray,flattenArray,wrapArray} from './array-shapes.js';
@@ -53,7 +53,19 @@ export interface CalculationCell {
   readonly dynamicArray?:true;
 }
 type MutableResult = { -readonly [K in keyof CalculationCell]: CalculationCell[K] };
+/** Post-order events from actual evaluated nodes, not simulated substitutions.
+ * Ranges and closures are described without evaluating additional cells. */
+export interface CalculationTraceStep {
+ readonly source:string;
+ readonly depth:number;
+ readonly kind:'scalar'|'range'|'array'|'lambda'|'unsupported'|'stale';
+ readonly value?:CalculatedValue;
+ readonly rows?:number;
+ readonly columns?:number;
+}
+export interface CalculationTrace {readonly steps:readonly CalculationTraceStep[];readonly truncated:boolean}
 export interface CalculationOptions {
+  traceCell?:{readonly sheetId:string;readonly row:number;readonly column:number};
   maxSteps?: number;
   maxDepth?: number;
   maxArrayCells?:number;
@@ -67,6 +79,7 @@ export interface CalculationOptions {
   cachedSources?: ReadonlyMap<string, string>;
 }
 export interface CalculationResult {
+  readonly trace?:CalculationTrace;
   readonly cells: ReadonlyMap<string, CalculationCell>;
   readonly computedCells: number;
   readonly steps: number;
@@ -457,7 +470,7 @@ export class WorkbookCalculator {
       });
     }
     const rangeIndex = formulasChanged ? new RangeDependencyIndex(ranges, tick) : this.#index, dirty = new Set<string>();
-    if (structureChanged) for (const key of formulaEntries.keys()) dirty.add(key);
+    if (structureChanged||options.traceCell) for (const key of formulaEntries.keys()) dirty.add(key);
     else {
       for (const key of changed) {
         if (formulaEntries.has(key)) dirty.add(key);
@@ -660,7 +673,7 @@ export class WorkbookCalculator {
       try{return evaluate(ast,d.sheetId??'',owner,depth+1,emptyEnvironment);}
       finally{activeNames.delete(key);}
     };
-    const evaluate = (node: FormulaNode, sheetId: string, owner: string, depth: number, environment:Environment=emptyEnvironment, noLift=false): EvaluationValue => {
+    const evaluateNode = (node: FormulaNode, sheetId: string, owner: string, depth: number, environment:Environment=emptyEnvironment, noLift=false): EvaluationValue => {
       tick();
       assert(depth <= maxDepth, "limit", "Formula evaluation depth exceeded");
       if (node.kind === "number" || node.kind === "string" || node.kind === "boolean" || node.kind === "error") return node;
@@ -1523,6 +1536,21 @@ export class WorkbookCalculator {
       if(name==='PRODUCT')return num(count?product:0);
       return num(sum);
     };
+    const traceTarget=options.traceCell?calculationKey(options.traceCell.sheetId,options.traceCell.row,options.traceCell.column):undefined;
+    let traceSteps:CalculationTraceStep[]=[],traceTruncated=false,traceChars=0;
+    const evaluate:typeof evaluateNode=traceTarget?(node,sheetId,owner,depth,environment=emptyEnvironment,noLift=false)=>{
+      const value=evaluateNode(node,sheetId,owner,depth,environment,noLift);
+      if(owner!==traceTarget||noLift||node.kind==='name'&&/^_EX_ARGUMENT_/i.test(node.name))return value;
+      if(traceSteps.length>=160||traceChars>=64000){traceTruncated=true;return value;}
+      const source=serializeFormula(node).slice(0,8192);traceChars+=source.length;
+      const step={source,depth};
+      if(value.kind==='pending')traceSteps.push({...step,kind:value.state});
+      else if(value.kind==='lambda-value')traceSteps.push({...step,kind:'lambda'});
+      else if(value.kind==='range-value')traceSteps.push({...step,kind:'range',rows:rowCount(value.range),columns:columnCount(value.range)});
+      else if(value.kind==='array-value')traceSteps.push({...step,kind:'array',rows:value.array.rows,columns:value.array.columns,value:value.array.values[0]});
+      else traceSteps.push({...step,kind:'scalar',value:value.kind==='string'?{...value,value:value.value.slice(0,2048)}:value});
+      return value;
+    }:evaluateNode;
     const valueResult=(value:EvaluationValue,depth:number,dynamic=false):MutableResult=>{
       if(value.kind==='range-value'){
         const grid=materialize(value,depth);value='kind'in grid?grid:asArrayValue(grid);
@@ -1677,7 +1705,7 @@ export class WorkbookCalculator {
       let previousPass:ReadonlyMap<string,CalculationCell>|undefined;
       for(let pass=0;;pass++){
         assert(pass<=maxDepth,'limit','Dynamic array dependency stabilization budget exceeded');
-        candidates.clear();cycles.clear();dynamicReads.clear();runPass();
+        candidates.clear();cycles.clear();dynamicReads.clear();traceSteps=[];traceTruncated=false;traceChars=0;runPass();
         if(!dynamicWorkbook)break;
         const occupied=allocateSpills(),newCycles=discoverSpillCycles(occupied);
         if(previousPass&&!newCycles&&sameResults(previousPass,results)){spillView=occupied;break;}
@@ -1714,7 +1742,7 @@ export class WorkbookCalculator {
     };
     this.#previous=document;this.#parsed=parsed;this.#results=new Map(results);this.#index=rangeIndex;
     this.#sheetIndexes=sheetIndexes;this.#dependencies=deps;this.#reverse=reverse;this.#limits=limits;
-    return Object.freeze({cells:new Map(results),spills:new Map(spills),computedCells,steps,evaluate:preview,get(sheetId:string,row:number,column:number):CalculationCell{
+    return Object.freeze({cells:new Map(results),spills:new Map(spills),computedCells,steps,...(traceTarget?{trace:{steps:traceSteps.slice(),truncated:traceTruncated}}:{}),evaluate:preview,get(sheetId:string,row:number,column:number):CalculationCell{
       assertCellAddress(row,column);const key=calculationKey(sheetId,row,column);
       if(results.has(key))return results.get(key)!;
       if(!sheets.has(sheetId))return {state:'error',value:error('#REF!')};
