@@ -36,6 +36,7 @@ with TemporaryDirectory() as directory:
         assert formulas['A1'].value.ref == 'A1:B2'
         assert formulas['A1'].value.text == '=_xlfn.SEQUENCE(J1,2)'
         assert formulas['D1'].value.text == '=_xlfn._xlws.FILTER(A1:A3,A1:A3>2)'
+        assert formulas['H1'].value.ref == 'H1' and formulas['H1'].value.text == '=SUM(_xlfn.ANCHORARRAY(A1))'
         assert formulas['B2'].font.bold is True
         with ZipFile(root / f'independent-{system}.xlsx') as before, ZipFile(path) as after:
             assert before.read('xl/metadata.xml') == after.read('xl/metadata.xml')

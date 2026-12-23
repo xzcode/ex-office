@@ -413,7 +413,7 @@ function readStyles(bytes:Uint8Array,options:ContainerOptions,theme:ColorContext
   requireProfile(styles.length>0,'Missing cell styles');const dxfs=counted('dxfs','dxf',false).map(e=>readDxf(e,context));return {font:fonts[0],styles,dxfs,named:definitions,namedIds,context};
 }
 function scalarXml(v:CalculatedValue):{type:string;body:string}{switch(v.kind){case 'blank':return {type:'',body:''};case 'string':return {type:' t="inlineStr"',body:'<is><t xml:space="preserve">'+encodeText(v.value)+'</t></is>'};case 'number':return {type:'',body:'<v>'+v.value+'</v>'};case 'boolean':return {type:' t="b"',body:'<v>'+Number(v.value)+'</v>'};case 'error':return {type:' t="e"',body:'<v>'+esc(v.value)+'</v>'};}}
-export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
+export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:ReadonlySet<string>=new Set()):Uint8Array{
   const document=validateDocument(input);requireProfile(document.kind==='sheets','Expected workbook');requireProfile(document.sheets.length<=128,'Sheet budget exceeded');
   const style=styleWriter(document),calculation=new WorkbookCalculator().calculate(document,{maxSteps:5_000_000});
   const parts:Record<string,Uint8Array>={},encoder=new TextEncoder(),put=(path:string,value:string)=>{parts[path]=encoder.encode(value);};
@@ -430,7 +430,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot):Uint8Array{
     for(const [key,cell] of outputCells){
       const [r,c]=key.split(':').map(Number);const sid=style.styleId(cell),styleAttr=sid?' s="'+sid+'"':'';let metadata='';
       let v:{type:string;body:string};
-      if(cell.value.kind==='formula'){const ast=parseFormula(cell.value.source);requireProfile(formulaIsSupported(ast),'Unknown formula prevents semantic save');const result=calculation.get(sheet.id,r,c);requireProfile(result.state==='valid'||result.state==='error','Formula not calculated');const cache=result.value;requireProfile(cache,'Missing formula result');const scalar=cache.kind==='string'?{type:' t="str"',body:'<v>'+encodeText(cache.value)+'</v>'}:scalarXml(cache);const dynamic=!!(result.array||result.dynamicArray);if(dynamic){hasDynamicArrays=true;metadata=' cm="1"';}const ref=result.array?arrayRef({row:r,column:c,rowCount:result.array.rows,columnCount:result.array.columns}):address(r,c);v={type:scalar.type,body:'<f'+(dynamic?' t="array" ref="'+ref+'"':'')+'>'+esc(formulaToXlsx(cell.value.source).slice(1))+'</f>'+scalar.body};}
+      if(cell.value.kind==='formula'){const ast=parseFormula(cell.value.source);requireProfile(formulaIsSupported(ast),'Unknown formula prevents semantic save');const result=calculation.get(sheet.id,r,c);requireProfile(result.state==='valid'||result.state==='error','Formula not calculated');const cache=result.value;requireProfile(cache,'Missing formula result');const scalar=cache.kind==='string'?{type:' t="str"',body:'<v>'+encodeText(cache.value)+'</v>'}:scalarXml(cache);const dynamic=!!(result.array||result.dynamicArray||retainedArrayAnchors.has(calculationKey(sheet.id,r,c)));if(dynamic){hasDynamicArrays=true;metadata=' cm="1"';}const ref=result.array?arrayRef({row:r,column:c,rowCount:result.array.rows,columnCount:result.array.columns}):address(r,c);v={type:scalar.type,body:'<f'+(dynamic?' t="array" ref="'+ref+'"':'')+'>'+esc(formulaToXlsx(cell.value.source).slice(1))+'</f>'+scalar.body};}
       else v=cell.richText?{type:' t="inlineStr"',body:richXml(cell.richText)}:scalarXml(cell.value);
       const row=rows.get(r)??[];row.push({col:c,xml:'<c r="'+address(r,c)+'"'+styleAttr+metadata+v.type+'>'+v.body+'</c>'});rows.set(r,row);
     }
@@ -762,7 +762,17 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  const model=validateDocument(input);requireProfile(model.kind==='sheets','Expected workbook');
  const original=openSheetsXlsx(bytes,model.documentId,model.title),native=original.native,opc=native.opc;
  if(same(original.document,model))return bytes.slice();
- const generated=openSheetsXlsx(writeSheetsXlsx(model),model.documentId,model.title),stylePlan=mergeSourceStyles(original,generated);
+ const retainedArrayAnchors=new Set<string>();
+ for(const sheet of model.sheets){
+  const previous=original.document.sheets.find(s=>s.id===sheet.id);
+  for(const key of native.dynamicArrays.get(sheet.id)?.keys()??[]){
+   const value=sheet.cells[key]?.value,oldValue=previous?.cells[key]?.value;
+   if(value?.kind==='formula'&&oldValue?.kind==='formula'&&value.source===oldValue.source){
+    const [row,column]=key.split(':').map(Number);retainedArrayAnchors.add(calculationKey(sheet.id,row!,column!));
+   }
+  }
+ }
+ const generated=openSheetsXlsx(writeSheetsXlsx(model,retainedArrayAnchors),model.documentId,model.title),stylePlan=mergeSourceStyles(original,generated);
  const parts=new Map(opc.parts),main=opc.mainPart!,mainDoc=parseXml(parts.get(main)!),top=mainDoc.documentElement!;
  const sheetList=one(childElements(top),'sheets')!,oldDefinitions=childElements(sheetList),byId=new Map(native.sheetParts.map((p,i)=>[p.id,{...p,element:oldDefinitions[i]!}]));
  const oldRels=opc.relationships.get(main)??[],relDoc=parseXml(parts.get(relationFile(main))!),relTop=relDoc.documentElement!;

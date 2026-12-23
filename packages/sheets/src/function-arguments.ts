@@ -67,6 +67,8 @@ function schemaFromInfo(info:FormulaFunctionInfo):FunctionArgumentSchema{
  if(name==='LET')return{name,fixed:[],repeat:{names:['name#','name_value#'],minimumGroups:1},tail:'calculation',maximum:253};
  if(name==='LAMBDA')return{name,fixed:[],repeat:{names:['[parameter#]'],minimumGroups:0},tail:'calculation',maximum:254};
  if(name==='SWITCH')return{name,fixed:['expression'],repeat:{names:['value#','result#'],minimumGroups:1},tail:'[default]',maximum:255};
+ if(name==='MAP')return{name,fixed:[],repeat:{names:['array#'],minimumGroups:1},tail:'lambda',maximum:255};
+ if(name==='CHOOSECOLS'||name==='CHOOSEROWS')return{name,fixed:['array'],repeat:{names:[name==='CHOOSECOLS'?'col_num#':'row_num#'],minimumGroups:1},maximum:255};
  if(name==='SORTBY')return{name,fixed:['array'],repeat:{names:['by_array#','[sort_order#]'],minimumGroups:1},maximum:255};
  if(name==='SEQUENCE')return{name,fixed:['[rows]','[columns]','[start]','[step]'],maximum:4,requireAny:true};
  if(name==='IFS')return{name,fixed:[],repeat:{names:['logical_test#','value_if_true#'],minimumGroups:1},maximum:254};
@@ -84,13 +86,17 @@ export function functionArgumentSchema(name:string):FunctionArgumentSchema|undef
 const optional=(name:string)=>name.startsWith('[');
 const clean=(name:string)=>name.replace(/[\[\]]/g,'');
 const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>={
+ TOCOL:{ignore:'0',scan_by_column:'FALSE'},TOROW:{ignore:'0',scan_by_column:'FALSE'},
  SEQUENCE:{rows:'1',columns:'1',start:'1',step:'1'},SORT:{sort_index:'1',sort_order:'1',by_col:'FALSE'},UNIQUE:{by_col:'FALSE',exactly_once:'FALSE'},
  XLOOKUP:{match_mode:'0',search_mode:'1'},XMATCH:{match_mode:'0',search_mode:'1'},MATCH:{match_type:'1'},
  VLOOKUP:{range_lookup:'TRUE'},HLOOKUP:{range_lookup:'TRUE'},TRUNC:{num_digits:'0'},LEFT:{num_chars:'1'},RIGHT:{num_chars:'1'},FIND:{start_num:'1'},SEARCH:{start_num:'1'},WEEKDAY:{return_type:'1'}
 };
 function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(functionName==='LET'&&/^name\d+$/.test(name)||functionName==='LAMBDA'&&/^parameter\d+$/.test(name))return'name';
- if(name==='calculation')return'expression';
+ if(name==='calculation'||name==='lambda')return'expression';
+ if(name==='vector')return'range-array';
+ if(name==='scan_by_column')return'logical';
+ if(name==='ignore'||name==='wrap_count'||/^(?:col|row)_num\d+$/.test(name))return'number';
  if(/(?:^|_)array\d*$/.test(name)||/range\d*$/.test(name)||name==='include')return'range-array';
  if(/^criteria\d*$/.test(name))return'criterion';
  if(name==='serial_number'||name==='start_date'||name==='end_date')return'date';
@@ -165,6 +171,7 @@ export function buildFunctionArguments(draft:FunctionArgumentDraft,options:Funct
   try{parseFormula('='+value,options);}catch{issues.push({kind:'syntax',index:i});}
  }
  if(values.length>schema.maximum)issues.push({kind:'arity'});
+ if((schema.name==='TAKE'||schema.name==='DROP')&&!values[1]&&!values[2])issues.push({kind:'any-required'});
  if(schema.requireAny&&!values.some((v,i)=>v!==''&&present(i)))issues.push({kind:'any-required'});
  let included:number[]=[];
  if(schema.repeat){

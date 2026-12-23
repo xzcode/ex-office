@@ -39,6 +39,23 @@ export async function verifyM34DynamicArrays(page){
  await type('AC3','=LET(total,SUM(AA1#),total*2)');await values({AC3:'20'});
  await type('AC4','=LAMBDA(amount,amount+1)(5)');await values({AC4:'6'});
  await type('AC5','=XLOOKUP(3,AA1:AA2,AB1:AB2,"",0,2)');await values({AC5:'4'});
+ // M35/M36 use the same real worksheet, worker and function wizard.
+ await go('AA7');await page.locator('#sheets-insert-function').click();
+ const dialog=page.locator('#sheets-function-dialog');await dialog.waitFor({state:'visible'});
+ await page.locator('#sheets-function-search').fill('TAKE');
+ await page.locator('#sheets-function-list').selectOption('TAKE');
+ await page.locator('#sheets-function-insert').click();
+ await page.locator('#sheets-function-arg-0').fill('SEQUENCE(3,2)');
+ await page.locator('#sheets-function-arg-1').fill('-2');
+ const apply=page.locator('#sheets-function-arguments-apply');
+ await page.waitForFunction(()=>document.getElementById('sheets-function-result')?.dataset.state==='valid');
+ await apply.click();await dialog.waitFor({state:'hidden'});
+ await go('AB8');await values({AA7:'3',AB7:'4',AA8:'5',AB8:'6'});
+ await type('AC7','=MAP(AA7#,LAMBDA(x,x*2))');await go('AD8');await values({AC7:'6',AD7:'8',AC8:'10',AD8:'12'});
+ await type('AE7','=REDUCE(0,AC7#,LAMBDA(acc,item,acc+item))');await values({AE7:'36'});
+ await type('AA10','=MAKEARRAY(2,2,LAMBDA(rr,cc,rr*cc))');await go('AB11');await values({AA10:'1',AB10:'2',AA11:'2',AB11:'4'});
+ await type('AA13','=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))');await go('AB14');await values({AA13:'1',AB13:'3',AA14:'5',AB14:'9'});
+ await type('AC13','=BYROW(AA13#,LAMBDA(items,SUM(items)))');await go('AC14');await values({AC13:'4',AC14:'14'});
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
 }
 
@@ -48,11 +65,14 @@ export function verifySavedM34DynamicArrays(document){
  for(const [key,source] of Object.entries({
   '1:27':'=SEQUENCE(2,2)','4:27':'=SEQUENCE(2,2,10)','1:29':'=SUM(AA1#)',
   '3:29':'=LET(total,SUM(AA1#),total*2)','4:29':'=LAMBDA(amount,amount+1)(5)',
-  '5:29':'=XLOOKUP(3,AA1:AA2,AB1:AB2,"",0,2)'
+  '5:29':'=XLOOKUP(3,AA1:AA2,AB1:AB2,"",0,2)',
+  '7:27':'=TAKE(SEQUENCE(3,2),-2)','7:29':'=MAP(AA7#,LAMBDA(x,x*2))',
+  '7:31':'=REDUCE(0,AC7#,LAMBDA(acc,item,acc+item))','10:27':'=MAKEARRAY(2,2,LAMBDA(rr,cc,rr*cc))',
+  '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }
- for(const key of ['1:28','2:27','2:28','4:28','5:27','5:28']){
+ for(const key of ['1:28','2:27','2:28','4:28','5:27','5:28','7:28','8:27','8:28','7:30','8:29','8:30','10:28','11:27','11:28','13:28','14:27','14:28','14:29']){
   const cell=sheet.cells[key];assert.ok(!cell||cell.value.kind==='blank','Derived spill value must not become a stored source cell: '+key);
  }
 }

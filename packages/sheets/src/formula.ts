@@ -31,13 +31,15 @@ type TokenKind = 'number' | 'word' | 'quoted' | 'string' | 'symbol' | 'error' | 
 interface Token { kind: TokenKind; text: string }
 interface Separators { readonly decimal: string; readonly argument: string }
 
-export const ARRAY_FUNCTIONS = Object.freeze(['FILTER','SORT','UNIQUE','SEQUENCE','TRANSPOSE','SORTBY'] as const);
+export const ARRAY_SHAPE_FUNCTIONS = Object.freeze(['TAKE','DROP','HSTACK','VSTACK','CHOOSECOLS','CHOOSEROWS','EXPAND','TOCOL','TOROW','WRAPROWS','WRAPCOLS'] as const);
+export const HIGHER_ORDER_FUNCTIONS = Object.freeze(['MAP','REDUCE','SCAN','BYROW','BYCOL','MAKEARRAY'] as const);
+export const ARRAY_FUNCTIONS = Object.freeze(['FILTER','SORT','UNIQUE','SEQUENCE','TRANSPOSE','SORTBY', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS] as const);
 export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA']);
 var functions = new Set(SUPPORTED_FUNCTIONS);
 /** These functions were added after the base SpreadsheetML function set.
  * Only known implemented names are normalized; unknown source formula names
  * and their extension prefixes must remain opaque for safe preservation. */
-export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA'] as const);
+export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS] as const);
 const futureFunctions = new Set<string>(FUTURE_FUNCTIONS);
 export function canonicalFunctionName(name:string):string {
   const upper=name.toUpperCase();
@@ -394,6 +396,15 @@ export function formulaMayReturnArray(ast:FormulaNode):boolean {
   if(['IF','IFERROR','IFNA','IFS','SWITCH','CHOOSE','INDEX'].includes(name))return ast.args.some(formulaMayReturnArray);
   const aggregators=['SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
   return !aggregators.includes(name)&&ast.args.some(formulaMayReturnArray);
+}
+/** Static shape analysis is deliberately broad for invalidation. It must not
+ * turn ordinary scalar lookup/aggregation formulas into native array formulas.
+ * Actual runtime arrays and modern array errors are flagged by the calculator. */
+export function formulaExplicitArrayResult(ast:FormulaNode):boolean {
+  if(ast.kind==='array'||ast.kind==='range'||ast.kind==='spill'||ast.kind==='invoke')return true;
+  if(ast.kind!=='call')return false;
+  const name=canonicalFunctionName(ast.name);
+  return (ARRAY_FUNCTIONS as readonly string[]).includes(name)||name==='LET'||name==='LAMBDA';
 }
 export function isDynamicFormulaSource(source:string):boolean {
   try{return formulaMayReturnArray(parseFormula(source));}

@@ -116,7 +116,24 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['SEQUENCE','math','[rows], [columns], [start], [step]','=SEQUENCE(4,3,1,1)','dynamic-array'],
  ['TRANSPOSE','lookup','array','=TRANSPOSE(A1:C2)','dynamic-array'],
  ['LET','logical','name1, name_value1, …, calculation','=LET(total,SUM(A1:A10),total*2)','lexical'],
- ['LAMBDA','logical','[parameter1], …, calculation','=LAMBDA(amount,amount*2)(5)','lexical']
+ ['LAMBDA','logical','[parameter1], …, calculation','=LAMBDA(amount,amount*2)(5)','lexical'],
+ ['TAKE','lookup','array, [rows], [columns]','=TAKE(A1:C10,2)','dynamic-array'],
+ ['DROP','lookup','array, [rows], [columns]','=DROP(A1:C10,1)','dynamic-array'],
+ ['HSTACK','lookup','array1, [array2], …','=HSTACK(A1:A3,C1:C3)','dynamic-array'],
+ ['VSTACK','lookup','array1, [array2], …','=VSTACK(A1:C2,A4:C6)','dynamic-array'],
+ ['CHOOSECOLS','lookup','array, col_num1, [col_num2], …','=CHOOSECOLS(A1:C10,3,1)','dynamic-array'],
+ ['CHOOSEROWS','lookup','array, row_num1, [row_num2], …','=CHOOSEROWS(A1:C10,1,-1)','dynamic-array'],
+ ['EXPAND','lookup','array, [rows], [columns], [pad_with]','=EXPAND(A1:B2,3,3,0)','dynamic-array'],
+ ['TOCOL','lookup','array, [ignore], [scan_by_column]','=TOCOL(A1:C3,1,TRUE)','dynamic-array'],
+ ['TOROW','lookup','array, [ignore], [scan_by_column]','=TOROW(A1:C3,0,FALSE)','dynamic-array'],
+ ['WRAPROWS','lookup','vector, wrap_count, [pad_with]','=WRAPROWS(A1:A7,3,0)','dynamic-array'],
+ ['WRAPCOLS','lookup','vector, wrap_count, [pad_with]','=WRAPCOLS(A1:A7,3,0)','dynamic-array'],
+ ['MAP','logical','array1, [array2], …, lambda','=MAP(A1:A3,LAMBDA(x,x*2))','lexical'],
+ ['REDUCE','logical','[initial_value], array, lambda','=REDUCE(0,A1:A3,LAMBDA(acc,item,acc+item))','lexical'],
+ ['SCAN','logical','[initial_value], array, lambda','=SCAN(0,A1:A3,LAMBDA(acc,item,acc+item))','lexical'],
+ ['BYROW','logical','array, lambda','=BYROW(A1:C3,LAMBDA(items,SUM(items)))','lexical'],
+ ['BYCOL','logical','array, lambda','=BYCOL(A1:C3,LAMBDA(items,MAX(items)))','lexical'],
+ ['MAKEARRAY','logical','rows, columns, lambda','=MAKEARRAY(3,3,LAMBDA(rr,cc,rr*cc))','lexical']
 ];
 export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze(rows.map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
 export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date']);

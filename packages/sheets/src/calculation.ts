@@ -7,9 +7,10 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
-import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, ARRAY_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
+import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
 import { ARRAY_CELL_LIMIT, checkArraySize, createArray, arrayAt, asArrayValue, freezeArray, type CalculationArray, type ArrayValue } from './array-values.js';
 import { sequenceArray, transposeArray, filterArray, sortArray, sortByArray, uniqueArray } from './array-functions.js';
+import {sliceArray,stackArrays,selectArray,expandArray,flattenArray,wrapArray} from './array-shapes.js';
 import { lookupMatch, type LookupVector } from './lookup-functions.js';
 export type {CalculationArray} from './array-values.js';
 
@@ -563,6 +564,13 @@ export class WorkbookCalculator {
       binding.reading=true;
       try{binding.value=binding.read!();return binding.value;}finally{binding.reading=false;}
     };
+    const invokeLambdaValues=(callee:LambdaValue,args:readonly EvaluationValue[],sheetId:string,owner:string,depth:number):EvaluationValue=>{
+      tick();
+      if(args.length!==callee.parameters.length)return error('#VALUE!');
+      const scope=new Map(callee.environment);
+      for(let i=0;i<args.length;i++){tick();const value=args[i]!;if(value.kind==='pending')return value;scope.set(callee.parameters[i]!,{value});}
+      return evaluate(callee.body,sheetId,owner,depth+1,scope);
+    };
     const callLambda=(callee:EvaluationValue,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
       if(callee.kind==='pending'||callee.kind==='error')return callee;
       if(callee.kind!=='lambda-value'||args.length!==callee.parameters.length)return error('#VALUE!');
@@ -686,6 +694,131 @@ export class WorkbookCalculator {
           const bound=bind(values);return scalar(evaluate(bound.call,sheetId,owner,depth+1,bound.scope,true));
         });
         const bound=bind(values);node=bound.call;environment=bound.scope;
+      }
+      if((HIGHER_ORDER_FUNCTIONS as readonly string[]).includes(name)){
+        const n=node.args.length,evalArg=(i:number)=>evaluate(node.args[i]!,sheetId,owner,depth+1,environment);
+        if(name==='MAP'?n<2:name==='BYROW'||name==='BYCOL'?n!==2:n!==3)return error('#VALUE!');
+        const fn=evalArg(n-1);
+        if(fn.kind==='pending'||fn.kind==='error')return fn;
+        if(fn.kind!=='lambda-value')return error('#VALUE!');
+        const arity=name==='MAP'?n-1:name==='BYROW'||name==='BYCOL'?1:2;
+        if(fn.parameters.length!==arity)return error('#VALUE!');
+        const invoke=(args:readonly EvaluationValue[])=>invokeLambdaValues(fn,args,sheetId,owner,depth+1);
+        // Excel cannot place nested array results into one MAP/SCAN/BYROW/BYCOL/MAKEARRAY cell.
+        const one=(value:EvaluationValue):CalculatedValue|PendingValue=>{
+          if(value.kind==='pending')return value;
+          if(value.kind==='lambda-value')return error('#CALC!');
+          if(value.kind==='range-value'||value.kind==='array-value'){
+            const grid=materialize(value,depth);
+            if('kind'in grid)return grid;
+            return grid.values.length===1?grid.values[0]!:error('#CALC!');
+          }
+          return value;
+        };
+        const make=(rows:number,columns:number,read:(r:number,c:number)=>EvaluationValue):EvaluationValue=>{
+          checkArraySize(rows,columns,maxArrayCells);
+          const values:CalculatedValue[]=[];
+          for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){tick();const item=one(read(r,c));if(item.kind==='pending')return item;values.push(item);}
+          return asArrayValue({rows,columns,values});
+        };
+        if(name==='MAKEARRAY'){
+          const a=scalar(evalArg(0)),b=scalar(evalArg(1));
+          if(a.kind==='pending')return a;if(b.kind==='pending')return b;
+          const rows=numeric(a),cols=numeric(b);
+          if(typeof rows!=='number')return rows;if(typeof cols!=='number')return cols;
+          if(rows<1||cols<1)return error('#VALUE!');
+          if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols))return pending('unsupported-syntax','unsupported');
+          return make(rows,cols,(r,c)=>invoke([num(r+1),num(c+1)]));
+        }
+        if(name==='MAP'){
+          const grids:CalculationArray[]=[];
+          for(let i=0;i<n-1;i++){const a=materialize(evalArg(i),depth);if('kind'in a)return a;grids.push(a);}
+          const first=grids[0]!;
+          // Do not invent mismatched-shape broadcasting rules until measured against Excel.
+          if(grids.some(g=>g.rows!==first.rows||g.columns!==first.columns))return pending('unsupported-syntax','unsupported');
+          return make(first.rows,first.columns,(r,c)=>invoke(grids.map(g=>g.values[r*g.columns+c]!)));
+        }
+        const a=materialize(evalArg(name==='REDUCE'||name==='SCAN'?1:0),depth);
+        if('kind'in a)return a;
+        if(name==='BYROW'||name==='BYCOL'){
+          const rows=name==='BYROW';
+          return make(rows?a.rows:1,rows?1:a.columns,(r,c)=>{
+            const slice=createArray(rows?1:a.rows,rows?a.columns:1,(i,j)=>a.values[(rows?r:i)*a.columns+(rows?j:c)]!,tick,maxArrayCells);
+            return invoke([asArrayValue(slice)]);
+          });
+        }
+        const omitted=node.args[0]!.kind==='missing';
+        if(omitted&&name==='SCAN')return pending('unsupported-syntax','unsupported');
+        let acc:EvaluationValue=omitted?a.values[0]!:evalArg(0);
+        if(acc.kind==='pending')return acc;
+        const values:CalculatedValue[]=[];
+        for(let i=omitted?1:0;i<a.values.length;i++){
+          tick();acc=invoke([acc,a.values[i]!]);if(acc.kind==='pending')return acc;
+          if(name==='SCAN'){
+            const result=one(acc);if(result.kind==='pending')return result;
+            // Nested arrays do not define an unambiguous next scalar accumulator.
+            if(acc.kind==='array-value'&&acc.array.values.length!==1||acc.kind==='lambda-value'||acc.kind==='range-value')return error('#CALC!');
+            acc=result;values.push(result);
+          }
+        }
+        if(name==='REDUCE')return acc;
+        return asArrayValue({rows:a.rows,columns:a.columns,values});
+      }
+      if((ARRAY_SHAPE_FUNCTIONS as readonly string[]).includes(name)){
+        const n=node.args.length;
+        const evalArg=(i:number)=>evaluate(node.args[i]!,sheetId,owner,depth+1,environment);
+        const missing=(i:number)=>i>=n||node.args[i]!.kind==='missing';
+        const integer=(i:number,fallback:number):number|ErrorValue|PendingValue=>{
+          if(missing(i))return fallback;
+          const v=scalar(evalArg(i));if(v.kind==='pending')return v;
+          const x=numeric(v);if(typeof x!=='number')return x;
+          return Number.isSafeInteger(x)?x:pending('unsupported-syntax','unsupported');
+        };
+        const result=(r:CalculationArray|ErrorValue):EvaluationValue=>'kind'in r?r:asArrayValue(r);
+        const arrayArg=(i:number):CalculationArray|PendingValue=>materialize(evalArg(i),depth);
+        if(name==='HSTACK'||name==='VSTACK'){
+          const arrays:CalculationArray[]=[];
+          for(let i=0;i<n;i++){if(missing(i))return pending('unsupported-syntax','unsupported');const a=arrayArg(i);if('kind'in a)return a;arrays.push(a);}
+          return asArrayValue(stackArrays(arrays,name==='VSTACK',tick,maxArrayCells));
+        }
+        if(missing(0)||n<2&&name!=='TOCOL'&&name!=='TOROW')return error('#VALUE!');
+        const array=arrayArg(0);if('kind'in array)return array;
+        if(name==='CHOOSECOLS'||name==='CHOOSEROWS'){
+          const indices:number[]=[];
+          for(let i=1;i<n;i++){
+            if(missing(i))return error('#VALUE!');
+            const a=arrayArg(i);if('kind'in a)return a;
+            if(a.rows>1&&a.columns>1)return pending('unsupported-syntax','unsupported');
+            for(const v of a.values){tick();const x=numeric(v);if(typeof x!=='number')return x;if(!Number.isSafeInteger(x))return pending('unsupported-syntax','unsupported');indices.push(x);}
+          }
+          return result(selectArray(array,indices,name==='CHOOSEROWS',tick,maxArrayCells));
+        }
+        if(name==='TAKE'||name==='DROP'){
+          if(n>3||missing(1)&&missing(2))return error('#VALUE!');
+          const rows=integer(1,0),cols=integer(2,0);
+          if(typeof rows!=='number')return rows;if(typeof cols!=='number')return cols;
+          // Explicit DROP zero differs from missing and remains guarded pending Excel oracle.
+          if(name==='DROP'&&(!missing(1)&&rows===0||!missing(2)&&cols===0))return pending('unsupported-syntax','unsupported');
+          return result(sliceArray(array,missing(1)?undefined:rows,missing(2)?undefined:cols,name==='DROP',tick,maxArrayCells));
+        }
+        if(name==='TOCOL'||name==='TOROW'){
+          if(n>3)return error('#VALUE!');
+          const ignore=integer(1,0);if(typeof ignore!=='number')return ignore;
+          const flag=missing(2)?bool(false):scalar(evalArg(2));if(flag.kind==='pending')return flag;
+          const byColumn=logical(flag);if(typeof byColumn!=='boolean')return byColumn;
+          return result(flattenArray(array,name==='TOCOL',ignore,byColumn,tick,maxArrayCells));
+        }
+        if(name==='EXPAND'){
+          if(n>4)return error('#VALUE!');
+          const rows=integer(1,array.rows),cols=integer(2,array.columns);
+          if(typeof rows!=='number')return rows;if(typeof cols!=='number')return cols;
+          const pad=missing(3)?error('#N/A'):scalar(evalArg(3));if(pad.kind==='pending')return pad;
+          return result(expandArray(array,rows,cols,pad,tick,maxArrayCells));
+        }
+        if(n>3||missing(1))return error('#VALUE!');
+        const count=integer(1,0);if(typeof count!=='number')return count;
+        const pad=missing(2)?error('#N/A'):scalar(evalArg(2));if(pad.kind==='pending')return pad;
+        return result(wrapArray(array,name==='WRAPCOLS',count,pad,tick,maxArrayCells));
       }
       if((ARRAY_FUNCTIONS as readonly string[]).includes(name)){
         const n=node.args.length;
@@ -1316,7 +1449,7 @@ export class WorkbookCalculator {
         return {state:first.kind==='error'?'error':'valid',value:first,array,dynamicArray:true};
       }
       if(value.kind==='lambda-value')value=error('#CALC!');
-      const flag=dynamic?{dynamicArray:true as const}:{};
+      const flag=dynamic||value.kind==='error'&&['#SPILL!','#CALC!'].includes(value.value)?{dynamicArray:true as const}:{};
       return value.kind==='pending'?{state:value.state,reason:value.reason,...flag}:
         {state:value.kind==='error'?'error':'valid',value:Object.freeze(value.kind==='blank'?num(0):{...value}),...flag};
     };
@@ -1348,7 +1481,7 @@ export class WorkbookCalculator {
       active.add(key);stack.push(key);if(!computedKeys.has(key)){computedKeys.add(key);computedCells++;}
       let result:MutableResult;
       try{
-        const dynamic=!!entry.parsed.ast&&formulaMayReturnArray(entry.parsed.ast);
+        const dynamic=!!entry.parsed.ast&&formulaExplicitArrayResult(entry.parsed.ast);
         if(forcedCycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
         else if(!entry.parsed.ast)result={state:'unsupported',reason:'unsupported-syntax'};
         else{
@@ -1379,7 +1512,7 @@ export class WorkbookCalculator {
       const entry=formulaEntries.get(key);if(!entry?.parsed.ast)return {state:'unsupported',reason:'unsupported-syntax'};
       previewActive.add(key);
       try{
-        let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,'@preview',depth),depth,formulaMayReturnArray(entry.parsed.ast));
+        let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,'@preview',depth),depth,formulaExplicitArrayResult(entry.parsed.ast));
         if(result.array&&physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
         previewCache.set(key,Object.freeze(result));return result;
       }finally{previewActive.delete(key);}
@@ -1489,7 +1622,7 @@ export class WorkbookCalculator {
         tick();let ast:FormulaNode;
         try{ast=parseFormula(source,{cancellation:options.cancellation});}
         catch(failure){if(failure instanceof OfficeError&&['invalid','unsupported'].includes(failure.code))return Object.freeze({state:'unsupported',reason:'unsupported-syntax'});throw failure;}
-        const result=valueResult(evaluate(ast,sheetId,'@preview',0),0,formulaMayReturnArray(ast));
+        const result=valueResult(evaluate(ast,sheetId,'@preview',0),0,formulaExplicitArrayResult(ast));
         if(previewCycle)return Object.freeze({state:'error',value:error('#REF!'),reason:'cycle'});
         options.cancellation?.throwIfCancelled();if(deadline!==undefined)assert(options.now!()<=deadline,'limit','Calculation preview deadline exceeded');
         return Object.freeze(result);
