@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: MIT
-/** Revision-bound, value-only workbook transport for a dedicated local worker.
+/** Revision-bound workbook transport for a dedicated local worker. Values and
+ * the small merge/table rectangles that obstruct spilling participate.
  * No calculation result or worker delta mutates the live document model. */
 import {assert} from '@office-ex/contracts';
 import {committedPathsBetween,validateCell,assertPlainData,type CellValue} from '@office-ex/core';
 import type {CalculationWorkbook,WorkbookSnapshot} from './calculation.js';
+type CalculationGeometry=Pick<CalculationWorkbook['sheets'][number],'merges'|'tables'>;
+type BlockRange={readonly row:number;readonly column:number;readonly rowCount:number;readonly columnCount:number};
+function sameRange(a:BlockRange,b:BlockRange):boolean{return a.row===b.row&&a.column===b.column&&a.rowCount===b.rowCount&&a.columnCount===b.columnCount;}
+function sameGeometry(a:CalculationGeometry,b:CalculationGeometry):boolean{
+ const am=a.merges??[],bm=b.merges??[],at=a.tables??[],bt=b.tables??[];
+ return am.length===bm.length&&at.length===bt.length&&am.every((r,i)=>sameRange(r,bm[i]!))&&at.every((t,i)=>sameRange(t.range,bt[i]!.range));
+}
+function geometry(sheet:CalculationGeometry):CalculationGeometry{
+ const copy=(r:BlockRange)=>({row:r.row,column:r.column,rowCount:r.rowCount,columnCount:r.columnCount});
+ return {...sheet.merges?.length?{merges:sheet.merges.map(copy)}:{},...sheet.tables?.length?{tables:sheet.tables.map(t=>({range:copy(t.range)}))}:{}};
+}
+function validateGeometry(sheet:CalculationGeometry):void{
+ const valid=(r:BlockRange)=>r&&[r.row,r.column,r.rowCount,r.columnCount].every(v=>Number.isSafeInteger(v)&&v>=1)&&r.row+r.rowCount-1<=1048576&&r.column+r.columnCount-1<=16384;
+ assert(sheet.merges===undefined||Array.isArray(sheet.merges)&&sheet.merges.length<=10000&&sheet.merges.every(valid),'invalid','Invalid calculation merge geometry');
+ assert(sheet.tables===undefined||Array.isArray(sheet.tables)&&sheet.tables.length<=10000&&sheet.tables.every(t=>t&&valid(t.range)),'invalid','Invalid calculation table geometry');
+}
 export interface CalculationVersion {readonly revision:number;readonly document:CalculationWorkbook}
 export type CalculationUpdate=
  |{readonly kind:'full';readonly revision:number;readonly document:CalculationWorkbook}
@@ -16,11 +33,11 @@ function sameValue(a:CellValue|undefined,b:CellValue):boolean{
  return 'value'in a&&'value'in b&&Object.is(a.value,b.value);
 }
 function full(document:WorkbookSnapshot,revision:number):CalculationUpdate{
- return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,dateSystem:document.dateSystem,sheets:document.sheets.map(s=>({id:s.id,name:s.name,cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
+ return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,dateSystem:document.dateSystem,sheets:document.sheets.map(s=>({id:s.id,name:s.name,...geometry(s),cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
 }
 export function createCalculationUpdate(previous:CalculationVersion|undefined,document:WorkbookSnapshot,revision:number):CalculationUpdate{
  const before=previous?.document;
- if(!previous||!before||before.documentId!==document.documentId||(before.dateSystem??'1900')!==document.dateSystem||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name))return full(document,revision);
+ if(!previous||!before||before.documentId!==document.documentId||(before.dateSystem??'1900')!==document.dateSystem||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name||!sameGeometry(s,document.sheets[i]!)))return full(document,revision);
  const sheets:{id:string;changes:[string,CellValue|null][]}[]=[];
  // Use only provenance issued by the immutable session authority, and only
  // for an adjacent acknowledged root. Structural edits and caller-created
@@ -59,7 +76,7 @@ export function createCalculationUpdate(previous:CalculationVersion|undefined,do
  * cell-map identities so the calculator can reuse its sparse indexes. */
 export function applyCalculationUpdate(previous:CalculationVersion|undefined,update:CalculationUpdate):CalculationVersion{
  assert(Number.isSafeInteger(update.revision)&&update.revision>=0,'invalid','Invalid calculation revision');
- if(update.kind==='full'){assert(update.document.dateSystem===undefined||update.document.dateSystem==='1900'||update.document.dateSystem==='1904','invalid','Invalid calculation date system');return {document:update.document,revision:update.revision};}
+ if(update.kind==='full'){assert(update.document.dateSystem===undefined||update.document.dateSystem==='1900'||update.document.dateSystem==='1904','invalid','Invalid calculation date system');for(const sheet of update.document.sheets)validateGeometry(sheet);return {document:update.document,revision:update.revision};}
  assert(previous&&previous.revision===update.baseRevision&&update.revision>update.baseRevision&&previous.document.documentId===update.documentId,'conflict','Calculation delta base mismatch');
  const doc=previous.document,changed=new Map(update.sheets.map(s=>[s.id,s.changes]));
  assert(changed.size===update.sheets.length&&[...changed.keys()].every(id=>doc.sheets.some(s=>s.id===id)),'invalid','Invalid calculation delta sheet');
@@ -78,7 +95,7 @@ export function applyCalculationUpdate(previous:CalculationVersion|undefined,upd
 }
 
 
-export interface PackedCalculationSheet {
+export interface PackedCalculationSheet extends CalculationGeometry {
  readonly id:string;readonly name:string;
  /** Pairs [row-major zero-based coordinate, finite numeric value]. The
   * maximum spreadsheet address is <2^34, exactly representable by Float64. */
@@ -112,7 +129,7 @@ export function createWorkerCalculationUpdate(previous:CalculationVersion|undefi
    assert(Number.isSafeInteger(r)&&r>=1&&r<=HEIGHT&&Number.isSafeInteger(c)&&c>=1&&c<=WIDTH&&Number.isFinite(value.value),'invalid','Invalid numeric transport cell');
    numbers[offset++]=(r-1)*WIDTH+c-1;numbers[offset++]=value.value;
   }
-  sheets.push({id:sheet.id,name:sheet.name,numbers,other});
+  sheets.push({id:sheet.id,name:sheet.name,...geometry(sheet),numbers,other});
  }
  return {kind:'packed-full',documentId:document.documentId,dateSystem:document.dateSystem,revision,sheets};
 }
@@ -142,7 +159,8 @@ export function unpackWorkerCalculationUpdate(update:WorkerCalculationUpdate):Ca
    assertPlainData(value);validateCell({value});
    cells[key]={value};
   }
-  return {id:sheet.id,name:sheet.name,cells};
+  validateGeometry(sheet);
+  return {id:sheet.id,name:sheet.name,...geometry(sheet),cells};
  });
  return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,dateSystem:update.dateSystem??'1900',sheets}};
 }

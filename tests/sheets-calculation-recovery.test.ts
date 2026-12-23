@@ -192,11 +192,11 @@ test('M6.5 lookup functions support exact wildcard, sorted numeric approximate m
  const r=new WorkbookCalculator().calculate(d);
  cases.forEach(([source,expected],i)=>assert.deepEqual(r.get(sid,i+1,6).value,expected,source));
 });
-test('M6.5 unsupported implicit range expansion, array INDEX and unsorted lookup remain protected',()=>{
+test('Implicit range expansion and unsorted legacy lookup stay protected; array INDEX respects spill blockers',()=>{
  const d=book({'1:1':number(5),'2:1':number(1),'1:2':number(3),'2:2':number(4),
   '1:3':formula('=SUMIF(A1:A2,">0",B1)'),'2:3':formula('=INDEX(A1:B2,0,1)'),'3:3':formula('=VLOOKUP(3,A1:B2,2,TRUE)')});
  const r=new WorkbookCalculator().calculate(d);
- for(let i=1;i<=3;i++)assert.equal(r.get(sid,i,3).state,'unsupported');
+ assert.equal(r.get(sid,1,3).state,'unsupported');assert.equal(r.get(sid,3,3).state,'unsupported');assert.deepEqual(r.get(sid,2,3).value,err('#SPILL!'));
 });
 test('M6.5 cross-sheet conditional and lookup formulas recalculate on edit and undo',()=>{
  const d=book({'1:1':formula("=SUMIF('Sales 2026'!A1:A2,\"East\",'Sales 2026'!B1:B2)"),'1:2':formula("=VLOOKUP(\"East\",'Sales 2026'!A1:B2,2,FALSE)")});

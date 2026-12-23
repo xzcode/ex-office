@@ -7,7 +7,11 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
-import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
+import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, ARRAY_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
+import { ARRAY_CELL_LIMIT, checkArraySize, createArray, arrayAt, asArrayValue, freezeArray, type CalculationArray, type ArrayValue } from './array-values.js';
+import { sequenceArray, transposeArray, filterArray, sortArray, sortByArray, uniqueArray } from './array-functions.js';
+import { lookupMatch, type LookupVector } from './lookup-functions.js';
+export type {CalculationArray} from './array-values.js';
 
 export type WorkbookSnapshot = Extract<DocumentSnapshot['document'], {kind:'sheets'}>;
 /** Only scalar cells and workbook/sheet identity participate in calculation.
@@ -17,8 +21,12 @@ export interface CalculationWorkbook {
  readonly kind:'sheets';
  readonly documentId:string;
  readonly dateSystem?:'1900'|'1904';
- readonly sheets:readonly {readonly id:string;readonly name:string;readonly cells:Readonly<Record<string,{readonly value:CellValue}>>}[];
+ readonly sheets:readonly {readonly id:string;readonly name:string;readonly cells:Readonly<Record<string,{readonly value:CellValue}>>;
+   readonly merges?:readonly CalculationRegion[];
+   readonly tables?:readonly {readonly range:CalculationRegion}[];
+ }[];
 }
+export interface CalculationRegion {readonly row:number;readonly column:number;readonly rowCount:number;readonly columnCount:number}
 type SheetSnapshot = CalculationWorkbook['sheets'][number];
 export type CalculatedValue = Exclude<CellValue, {kind:'formula'}>;
 type ErrorValue = Extract<CalculatedValue, {kind:'error'}>;
@@ -26,15 +34,26 @@ type BooleanValue = Extract<CalculatedValue, {kind:'boolean'}>;
 type NumberValue = Extract<CalculatedValue, {kind:'number'}>;
 export type CalculationState = 'valid' | 'error' | 'unsupported' | 'stale';
 export type CalculationReason = 'dependency' | 'unsupported-syntax' | 'unknown-function' | 'cycle';
+export interface CalculationSpill {
+  readonly anchor:{readonly sheetId:string;readonly row:number;readonly column:number};
+  readonly rowOffset:number;readonly columnOffset:number;
+  readonly rows:number;readonly columns:number;
+}
 export interface CalculationCell {
   readonly state: CalculationState;
   readonly value?: CalculatedValue;
   readonly reason?: CalculationReason;
+  readonly array?:CalculationArray;
+  readonly spill?:CalculationSpill;
+  readonly dynamicArray?:true;
 }
 type MutableResult = { -readonly [K in keyof CalculationCell]: CalculationCell[K] };
 export interface CalculationOptions {
   maxSteps?: number;
   maxDepth?: number;
+  maxArrayCells?:number;
+  maxRows?:number;
+  maxColumns?:number;
   cancellation?: Cancellation;
   /** Supply a monotonic clock together with the deadline. */
   now?: () => number;
@@ -46,13 +65,20 @@ export interface CalculationResult {
   readonly cells: ReadonlyMap<string, CalculationCell>;
   readonly computedCells: number;
   readonly steps: number;
+  readonly spills:ReadonlyMap<string,CalculationArray>;
   get(sheetId: string, row: number, column: number): CalculationCell;
+  /** Pure expression preview over this completed calculation. It does not
+   * allocate spill cells, mutate source, or change the returned result map. */
+  evaluate(sheetId:string,source:string,position?:{readonly row:number;readonly column:number}):CalculationCell;
 }
 interface IndexedCell { key: string; row: number; column: number }
 interface Rectangle { sheetId: string; row1: number; row2: number; column1: number; column2: number; owner: string }
 interface RangeTree { center: number; crossing: Rectangle[]; left?: RangeTree; right?: RangeTree }
 interface PendingValue { kind: 'pending'; reason: CalculationReason; state: 'stale' | 'unsupported' }
-type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle};
+interface LambdaValue {kind:'lambda-value';parameters:readonly string[];body:FormulaNode;environment:Environment}
+interface Binding {value?:EvaluationValue;read?:()=>EvaluationValue;reading?:boolean}
+type Environment=ReadonlyMap<string,Binding>;
+type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle} | ArrayValue | LambdaValue;
 interface ParsedCell { source: string; ast?: FormulaNode; unsupported?: boolean }
 interface FormulaEntry { sheetId: string; row: number; column: number; parsed: ParsedCell }
 interface SheetIndexState { keys: string[]; formulaKeys: string[]; all: SparseSheetIndex; formulas: SparseSheetIndex }
@@ -178,6 +204,8 @@ const error = (value: FormulaError): ErrorValue => ({ kind: "error", value });
 const bool = (value: boolean): BooleanValue => ({ kind: "boolean", value });
 const pending = (reason: CalculationReason = "dependency", state: PendingValue["state"] = "stale"): PendingValue => ({ kind: "pending", reason, state });
 function scalar(value: EvaluationValue): CalculatedValue | PendingValue {
+  if(value.kind==='array-value')return value.array.values.length===1?value.array.values[0]!:pending('unsupported-syntax','unsupported');
+  if(value.kind==='lambda-value')return error('#CALC!');
   return value.kind === "range-value" ? pending("unsupported-syntax", "unsupported") : value;
 }
 function numeric(value: CalculatedValue): number | ErrorValue {
@@ -297,6 +325,9 @@ function sameValue(a: CellValue | undefined, b: CellValue | undefined): boolean 
   if (!a || !b || a.kind !== b.kind) return false;
   return a.kind === "blank" || (a.kind === "formula" && b.kind === "formula" ? a.source === b.source : "value" in a && "value" in b && a.value === b.value);
 }
+function sameRegions(a:readonly CalculationRegion[]|undefined,b:readonly CalculationRegion[]|undefined):boolean {
+  return a===b||(!a?.length&&!b?.length)||!!a&&!!b&&a.length===b.length&&a.every((r,i)=>{const next=b[i]!;return r.row===next.row&&r.column===next.column&&r.rowCount===next.rowCount&&r.columnCount===next.columnCount;});
+}
 export class WorkbookCalculator {
   #previous: CalculationWorkbook | undefined;
   #results = new Map<string, CalculationCell>();
@@ -305,24 +336,32 @@ export class WorkbookCalculator {
   #sheetIndexes = new Map<string, SheetIndexState>();
   #dependencies: Dependencies = new Map();
   #reverse: Dependencies = new Map();
+  #limits='';
   calculate(document: CalculationWorkbook, options: CalculationOptions = {}): CalculationResult {
     assert(document.kind === "sheets", "invalid", "Expected workbook");
     let steps = 0, computedCells = 0;
+    const computedKeys=new Set<string>();
     const maximum = options.maxSteps ?? 1e6, maxDepth = options.maxDepth ?? 256;
+    const maxArrayCells=options.maxArrayCells??ARRAY_CELL_LIMIT,maxRows=options.maxRows??1048576,maxColumns=options.maxColumns??16384;
+    assert(Number.isSafeInteger(maxArrayCells)&&maxArrayCells>0&&maxArrayCells<=ARRAY_CELL_LIMIT,'invalid','Invalid array cell budget');
+    assert(Number.isInteger(maxRows)&&maxRows>0&&maxRows<=1048576&&Number.isInteger(maxColumns)&&maxColumns>0&&maxColumns<=16384,'invalid','Invalid calculation grid limits');
+    const limits=`${maxArrayCells}:${maxRows}:${maxColumns}`;
     assert(Number.isSafeInteger(maximum) && maximum > 0 && maximum <= 1e8, "invalid", "Invalid calculation budget");
     assert(Number.isInteger(maxDepth) && maxDepth >= 1 && maxDepth <= 512, "invalid", "Invalid calculation depth budget");
     assert(options.deadline === undefined || (Number.isFinite(options.deadline) && typeof options.now === "function"), "invalid", "A finite deadline requires a monotonic clock");
+    let deadline=options.deadline;
+    const previewTimeBudget=deadline===undefined?undefined:Math.max(1,deadline-options.now!());
     const tick = () => {
       assert(++steps <= maximum, "limit", "Formula calculation step budget exceeded");
       if ((steps & 127) === 1) {
         options.cancellation?.throwIfCancelled();
-        if (options.deadline !== void 0 && options.now) assert(options.now() <= options.deadline, "limit", "Calculation deadline exceeded");
+        if (deadline !== void 0 && options.now) assert(options.now() <= deadline, "limit", "Calculation deadline exceeded");
       }
     };
     tick();
     const sheets = new Map(document.sheets.map((sheet) => [sheet.id, sheet]));
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
-    const structureChanged = !this.#previous || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => s.id !== document.sheets[i]?.id || s.name !== document.sheets[i]?.name);
+    const structureChanged = !this.#previous || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
     const changed = new Set<string>();
     const formulaEntries = new Map<string, FormulaEntry>();
     const parsed = new Map<string, ParsedCell>(), sheetIndexes = new Map<string, SheetIndexState>();
@@ -432,24 +471,133 @@ export class WorkbookCalculator {
       tick();
       if (!dirty.has(owner)) { dirty.add(owner); queue.push(owner); }
     }
-    const results = new Map<string, CalculationCell>();
+    const dynamicWorkbook=[...parsed.values()].some(item=>!!item.ast&&formulaMayReturnArray(item.ast))||[...this.#results.values()].some(cell=>!!cell.spill);
+    // Spill extents are data-dependent. Until all participating dependencies
+    // have a stable derived coordinate index, recalculate this profile as a
+    // unit. Scalar-only workbooks retain the existing sparse dirty graph.
+    if(dynamicWorkbook&&(dirty.size||changed.size||formulasChanged||structureChanged))for(const key of formulaEntries.keys())dirty.add(key);
+    let results = new Map<string, CalculationCell>();
     for (const key of formulaEntries.keys()) if (!dirty.has(key) && this.#results.has(key)) results.set(key, this.#results.get(key)!);
+    let spillView=new Map<string,CalculationCell>();
+    if(!dirty.size)for(const [key,value] of this.#results)if(value.spill){spillView.set(key,value);results.set(key,value);}
+    const dynamicReads=new Map<string,Set<string>>();
+    const derivedReverse:Dependencies=new Map();
+    const forcedCycles=new Set<string>();
+    let previewKey:string|undefined,previewCycle=false,inPreview=false;
+    const previewAffected=new Set<string>(),previewCache=new Map<string,CalculationCell>(),previewActive=new Set<string>();
+    function* rangeEntries(r:Rectangle):IterableIterator<IndexedCell>{
+      if(!spillView.size){yield* indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick);return;}
+      const entries=new Map<string,IndexedCell>();
+      for(const entry of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){tick();entries.set(entry.key,entry);}
+      for(const [key,result] of spillView){
+        tick();if(!result.spill||result.spill.anchor.sheetId!==r.sheetId)continue;
+        const row=result.spill.anchor.row+result.spill.rowOffset,column=result.spill.anchor.column+result.spill.columnOffset;
+        if(row>=r.row1&&row<=r.row2&&column>=r.column1&&column<=r.column2){const coordinate=`${row}:${column}`;entries.set(coordinate,{row,column,key:coordinate});}
+      }
+      yield* [...entries.values()].sort((a,b)=>{tick();return a.row-b.row||a.column-b.column;});
+    }
     const active = new Set<string>();
     const stack: string[] = [];
     const cycles = new Set<string>();
     const fromResult = (result: CalculationCell): CalculatedValue | PendingValue => result.state === "valid" || result.state === "error" ? result.value ?? blank : pending();
     const getCell = (sheetId: string, row: number, column: number, depth: number): CalculatedValue | PendingValue => {
       tick();
+      const key=calculationKey(sheetId,row,column),reader=stack.at(-1);
+      if(previewKey===key){previewCycle=true;return error('#REF!');}
+      if(reader&&dynamicWorkbook){const reads=dynamicReads.get(reader)??new Set<string>();reads.add(key);dynamicReads.set(reader,reads);}
       const cell = sheets.get(sheetId)?.cells[`${row}:${column}`];
-      if (!cell) return blank;
-      if (cell.value.kind !== "formula") return cell.value;
-      return fromResult(calculateCell(calculationKey(sheetId, row, column), depth + 1));
+      if(cell?.value.kind==='formula')return fromResult(inPreview&&previewAffected.has(key)?calculatePreviewCell(key,depth+1):calculateCell(key,depth+1));
+      const derived=spillView.get(key);
+      if(derived?.spill&&(cell===undefined||cell.value.kind==='blank')){
+        const anchor=derived.spill.anchor,anchorKey=calculationKey(anchor.sheetId,anchor.row,anchor.column);
+        // Replacing an anchor removes its previous derived children. A
+        // whole-formula preview allocates the candidate in its own model;
+        // this expression-only preview must not read those old child values.
+        if(anchorKey===previewKey)return blank;
+        if(reader&&active.has(anchorKey)){
+          for(let i=stack.indexOf(anchorKey);i<stack.length;i++)cycles.add(stack[i]!);
+          return error('#REF!');
+        }
+        const fresh=inPreview&&previewAffected.has(anchorKey)?calculatePreviewCell(anchorKey,depth+1):calculateCell(anchorKey,depth+1);
+        if(fresh.array&&derived.spill.rowOffset<fresh.array.rows&&derived.spill.columnOffset<fresh.array.columns)
+          return fresh.array.values[derived.spill.rowOffset*fresh.array.columns+derived.spill.columnOffset]!;
+        return fresh.state==='unsupported'||fresh.state==='stale'?pending():blank;
+      }
+      return cell?.value??blank;
     };
-    const evaluate = (node: FormulaNode, sheetId: string, owner: string, depth: number): EvaluationValue => {
+    const materialize=(value:EvaluationValue,depth:number):CalculationArray|PendingValue=>{
+      if(value.kind==='pending')return value;
+      if(value.kind==='array-value')return value.array;
+      if(value.kind==='lambda-value')return {rows:1,columns:1,values:[error('#CALC!')]};
+      if(value.kind!=='range-value')return {rows:1,columns:1,values:[value]};
+      const r=value.range,rows=rowCount(r),columns=columnCount(r),values:CalculatedValue[]=[];
+      checkArraySize(rows,columns,maxArrayCells);
+      for(let row=r.row1;row<=r.row2;row++)for(let column=r.column1;column<=r.column2;column++){
+        tick();const cell=getCell(r.sheetId,row,column,depth+1);if(cell.kind==='pending')return cell;values.push(cell);
+      }
+      return {rows,columns,values};
+    };
+    const gridView=(value:EvaluationValue,depth:number):{rows:number;columns:number;get:(row:number,column:number)=>CalculatedValue|PendingValue;range?:Rectangle}|PendingValue=>{
+      if(value.kind==='pending')return value;
+      if(value.kind==='range-value'){
+        const range=value.range;return {rows:rowCount(range),columns:columnCount(range),range,get:(r,c)=>getCell(range.sheetId,range.row1+r,range.column1+c,depth+1)};
+      }
+      if(value.kind==='array-value')return {rows:value.array.rows,columns:value.array.columns,get:(r,c)=>value.array.values[r*value.array.columns+c]!};
+      return {rows:1,columns:1,get:()=>value.kind==='lambda-value'?error('#CALC!'):value};
+    };
+    const lift=(values:readonly EvaluationValue[],depth:number,operation:(values:readonly CalculatedValue[])=>CalculatedValue|PendingValue):EvaluationValue=>{
+      const grids:CalculationArray[]=[];
+      for(const value of values){const grid=materialize(value,depth);if('kind'in grid)return grid;grids.push(grid);}
+      if(!values.some(value=>value.kind==='array-value'||value.kind==='range-value'))return operation(grids.map(grid=>grid.values[0]!));
+      const rows=Math.max(...grids.map(grid=>grid.rows)),columns=Math.max(...grids.map(grid=>grid.columns)),output:CalculatedValue[]=[];
+      checkArraySize(rows,columns,maxArrayCells);
+      for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+        tick();const item=operation(grids.map(grid=>arrayAt(grid,r,c)));if(item.kind==='pending')return item;output.push(item);
+      }
+      return asArrayValue({rows,columns,values:output});
+    };
+    const emptyEnvironment:Environment=new Map();
+    const readBinding=(binding:Binding):EvaluationValue=>{
+      if(binding.value!==undefined)return binding.value;
+      if(binding.reading)return error('#NUM!');
+      binding.reading=true;
+      try{binding.value=binding.read!();return binding.value;}finally{binding.reading=false;}
+    };
+    const callLambda=(callee:EvaluationValue,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      if(callee.kind==='pending'||callee.kind==='error')return callee;
+      if(callee.kind!=='lambda-value'||args.length!==callee.parameters.length)return error('#VALUE!');
+      const scope=new Map(callee.environment);
+      for(let i=0;i<args.length;i++){
+        const value=evaluate(args[i]!,sheetId,owner,depth+1,environment);
+        if(value.kind==='pending')return value;
+        scope.set(callee.parameters[i]!,{value});
+      }
+      return evaluate(callee.body,sheetId,owner,depth+1,scope);
+    };
+    const liftedFunctions=new Set(['ABS','ROUND','NOT','INT','MOD','ROUNDUP','ROUNDDOWN','TRUNC','SIGN','SQRT','POWER','LEN','LEFT','RIGHT','MID','UPPER','LOWER','TRIM','EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT','ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT','N','T','ERROR.TYPE','ISEVEN','ISODD','IFS','SWITCH',...DATE_FUNCTIONS]);
+    const evaluate = (node: FormulaNode, sheetId: string, owner: string, depth: number, environment:Environment=emptyEnvironment, noLift=false): EvaluationValue => {
       tick();
       assert(depth <= maxDepth, "limit", "Formula evaluation depth exceeded");
       if (node.kind === "number" || node.kind === "string" || node.kind === "boolean" || node.kind === "error") return node;
       if (node.kind === "missing") return num(0);
+      if(node.kind==='name'){const binding=environment.get(formulaLocalName(node.name));return binding?readBinding(binding):pending('unsupported-syntax','unsupported');}
+      if(node.kind==='invoke')return callLambda(evaluate(node.callee,sheetId,owner,depth+1,environment),node.args,sheetId,owner,depth+1,environment);
+      if(node.kind==='array'){
+        const values:CalculatedValue[]=[];
+        for(const row of node.rows)for(const item of row){tick();const value=scalar(evaluate(item,sheetId,owner,depth+1,environment));if(value.kind==='pending')return value;values.push(value);}
+        checkArraySize(node.rows.length,node.rows[0]!.length,maxArrayCells);
+        return asArrayValue({rows:node.rows.length,columns:node.rows[0]!.length,values});
+      }
+      if(node.kind==='spill'){
+        const target=resolve(node.reference,sheetId);if(!target)return error('#REF!');
+        const key=calculationKey(target,node.reference.row,node.reference.column);
+        if(previewKey===key){previewCycle=true;return error('#REF!');}
+        if(!formulaEntries.has(key))return error('#REF!');
+        if(dynamicWorkbook&&!inPreview){const reads=dynamicReads.get(owner)??new Set<string>();reads.add(key);dynamicReads.set(owner,reads);}
+        const result=inPreview&&previewAffected.has(key)?calculatePreviewCell(key,depth+1):calculateCell(key,depth+1);
+        if(result.state==='unsupported'||result.state==='stale')return pending();
+        return result.array?asArrayValue(result.array):result.value?.kind==='error'?result.value:error('#REF!');
+      }
       if (node.kind === "reference") {
         const target = resolve(node, sheetId);
         return target ? getCell(target, node.row, node.column, depth) : error("#REF!");
@@ -459,33 +607,37 @@ export class WorkbookCalculator {
         return range ? { kind: "range-value", range } : error("#REF!");
       }
       if (node.kind === "unary") {
-        const value = scalar(evaluate(node.operand, sheetId, owner, depth + 1));
-        if (value.kind === "pending") return value;
-        const number = numeric(value);
-        if (typeof number !== "number") return number;
-        return num(node.operator === "-" ? -number : node.operator === "%" ? number / 100 : number);
+        const value=evaluate(node.operand,sheetId,owner,depth+1,environment),operator=node.operator;
+        return lift([value],depth,([value])=>{
+          const number=numeric(value!);if(typeof number!=='number')return number;
+          return num(operator==='-'?-number:operator==='%'?number/100:number);
+        });
       }
       if (node.kind === "binary") {
-        const left = scalar(evaluate(node.left, sheetId, owner, depth + 1));
-        if (left.kind === "pending" || left.kind === "error") return left;
-        const right = scalar(evaluate(node.right, sheetId, owner, depth + 1));
-        if (right.kind === "pending" || right.kind === "error") return right;
-        if (node.operator === "&") {
-          const text = textValue(left) + textValue(right);
+        const left=evaluate(node.left,sheetId,owner,depth+1,environment),operator=node.operator;
+        if(left.kind==='pending')return left;
+        const right=evaluate(node.right,sheetId,owner,depth+1,environment);
+        return lift([left,right],depth,([left,right])=>{
+        if(left!.kind==='error')return left!;if(right!.kind==='error')return right!;
+        if (operator === "&") {
+          const text = textValue(left!) + textValue(right!);
           return text.length > 32767 ? error("#VALUE!") : { kind: "string", value: text };
         }
-        if (["=", "<>", "<", ">", "<=", ">="].includes(node.operator)) {
-          const c = comparison(left, right);
-          return bool(node.operator === "=" ? c === 0 : node.operator === "<>" ? c !== 0 : node.operator === "<" ? c < 0 : node.operator === ">" ? c > 0 : node.operator === "<=" ? c <= 0 : c >= 0);
+        if (["=", "<>", "<", ">", "<=", ">="].includes(operator)) {
+          const c = comparison(left!, right!);
+          return bool(operator === "=" ? c === 0 : operator === "<>" ? c !== 0 : operator === "<" ? c < 0 : operator === ">" ? c > 0 : operator === "<=" ? c <= 0 : c >= 0);
         }
-        const a = numeric(left), b = numeric(right);
+        const a = numeric(left!), b = numeric(right!);
         if (typeof a !== "number") return a;
         if (typeof b !== "number") return b;
-        if (node.operator === "/" && b === 0) return error("#DIV/0!");
-        if (node.operator === "^" && a === 0 && b < 0) return error("#DIV/0!");
-        if (node.operator === "^" && a === 0 && b === 0) return error("#NUM!");
-        return num(node.operator === "+" ? a + b : node.operator === "-" ? a - b : node.operator === "*" ? a * b : node.operator === "/" ? a / b : a ** b);
+        if (operator === "/" && b === 0) return error("#DIV/0!");
+        if (operator === "^" && a === 0 && b < 0) return error("#DIV/0!");
+        if (operator === "^" && a === 0 && b === 0) return error("#NUM!");
+        return num(operator === "+" ? a + b : operator === "-" ? a - b : operator === "*" ? a * b : operator === "/" ? a / b : a ** b);
+        });
       }
+      const local=!node.explicitBuiltin?environment.get(formulaLocalName(node.name)):undefined;
+      if(local)return callLambda(readBinding(local),node.args,sheetId,owner,depth,environment);
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
       const name = statisticAliases[requestedName] ?? requestedName;
@@ -494,10 +646,94 @@ export class WorkbookCalculator {
         return name==='NA'?error('#N/A'):bool(name==='TRUE');
       }
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
+      if(name==='LET'){
+        if(node.args.length<3||node.args.length>253||node.args.length%2!==1)return error('#VALUE!');
+        let scope=new Map(environment);
+        for(let i=0;i<node.args.length-1;i+=2){
+          const declaration=node.args[i]!;
+          if(declaration.kind!=='name'||!isFormulaLocalName(declaration.name))return error('#VALUE!');
+          const bindingScope=scope,bindingNode=node.args[i+1]!;
+          scope=new Map(scope);
+          scope.set(formulaLocalName(declaration.name),{read:()=>evaluate(bindingNode,sheetId,owner,depth+1,bindingScope)});
+        }
+        return evaluate(node.args[node.args.length-1]!,sheetId,owner,depth+1,scope);
+      }
+      if(name==='LAMBDA'){
+        if(node.args.length>254)return error('#VALUE!');
+        const parameters:string[]=[],seen=new Set<string>();
+        for(const parameter of node.args.slice(0,-1)){
+          if(parameter.kind!=='name'||!isFormulaLocalName(parameter.name,true))return error('#VALUE!');
+          const name=formulaLocalName(parameter.name);if(seen.has(name))return error('#VALUE!');seen.add(name);parameters.push(name);
+        }
+        return {kind:'lambda-value',parameters,body:node.args[node.args.length-1]!,environment:new Map(environment)};
+      }
+      if(!noLift&&liftedFunctions.has(name)){
+        const two=['ROUND','MOD','ROUNDUP','ROUNDDOWN','POWER','EXACT','REPT','DAYS','EDATE','EOMONTH'];
+        const three=['MID','DATE','TIME'];
+        const optionalTwo=['TRUNC','LEFT','RIGHT','WEEKDAY'];
+        const optionalThree=['FIND','SEARCH'];
+        const n=node.args.length;
+        if(name==='IFS'?n<2||n%2!==0:name==='SWITCH'?n<3:name==='SUBSTITUTE'?n<3||n>4:name==='REPLACE'?n!==4:two.includes(name)?n!==2:three.includes(name)?n!==3:optionalTwo.includes(name)?n<1||n>2:optionalThree.includes(name)?n<2||n>3:n!==1)return error('#VALUE!');
+        const original=node,originalEnvironment=environment,values:EvaluationValue[]=[];
+        for(const arg of original.args){const value=evaluate(arg,sheetId,owner,depth+1,originalEnvironment);if(value.kind==='pending')return value;values.push(value);}
+        const bind=(values:readonly EvaluationValue[]):{call:Extract<FormulaNode,{kind:'call'}>;scope:Environment}=>{
+          const scope=new Map(originalEnvironment),args=values.map((value,i):FormulaNode=>{
+            if(original.args[i]?.kind==='missing')return {kind:'missing'};
+            const name=`_EX_ARGUMENT_${i}`;scope.set(name,{value});return {kind:'name',name};
+          });return {call:{...original,args},scope};
+        };
+        if(values.some(value=>value.kind==='array-value'||value.kind==='range-value'))return lift(values,depth,values=>{
+          const bound=bind(values);return scalar(evaluate(bound.call,sheetId,owner,depth+1,bound.scope,true));
+        });
+        const bound=bind(values);node=bound.call;environment=bound.scope;
+      }
+      if((ARRAY_FUNCTIONS as readonly string[]).includes(name)){
+        const n=node.args.length;
+        const evalArg=(i:number)=>evaluate(node.args[i]!,sheetId,owner,depth+1,environment);
+        const scalarNumber=(i:number,fallback:number):number|ErrorValue|PendingValue=>{
+          if(i>=n||node.args[i]!.kind==='missing')return fallback;
+          const value=scalar(evalArg(i));return value.kind==='pending'?value:numeric(value);
+        };
+        const scalarFlag=(i:number):boolean|ErrorValue|PendingValue=>{
+          if(i>=n||node.args[i]!.kind==='missing')return false;
+          const value=scalar(evalArg(i));return value.kind==='pending'?value:logical(value);
+        };
+        if(name==='SEQUENCE'){
+          if(n>4||node.args.every(arg=>arg.kind==='missing'))return error('#VALUE!');
+          const args:number[]=[];for(let i=0;i<4;i++){const value=scalarNumber(i,1);if(typeof value!=='number')return value;args.push(value);}
+          // Published Excel captures show near-integer dimension snapping;
+          // the complete threshold is not specified by the function help.
+          // Do not infer an arbitrary rounding rule from one observation.
+          if(!Number.isInteger(args[0])||!Number.isInteger(args[1]))return pending('unsupported-syntax','unsupported');
+          const result=sequenceArray(args[0]!,args[1]!,args[2]!,args[3]!,tick,maxArrayCells);return 'kind'in result?result:asArrayValue(result);
+        }
+        if(name==='TRANSPOSE'&&n!==1||name==='FILTER'&&(n<2||n>3)||name==='SORT'&&n>4||name==='UNIQUE'&&n>3||name==='SORTBY'&&n<2)return error('#VALUE!');
+        const input=evalArg(0);if(input.kind==='error'||input.kind==='pending')return input;
+        const array=materialize(input,depth);if('kind'in array)return array;
+        if(name==='TRANSPOSE')return asArrayValue(transposeArray(array,tick,maxArrayCells));
+        if(name==='FILTER'){
+          const include=materialize(evalArg(1),depth);if('kind'in include)return include;
+          const result=filterArray(array,include,logical,tick,maxArrayCells);
+          if('kind'in result)return result.kind==='empty'?n===3?evalArg(2):error('#CALC!'):result;
+          return asArrayValue(result);
+        }
+        if(name==='UNIQUE'){
+          const byColumns=scalarFlag(1),once=scalarFlag(2);if(typeof byColumns!=='boolean')return byColumns;if(typeof once!=='boolean')return once;
+          const result=uniqueArray(array,byColumns,once,tick,maxArrayCells);return 'kind'in result?result:asArrayValue(result);
+        }
+        if(name==='SORT'){
+          const index=scalarNumber(1,1),order=scalarNumber(2,1),byColumns=scalarFlag(3);
+          if(typeof index!=='number')return index;if(typeof order!=='number')return order;if(typeof byColumns!=='boolean')return byColumns;
+          const result=sortArray(array,index,order,byColumns,tick,maxArrayCells);return 'kind'in result?result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result:asArrayValue(result);
+        }
+        const keys:{array:CalculationArray;order:number}[]=[];
+        for(let i=1;i<n;i+=2){const key=materialize(evalArg(i),depth);if('kind'in key)return key;const order=scalarNumber(i+1,1);if(typeof order!=='number')return order;keys.push({array:key,order});}
+        const result=sortByArray(array,keys,tick,maxArrayCells);return 'kind'in result?result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result:asArrayValue(result);
+      }
       if(dateFunctions.has(name)){
         const args:CalculatedValue[]=[];
         for(const arg of node.args){
-          const value=scalar(evaluate(arg,sheetId,owner,depth+1));
+          const value=scalar(evaluate(arg,sheetId,owner,depth+1,environment));
           if(value.kind==='pending')return value;
           args.push(value);
         }
@@ -506,40 +742,87 @@ export class WorkbookCalculator {
       }
       if (name === "IF") {
         if (node.args.length < 2 || node.args.length > 3) return error("#VALUE!");
-        const condition = scalar(evaluate(node.args[0], sheetId, owner, depth + 1));
+        const condition = evaluate(node.args[0], sheetId, owner, depth + 1,environment);
         if (condition.kind === "pending") return condition;
-        const logicalValue = logical(condition);
+        if(condition.kind==='array-value'||condition.kind==='range-value'){
+          const grid=materialize(condition,depth);if('kind'in grid)return grid;
+          let needTrue=false,needFalse=false;
+          const flags=grid.values.map(value=>{tick();const flag=logical(value);if(flag===true)needTrue=true;else if(flag===false)needFalse=true;return flag;});
+          const yes=needTrue?evaluate(node.args[1]!,sheetId,owner,depth+1,environment):blank;
+          const no=needFalse?(node.args[2]?evaluate(node.args[2],sheetId,owner,depth+1,environment):bool(false)):blank;
+          if(yes.kind==='pending')return yes;if(no.kind==='pending')return no;
+          const left=materialize(yes,depth),right=materialize(no,depth);if('kind'in left)return left;if('kind'in right)return right;
+          const flagGrid:CalculationArray={rows:grid.rows,columns:grid.columns,values:flags.map(flag=>typeof flag==='boolean'?bool(flag):flag)};
+          const rows=Math.max(grid.rows,left.rows,right.rows),columns=Math.max(grid.columns,left.columns,right.columns);
+          return asArrayValue(createArray(rows,columns,(r,c)=>{
+            const flag=arrayAt(flagGrid,r,c);return flag.kind==='error'?flag:arrayAt(flag.kind==='boolean'&&flag.value?left:right,r,c);
+          },tick,maxArrayCells));
+        }
+        const plain=scalar(condition);if(plain.kind==='pending')return plain;
+        const logicalValue = logical(plain);
         if (typeof logicalValue !== "boolean") return logicalValue;
         const chosen = logicalValue ? node.args[1] : node.args[2];
-        return chosen ? evaluate(chosen, sheetId, owner, depth + 1) : bool(false);
+        return chosen ? evaluate(chosen, sheetId, owner, depth + 1,environment) : bool(false);
       }
       // Conditional error handling must not turn unsupported/stale source
       // formulas into valid values. Only an actual calculated error is caught.
       if(name==='IFERROR'||name==='IFNA'){
         if(node.args.length!==2)return error('#VALUE!');
-        const value=scalar(evaluate(node.args[0],sheetId,owner,depth+1));
+        const value=evaluate(node.args[0],sheetId,owner,depth+1,environment);
         if(value.kind==='pending')return value;
-        const selected=value.kind==='error'&&(name==='IFERROR'||value.value==='#N/A')?scalar(evaluate(node.args[1],sheetId,owner,depth+1)):value;
+        if(value.kind==='array-value'||value.kind==='range-value'){
+          const grid=materialize(value,depth);if('kind'in grid)return grid;
+          const catches=(item:CalculatedValue)=>item.kind==='error'&&(name==='IFERROR'||item.value==='#N/A');
+          let needed=false;for(const item of grid.values){tick();if(catches(item))needed=true;}
+          const fallback=needed?materialize(evaluate(node.args[1]!,sheetId,owner,depth+1,environment),depth):{rows:1,columns:1,values:[blank]};
+          if('kind'in fallback)return fallback;
+          const rows=Math.max(grid.rows,fallback.rows),columns=Math.max(grid.columns,fallback.columns);
+          return asArrayValue(createArray(rows,columns,(r,c)=>{
+            const item=arrayAt(grid,r,c),selected=catches(item)?arrayAt(fallback,r,c):item;
+            return selected.kind==='blank'?{kind:'string',value:''}:selected;
+          },tick,maxArrayCells));
+        }
+        const plain=scalar(value);if(plain.kind==='pending')return plain;
+        const selected=plain.kind==='error'&&(name==='IFERROR'||plain.value==='#N/A')?evaluate(node.args[1],sheetId,owner,depth+1,environment):plain;
         return selected.kind==='blank'?{kind:'string',value:''}:selected;
       }
       if(['ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT'].includes(name)){
         if(node.args.length!==1)return error('#VALUE!');
-        const value=scalar(evaluate(node.args[0],sheetId,owner,depth+1));
+        const value=scalar(evaluate(node.args[0],sheetId,owner,depth+1,environment));
         if(value.kind==='pending')return value;
         return bool(name==='ISNUMBER'?value.kind==='number':name==='ISTEXT'?value.kind==='string':name==='ISNONTEXT'?value.kind!=='string':name==='ISLOGICAL'?value.kind==='boolean':name==='ISBLANK'?value.kind==='blank':name==='ISERROR'?value.kind==='error':name==='ISNA'?value.kind==='error'&&value.value==='#N/A':value.kind==='error'&&value.value!=='#N/A');
       }
-      const argValue=(index:number)=>scalar(evaluate(node.args[index]!,sheetId,owner,depth+1));
+      const argValue=(index:number)=>scalar(evaluate(node.args[index]!,sheetId,owner,depth+1,environment));
       const rangeArg=(index:number):Rectangle|ErrorValue|PendingValue=>{
         const arg=node.args[index];
         if(arg?.kind==='error')return error(arg.value);
+        if(arg?.kind==='spill'){
+          const target=resolve(arg.reference,sheetId);if(!target)return error('#REF!');
+          const value=evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending'||value.kind==='error')return value;
+          if(value.kind==='array-value')return {sheetId:target,row1:arg.reference.row,column1:arg.reference.column,row2:arg.reference.row+value.array.rows-1,column2:arg.reference.column+value.array.columns-1,owner};
+        }
+        if(arg?.kind==='name'){
+          const value=evaluate(arg,sheetId,owner,depth+1,environment);
+          if(value.kind==='range-value')return value.range;
+          if(value.kind==='pending'||value.kind==='error')return value;
+        }
         if(arg?.kind!=='reference'&&arg?.kind!=='range')return pending('unsupported-syntax','unsupported');
         return rectangle(arg,sheetId,owner)??error('#REF!');
       };
       if(['N','T','TYPE','ERROR.TYPE','ISEVEN','ISODD'].includes(name)){
         if(node.args.length!==1)return error('#VALUE!');
+        if(name==='TYPE'){
+          const value=evaluate(node.args[0]!,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;
+          if(value.kind==='array-value'||value.kind==='range-value')return num(64);
+          if(value.kind==='lambda-value')return pending('unsupported-syntax','unsupported');
+          return num(value.kind==='string'?2:value.kind==='boolean'?4:value.kind==='error'?16:1);
+        }
         const value=argValue(0);if(value.kind==='pending')return value;
-        if(name==='TYPE')return num(value.kind==='string'?2:value.kind==='boolean'?4:value.kind==='error'?16:1);
-        if(name==='ERROR.TYPE')return value.kind==='error'?num(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].indexOf(value.value)+1):error('#N/A');
+        if(name==='ERROR.TYPE'){
+          if(value.kind!=='error')return error('#N/A');
+          const index=['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].indexOf(value.value);
+          return index>=0?num(index+1):pending('unsupported-syntax','unsupported');
+        }
         if(value.kind==='error')return value;
         if(name==='T')return value.kind==='string'?value:{kind:'string',value:''};
         if(name==='N')return value.kind==='number'?value:num(value.kind==='boolean'?Number(value.value):0);
@@ -548,14 +831,34 @@ export class WorkbookCalculator {
       }
       if(name==='CHOOSE'){
         if(node.args.length<2)return error('#VALUE!');
-        const value=argValue(0);if(value.kind==='pending')return value;
+        const input=evaluate(node.args[0]!,sheetId,owner,depth+1,environment);if(input.kind==='pending')return input;
+        if(input.kind==='array-value'||input.kind==='range-value'){
+          const indexes=materialize(input,depth);if('kind'in indexes)return indexes;
+          const choices=new Map<number,CalculationArray>(),selected:CalculatedValue[]=[];
+          let rows=indexes.rows,columns=indexes.columns;
+          for(const value of indexes.values){
+            tick();const number=numeric(value);
+            if(typeof number!=='number'){selected.push(number);continue;}
+            const i=Math.trunc(number);if(i<1||i>=node.args.length){selected.push(error('#VALUE!'));continue;}
+            selected.push(num(i));
+            if(!choices.has(i)){
+              const grid=materialize(evaluate(node.args[i]!,sheetId,owner,depth+1,environment),depth);if('kind'in grid)return grid;
+              choices.set(i,grid);rows=Math.max(rows,grid.rows);columns=Math.max(columns,grid.columns);
+            }
+          }
+          const selection:CalculationArray={rows:indexes.rows,columns:indexes.columns,values:selected};
+          return asArrayValue(createArray(rows,columns,(r,c)=>{
+            const chosen=arrayAt(selection,r,c);return chosen.kind==='number'?arrayAt(choices.get(chosen.value)!,r,c):chosen;
+          },tick,maxArrayCells));
+        }
+        const value=scalar(input);if(value.kind==='pending')return value;
         const n=numeric(value);if(typeof n!=='number')return n;
         const index=Math.trunc(n);
         if(index<1||index>=node.args.length)return error('#VALUE!');
         // CHOOSE can return a reference to a caller such as SUM. Only the
         // selected value is evaluated; dependency collection still sees
         // all source references so edits never leave a stale selection.
-        return evaluate(node.args[index]!,sheetId,owner,depth+1);
+        return evaluate(node.args[index]!,sheetId,owner,depth+1,environment);
       }
       if(name==='IFS'||name==='SWITCH'){
         const n=node.args.length;
@@ -588,13 +891,15 @@ export class WorkbookCalculator {
           count++;const delta=n-mean;mean+=delta/count;m2+=delta*(n-mean);
         };
         for(const arg of node.args.slice(0,ranked?1:undefined)){
-          const v=evaluate(arg,sheetId,owner,depth+1);
+          const v=evaluate(arg,sheetId,owner,depth+1,environment);
           if(v.kind==='range-value'){
             const r=v.range;
-            for(const item of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+            for(const item of rangeEntries(r)){
               const fail=add(getCell(r.sheetId,item.row,item.column,depth+1),true);if(fail)return fail;
             }
-          }else{const fail=add(v,arg.kind==='reference');if(fail)return fail;}
+          }else if(v.kind==='array-value'){
+            for(const value of v.array.values){const fail=add(value,true);if(fail)return fail;}
+          }else{const fail=add(scalar(v),arg.kind==='reference');if(fail)return fail;}
         }
         if(ordered){
           if(!count)return error('#NUM!');
@@ -609,6 +914,18 @@ export class WorkbookCalculator {
         return num(name.startsWith('STDEV')?Math.sqrt(variance):variance);
       }
       if(name==='SUMPRODUCT'){
+        if(node.args.some(arg=>arg.kind!=='reference'&&arg.kind!=='range')){
+          const grids:CalculationArray[]=[];
+          for(const arg of node.args){const grid=materialize(evaluate(arg,sheetId,owner,depth+1,environment),depth);if('kind'in grid)return grid;grids.push(grid);}
+          const first=grids[0]!;if(grids.some(grid=>grid.rows!==first.rows||grid.columns!==first.columns))return error('#VALUE!');
+          let sum=0;
+          for(let i=0;i<first.values.length;i++){
+            tick();let product=1;
+            for(const grid of grids){tick();const value=grid.values[i]!;if(value.kind==='error')return value;product*=value.kind==='number'?value.value:0;}
+            sum+=product;
+          }
+          return num(sum);
+        }
         const ranges:Rectangle[]=[];
         for(let i=0;i<node.args.length;i++){const r=rangeArg(i);if('kind'in r)return r;ranges.push(r);}
         const base=ranges[0]!;
@@ -616,7 +933,7 @@ export class WorkbookCalculator {
         // Union instead of intersection: errors or unsupported formulas in
         // another operand must not be masked by an implicit zero.
         const width=columnCount(base),positions=new Set<number>();
-        for(const r of ranges)for(const item of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+        for(const r of ranges)for(const item of rangeEntries(r)){
           tick();positions.add((item.row-r.row1)*width+item.column-r.column1);
         }
         let sum=0;
@@ -698,14 +1015,14 @@ export class WorkbookCalculator {
         // ranges. Missing cells share the same criterion result, so whole
         // columns and rows don't need dense iteration.
         for(const r of [...checks.map(c=>c.range),...(!countOnly?[output]:[])]){
-          for(const item of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+          for(const item of rangeEntries(r)){
             tick();positions.add((item.row-r.row1)*width+item.column-r.column1);
           }
         }
         // Matched physical blanks in an extrema range need a separate
         // Office reference corpus. Protect that unresolved profile rather
         // than guess whether a blank contributes zero or is ignored.
-        if(extreme&&area>positions.size&&checks.every(c=>c.matches(blank)))return pending('unsupported-syntax','unsupported');
+        let matchedBlank=extreme&&area>positions.size&&checks.every(c=>c.matches(blank));
         let count=countOnly&&checks.every(c=>c.matches(blank))?area-positions.size:0,sum=0;
         let maximum=-Infinity,minimum=Infinity;
         const getAt=(r:Rectangle,position:number)=>getCell(r.sheetId,r.row1+Math.floor(position/width),r.column1+position%width,depth+1);
@@ -719,102 +1036,93 @@ export class WorkbookCalculator {
           if(countOnly){count++;continue;}
           const v=getAt(output,position);if(v.kind==='pending'||v.kind==='error')return v;
           if(v.kind==='number'){sum+=v.value;count++;maximum=Math.max(maximum,v.value);minimum=Math.min(minimum,v.value);}
-          else if(extreme&&v.kind==='blank')return pending('unsupported-syntax','unsupported');
+          else if(extreme&&v.kind==='blank')matchedBlank=true;
           else if(v.kind==='boolean'&&name==='SUMIFS'){sum+=Number(v.value);count++;}
         }
+        // If treating a matched blank as zero or ignoring it produces the
+        // same answer, no unresolved blank coercion can change this result.
+        // Preserve only the sign-sensitive profile pending direct fixtures.
+        if(extreme&&matchedBlank&&count&&(name==='MAXIFS'?maximum<0:minimum>0))return pending('unsupported-syntax','unsupported');
         return countOnly?num(count):extreme?num(count?(name==='MAXIFS'?maximum:minimum):0):average?count?num(sum/count):error('#DIV/0!'):num(sum);
       }
       if(name==='XLOOKUP'||name==='XMATCH'){
         const lookup=name==='XLOOKUP',n=node.args.length;
         if(lookup?n<3||n>6:n<2||n>4)return error('#VALUE!');
-        const omittedTarget=node.args[0]!.kind==='missing';
-        const target=omittedTarget?blank:argValue(0);
+        const target=node.args[0]!.kind==='missing'?{kind:'missing' as const}:evaluate(node.args[0]!,sheetId,owner,depth+1,environment);
         if(target.kind==='pending'||target.kind==='error')return target;
-        // An omitted XLOOKUP lookup_value explicitly searches blank cells.
-        // A reference to an empty lookup cell has distinct coercion rules;
-        // retain an uncomputed state until that profile is reference-tested.
-        if(target.kind==='blank'&&(!lookup||!omittedTarget))return pending('unsupported-syntax','unsupported');
-        const r=rangeArg(1);if('kind'in r)return r;
-        if(rowCount(r)>1&&columnCount(r)>1)return error('#VALUE!');
-        const across=rowCount(r)===1,length=across?columnCount(r):rowCount(r);
-        let output=r;
-        if(lookup){
-          const returned=rangeArg(2);if('kind'in returned)return returned;
-          // Multi-column/row results are dynamic arrays, not a scalar cell.
-          if(rowCount(returned)>1&&columnCount(returned)>1)return pending('unsupported-syntax','unsupported');
-          if(!sameShape(r,returned))return error('#VALUE!');
-          output=returned;
-        }
-        const modeIndex=lookup?4:2,searchIndex=lookup?5:3;
+        const keys=gridView(evaluate(node.args[1]!,sheetId,owner,depth+1,environment),depth);if('kind'in keys)return keys;
+        if(keys.rows>1&&keys.columns>1)return error('#VALUE!');
+        const length=Math.max(keys.rows,keys.columns);
+        const output=lookup?gridView(evaluate(node.args[2]!,sheetId,owner,depth+1,environment),depth):keys;
+        if('kind'in output)return output;
+        const across=keys.rows===1&&(keys.columns>1||output.columns===1&&output.rows>1);
+        if(lookup&&(across?output.columns!==length:output.rows!==length))return error('#VALUE!');
         const option=(index:number,fallback:number):number|ErrorValue|PendingValue=>{
           if(index>=n||node.args[index]!.kind==='missing')return fallback;
-          const v=argValue(index);if(v.kind==='pending')return v;
-          const number=numeric(v);return typeof number==='number'&&!Number.isInteger(number)?error('#VALUE!'):number;
+          const value=argValue(index);if(value.kind==='pending')return value;
+          const number=numeric(value);return typeof number==='number'&&!Number.isInteger(number)?error('#VALUE!'):number;
         };
-        const mode=option(modeIndex,0),direction=option(searchIndex,1);
+        const mode=option(lookup?4:2,0),direction=option(lookup?5:3,1);
         if(typeof mode!=='number')return mode;if(typeof direction!=='number')return direction;
-        if(![-1,0,1,2].includes(mode)||![-2,-1,1,2].includes(direction))return error('#VALUE!');
-        // Binary lookup is order- and duplicate-sensitive. Do not pretend
-        // that a linear result implements Excel's binary search contract.
-        if(Math.abs(direction)===2)return pending('unsupported-syntax','unsupported');
-        if((mode===-1||mode===1)&&target.kind!=='number')return pending('unsupported-syntax','unsupported');
-        const matcher=mode===2&&target.kind==='string'?wildcardMatcher(target.value,tick):undefined;
-        let best=-1,bestValue:number|undefined;
-        const inspect=(position:number,value:CalculatedValue|PendingValue):number|ErrorValue|PendingValue|undefined=>{
-          tick();if(value.kind==='pending'||value.kind==='error')return value;
-          if(omittedTarget)return value.kind==='blank'?position:undefined;
-          if(value.kind==='blank'){
-            // Zero/empty-text matches against physical blanks are not
-            // silently conflated with typed zero or formula-empty strings.
-            return mode===-1||mode===1||target.kind==='number'&&target.value===0||target.kind==='string'&&target.value===''?pending('unsupported-syntax','unsupported'):undefined;
+        let uncomputed:PendingValue|undefined;
+        const vector:LookupVector={length,get(index){
+          const value=keys.get(across?0:index,across?index:0);
+          if(value.kind==='pending'){uncomputed=value;return {kind:'unsupported'};}
+          return value;
+        },...(keys.range?{indices:function*(direction:1|-1){
+          const r=keys.range!,positions:number[]=[];
+          for(const item of rangeEntries(r)){tick();positions.push(across?item.column-r.column1:item.row-r.row1);}
+          if(direction<0)positions.reverse();
+          yield* positions;
+        }}:{})};
+        const search=(value:CalculatedValue|{kind:'missing'}):EvaluationValue=>{
+          const match=lookupMatch(value,vector,mode,direction,tick);
+          if(match.kind==='unsupported')return uncomputed??pending('unsupported-syntax','unsupported');
+          if(match.kind==='error')return match;
+          if(match.kind==='not-found')return lookup&&n>=4&&node.args[3]!.kind!=='missing'?evaluate(node.args[3]!,sheetId,owner,depth+1,environment):error('#N/A');
+          if(!lookup)return num(match.index+1);
+          const rows=across?output.rows:1,columns=across?1:output.columns;
+          if(rows===1&&columns===1)return output.get(across?0:match.index,across?match.index:0);
+          checkArraySize(rows,columns,maxArrayCells);const values:CalculatedValue[]=[];
+          for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+            tick();const value=output.get(across?r:match.index,across?match.index:c);if(value.kind==='pending')return value;values.push(value);
           }
-          if((mode===-1||mode===1)&&value.kind!=='number')return pending('unsupported-syntax','unsupported');
-          if(value.kind===target.kind&&(value.kind==='string'?(matcher?matcher(value.value):comparison(value,target)===0):value.value===('value'in target?target.value:undefined)))return position;
-          if((mode===-1||mode===1)&&value.kind==='number'&&target.kind==='number'){
-            const eligible=mode===-1?value.value<target.value:value.value>target.value;
-            if(eligible&&(bestValue===undefined||(mode===-1?value.value>bestValue:value.value<bestValue))){best=position;bestValue=value.value;}
-          }
-          return undefined;
+          return asArrayValue({rows,columns,values});
         };
-        const entries:IndexedCell[]=[];
-        for(const entry of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){tick();entries.push(entry);}
-        if(direction<0)entries.reverse();
-        let next=direction>0?0:length-1,exact=-1;
-        for(const entry of entries){
-          const position=across?entry.column-r.column1:entry.row-r.row1;
-          if(position!==next){
-            const found=inspect(next,blank);if(typeof found==='number'){exact=found;break;}if(found)return found;
-          }
-          const found=inspect(position,getCell(r.sheetId,entry.row,entry.column,depth+1));
-          if(typeof found==='number'){exact=found;break;}if(found)return found;
-          next=position+direction;
+        if(target.kind==='array-value'||target.kind==='range-value'){
+          // Multiple lookup values lift a single result column/row. A result
+          // array per lookup would be a nested array and remains protected.
+          if(lookup&&(across?output.rows>1:output.columns>1))return pending('unsupported-syntax','unsupported');
+          const input=materialize(target,depth);if('kind'in input)return input;
+          const values:CalculatedValue[]=[];
+          for(const value of input.values){tick();const found=search(value);if(found.kind==='pending')return found;if(found.kind==='array-value'||found.kind==='range-value'||found.kind==='lambda-value')return pending('unsupported-syntax','unsupported');values.push(found);}
+          return asArrayValue({rows:input.rows,columns:input.columns,values});
         }
-        if(exact<0&&next>=0&&next<length){const found=inspect(next,blank);if(typeof found==='number')exact=found;else if(found)return found;}
-        const position=exact>=0?exact:best;
-        if(position<0)return lookup&&n>=4&&node.args[3]!.kind!=='missing'?argValue(3):error('#N/A');
-        if(!lookup)return num(position+1);
-        const value=getCell(output.sheetId,output.row1+(across?0:position),output.column1+(across?position:0),depth+1);
-        return value.kind==='blank'?num(0):value;
+        if(target.kind==='lambda-value')return error('#VALUE!');
+        return search(target);
       }
       if(['VLOOKUP','HLOOKUP','MATCH','INDEX'].includes(name)){
         const n=node.args.length;
         if(name==='INDEX'){
-          // The four-argument reference form is valid Excel syntax, but area
-          // selection is outside our current scalar range profile. Do not
-          // replace a potentially valid source result with a fabricated error.
           if(n===4)return pending('unsupported-syntax','unsupported');
           if(n<2||n>3)return error('#VALUE!');
-          const r=rangeArg(0);if('kind'in r)return r;
-          const a=argValue(1);if(a.kind==='pending')return a;const row=numeric(a);if(typeof row!=='number')return row;
+          const input=evaluate(node.args[0]!,sheetId,owner,depth+1,environment);
+          if(input.kind==='pending'||input.kind==='error')return input;
+          const grid=gridView(input,depth);if('kind'in grid)return grid;
+          const first=argValue(1);if(first.kind==='pending')return first;
+          const row=numeric(first);if(typeof row!=='number')return row;
           let rr=Math.trunc(row),cc=1;
-          if(n===3){
-            const b=argValue(2);if(b.kind==='pending')return b;const col=numeric(b);if(typeof col!=='number')return col;cc=Math.trunc(col);
-          }else if(rowCount(r)===1){cc=rr;rr=1;}
-          else if(columnCount(r)>1)return pending('unsupported-syntax','unsupported');
-          // Zero or omitted matrix coordinates may return an array.
-          if(!rr||!cc)return pending('unsupported-syntax','unsupported');
-          if(rr<1||cc<1||rr>rowCount(r)||cc>columnCount(r))return error('#REF!');
-          const v=getCell(r.sheetId,r.row1+rr-1,r.column1+cc-1,depth+1);return v.kind==='blank'?num(0):v;
+          if(n===3){const second=argValue(2);if(second.kind==='pending')return second;const col=numeric(second);if(typeof col!=='number')return col;cc=Math.trunc(col);}
+          else if(grid.rows===1){cc=rr;rr=1;}
+          else if(grid.columns>1)cc=0;
+          if(rr<0||cc<0||rr>grid.rows||cc>grid.columns)return error('#REF!');
+          if(rr&&cc)return grid.get(rr-1,cc-1);
+          const rows=rr?1:grid.rows,columns=cc?1:grid.columns,values:CalculatedValue[]=[];
+          checkArraySize(rows,columns,maxArrayCells);
+          for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+            tick();const value=grid.get(rr?rr-1:r,cc?cc-1:c);if(value.kind==='pending')return value;values.push(value);
+          }
+          return asArrayValue({rows,columns,values});
         }
         const match=name==='MATCH',horizontal=name==='HLOOKUP';
         if(match?n<2||n>3:n<3||n>4)return error('#VALUE!');
@@ -843,7 +1151,7 @@ export class WorkbookCalculator {
         if(target.kind==='blank')return pending('unsupported-syntax','unsupported');
         const exact=target.kind==='string'?wildcardMatcher(target.value,tick):undefined;
         let best=-1,previous:number|undefined,seen=0;
-        for(const entry of indexes.get(r.sheetId)!.range(keyRange.row1,keyRange.column1,keyRange.row2,keyRange.column2,tick)){
+        for(const entry of rangeEntries(keyRange)){
           tick();const position=across?entry.column-r.column1:entry.row-r.row1;
           const v=getCell(r.sheetId,entry.row,entry.column,depth+1);
           if(v.kind==='pending')return v;
@@ -863,9 +1171,12 @@ export class WorkbookCalculator {
         return value.kind==='blank'?num(0):value;
       }
       if(name==='COUNTBLANK'){
-        if(node.args.length!==1||!['reference','range'].includes(node.args[0]!.kind))return error('#VALUE!');
-        const value=evaluate(node.args[0],sheetId,owner,depth+1);
+        if(node.args.length!==1||!['reference','range','spill','name'].includes(node.args[0]!.kind))return error('#VALUE!');
+        const value=evaluate(node.args[0],sheetId,owner,depth+1,environment);
         if(value.kind==='pending')return value;
+        if(value.kind==='array-value'){
+          let count=0;for(const v of value.array.values){tick();if(v.kind==='blank'||v.kind==='string'&&v.value==='')count++;}return num(count);
+        }
         if(value.kind!=='range-value'){
           const arg=node.args[0]!;
           if(arg.kind==='range'||arg.kind==='reference'&&!resolve(arg,sheetId))return error('#REF!');
@@ -875,7 +1186,7 @@ export class WorkbookCalculator {
         let count=(r.row2-r.row1+1)*(r.column2-r.column1+1);
         // Count implicit empty cells arithmetically; even an entire worksheet
         // is sparse and never expanded into millions of blank allocations.
-        for(const entry of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){
+        for(const entry of rangeEntries(r)){
           tick();const v=getCell(r.sheetId,entry.row,entry.column,depth+1);
           if(v.kind==='pending')return v;
           if(v.kind!=='blank'&&!(v.kind==='string'&&v.value===''))count--;
@@ -885,13 +1196,13 @@ export class WorkbookCalculator {
       if(['INT','MOD','ROUNDUP','ROUNDDOWN','TRUNC','SIGN','SQRT','POWER'].includes(name)){
         const two=['MOD','ROUNDUP','ROUNDDOWN','POWER'].includes(name);
         if(name==='TRUNC'?node.args.length<1||node.args.length>2:node.args.length!==(two?2:1))return error('#VALUE!');
-        const first=scalar(evaluate(node.args[0],sheetId,owner,depth+1));
+        const first=scalar(evaluate(node.args[0],sheetId,owner,depth+1,environment));
         if(first.kind==='pending')return first;const a=numeric(first);if(typeof a!=='number')return a;
         if(name==='INT')return num(Math.floor(a));
         if(name==='SIGN')return num(Math.sign(a));
         if(name==='SQRT')return a<0?error('#NUM!'):num(Math.sqrt(a));
         let b=0;
-        if(node.args.length===2){const second=scalar(evaluate(node.args[1],sheetId,owner,depth+1));if(second.kind==='pending')return second;const n=numeric(second);if(typeof n!=='number')return n;b=n;}
+        if(node.args.length===2){const second=scalar(evaluate(node.args[1],sheetId,owner,depth+1,environment));if(second.kind==='pending')return second;const n=numeric(second);if(typeof n!=='number')return n;b=n;}
         if(name==='MOD'){
           if(b===0)return error('#DIV/0!');
           // Remainder with the divisor's sign, without an overflowing
@@ -905,7 +1216,7 @@ export class WorkbookCalculator {
         const count=node.args.length;
         if(name==='CONCATENATE'?count<1:name==='MID'?count!==3:name==='LEFT'||name==='RIGHT'?count<1||count>2:count!==1)return error('#VALUE!');
         const values:CalculatedValue[]=[];
-        for(const arg of node.args){const v=scalar(evaluate(arg,sheetId,owner,depth+1));if(v.kind==='pending'||v.kind==='error')return v;values.push(v);}
+        for(const arg of node.args){const v=scalar(evaluate(arg,sheetId,owner,depth+1,environment));if(v.kind==='pending'||v.kind==='error')return v;values.push(v);}
         const out=(text:string):CalculatedValue=>text.length>32767?error('#VALUE!'):{kind:'string',value:text};
         const text=textValue(values[0]!);
         if(name==='UPPER')return out(text.toUpperCase());
@@ -926,7 +1237,7 @@ export class WorkbookCalculator {
       }
       if (name === "ABS" || name === "ROUND" || name === "NOT") {
         if (node.args.length !== (name === "ROUND" ? 2 : 1)) return error("#VALUE!");
-        const first = scalar(evaluate(node.args[0], sheetId, owner, depth + 1));
+        const first = scalar(evaluate(node.args[0], sheetId, owner, depth + 1,environment));
         if (first.kind === "pending") return first;
         if (name === "NOT") {
           const value = logical(first);
@@ -935,7 +1246,7 @@ export class WorkbookCalculator {
         const n = numeric(first);
         if (typeof n !== "number") return n;
         if (name === "ABS") return num(Math.abs(n));
-        const second = scalar(evaluate(node.args[1], sheetId, owner, depth + 1));
+        const second = scalar(evaluate(node.args[1], sheetId, owner, depth + 1,environment));
         if (second.kind === "pending") return second;
         const places = numeric(second);
         return typeof places === "number" ? decimalRound(n, places) : places;
@@ -974,15 +1285,17 @@ export class WorkbookCalculator {
         return;
       };
       for (const argument of node.args) {
-        const result = evaluate(argument, sheetId, owner, depth + 1);
+        const result = evaluate(argument, sheetId, owner, depth + 1,environment);
         if (result.kind === "range-value") {
           const r = result.range;
-          for (const entry of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)) {
+          for (const entry of rangeEntries(r)) {
             const failure = accept(getCell(r.sheetId, entry.row, entry.column, depth + 1), true);
             if (failure) return failure;
           }
-        } else {
-          const failure = accept(result, argument.kind === "reference");
+        } else if(result.kind==='array-value'){
+          for(const value of result.array.values){const failure=accept(value,true);if(failure)return failure;}
+        }else {
+          const failure = accept(scalar(result), argument.kind === "reference");
           if (failure) return failure;
         }
       }
@@ -994,6 +1307,34 @@ export class WorkbookCalculator {
       if(name==='PRODUCT')return num(count?product:0);
       return num(sum);
     };
+    const valueResult=(value:EvaluationValue,depth:number,dynamic=false):MutableResult=>{
+      if(value.kind==='range-value'){
+        const grid=materialize(value,depth);value='kind'in grid?grid:asArrayValue(grid);
+      }
+      if(value.kind==='array-value'){
+        const array=freezeArray(value.array,tick),first=array.values[0]!;
+        return {state:first.kind==='error'?'error':'valid',value:first,array,dynamicArray:true};
+      }
+      if(value.kind==='lambda-value')value=error('#CALC!');
+      const flag=dynamic?{dynamicArray:true as const}:{};
+      return value.kind==='pending'?{state:value.state,reason:value.reason,...flag}:
+        {state:value.kind==='error'?'error':'valid',value:Object.freeze(value.kind==='blank'?num(0):{...value}),...flag};
+    };
+    const candidates=new Map<string,CalculationCell>();
+    let collisionBlocked=new Set<string>();
+    const physicalBlock=(entry:FormulaEntry,array:CalculationArray):boolean=>{
+      const endRow=entry.row+array.rows-1,endColumn=entry.column+array.columns-1;
+      if(endRow>maxRows||endColumn>maxColumns)return true;
+      const sheet=sheets.get(entry.sheetId)!;
+      const overlaps=(r:CalculationRegion)=>r.row<=endRow&&r.column<=endColumn&&r.row+r.rowCount-1>=entry.row&&r.column+r.columnCount-1>=entry.column;
+      for(const r of sheet.merges??[]){tick();if(overlaps(r))return true;}
+      for(const table of sheet.tables??[]){tick();if(overlaps(table.range))return true;}
+      for(const cell of indexes.get(entry.sheetId)!.range(entry.row,entry.column,endRow,endColumn,tick)){
+        tick();if(cell.row===entry.row&&cell.column===entry.column)continue;
+        if(sheet.cells[cell.key]!.value.kind!=='blank')return true;
+      }
+      return false;
+    };
     const calculateCell = (key: string, depth = 0): CalculationCell => {
       const found = results.get(key);
       if (found) return found;
@@ -1004,63 +1345,165 @@ export class WorkbookCalculator {
       assert(depth <= maxDepth, "limit", "Calculation dependency depth exceeded");
       const entry = formulaEntries.get(key);
       assert(entry, "invalid", "Missing formula entry");
-      active.add(key);
-      stack.push(key);
-      computedCells++;
-      let result: MutableResult;
-      if (!entry.parsed.ast) result = { state: "unsupported", reason: "unsupported-syntax" };
-      else {
-        const value = scalar(evaluate(entry.parsed.ast, entry.sheetId, key, depth));
-        result = value.kind === "pending" ? { state: value.state, reason: value.reason } : { state: value.kind === "error" ? "error" : "valid", value: value.kind === "blank" ? num(0) : value };
-        if (cycles.has(key)) result = { state: "error", value: error("#REF!"), reason: "cycle" };
-      }
-      if (result.state === "unsupported" || result.state === "stale") {
-        const importedCache = !options.cachedSources || options.cachedSources.get(key) === entry.parsed.source ? options.cachedValues?.get(key) : void 0;
-        const retainedCache = this.#previous?.documentId === document.documentId && this.#parsed.get(key)?.source === entry.parsed.source ? this.#results.get(key)?.value : void 0;
-        const cache = importedCache ?? retainedCache;
-        if (cache !== void 0) result.value = cache;
-      }
-      if (result.value) result.value = Object.freeze({ ...result.value });
-      stack.pop();
-      active.delete(key);
-      results.set(key, Object.freeze(result));
-      return result;
+      active.add(key);stack.push(key);if(!computedKeys.has(key)){computedKeys.add(key);computedCells++;}
+      let result:MutableResult;
+      try{
+        const dynamic=!!entry.parsed.ast&&formulaMayReturnArray(entry.parsed.ast);
+        if(forcedCycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
+        else if(!entry.parsed.ast)result={state:'unsupported',reason:'unsupported-syntax'};
+        else{
+          result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,key,depth),depth,dynamic);
+          if(cycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
+          if(result.array){
+            if(physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
+            else {
+              candidates.set(key,Object.freeze({...result}));
+              if(collisionBlocked.has(key))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
+            }
+          }
+        }
+        if(result.state==='unsupported'||result.state==='stale'){
+          const importedCache=!options.cachedSources||options.cachedSources.get(key)===entry.parsed.source?options.cachedValues?.get(key):undefined;
+          const retainedCache=this.#previous?.documentId===document.documentId&&this.#parsed.get(key)?.source===entry.parsed.source?this.#results.get(key)?.value:undefined;
+          const cache=importedCache??retainedCache;
+          if(cache!==undefined)result.value=cache;
+        }
+        if(result.value)result.value=Object.freeze({...result.value});
+        results.set(key,Object.freeze(result));return result;
+      }finally{stack.pop();active.delete(key);}
     };
-    const counts = new Map<string, number>(), ready: string[] = [];
-    for (const key of dirty) {
-      const count = [...deps.get(key) ?? []].filter((d) => { tick(); return dirty.has(d); }).length;
-      counts.set(key, count);
-      if (count === 0) ready.push(key);
-    }
-    for (let head = 0; head < ready.length; head++) {
-      const key = ready[head];
-      calculateCell(key);
-      for (const next of reverse.get(key) ?? []) {
-        if (!counts.has(next)) continue;
-        tick();
-        const count = counts.get(next)! - 1;
-        counts.set(next, count);
-        if (count === 0) ready.push(next);
+    const calculatePreviewCell=(key:string,depth:number):CalculationCell=>{
+      tick();const found=previewCache.get(key);if(found)return found;
+      if(key===previewKey||previewActive.has(key)){previewCycle=true;return {state:'error',value:error('#REF!'),reason:'cycle'};}
+      assert(depth<=maxDepth,'limit','Calculation preview dependency depth exceeded');
+      const entry=formulaEntries.get(key);if(!entry?.parsed.ast)return {state:'unsupported',reason:'unsupported-syntax'};
+      previewActive.add(key);
+      try{
+        let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,'@preview',depth),depth,formulaMayReturnArray(entry.parsed.ast));
+        if(result.array&&physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
+        previewCache.set(key,Object.freeze(result));return result;
+      }finally{previewActive.delete(key);}
+    };
+    const runPass=()=>{
+      const counts=new Map<string,number>(),ready:string[]=[];
+      for(const key of dirty){
+        const count=[...deps.get(key)??[]].filter(d=>{tick();return dirty.has(d);}).length;
+        counts.set(key,count);if(!count)ready.push(key);
+      }
+      for(let head=0;head<ready.length;head++){
+        const key=ready[head]!;calculateCell(key);
+        for(const next of reverse.get(key)??[]){
+          if(!counts.has(next))continue;tick();const count=counts.get(next)!-1;counts.set(next,count);if(!count)ready.push(next);
+        }
+      }
+      for(const key of dirty)if(!results.has(key))calculateCell(key);
+    };
+    const allocateSpills=():Map<string,CalculationCell>=>{
+      const occupied=new Map<string,CalculationCell>(),blocked=new Set<string>();
+      const ordered=[...candidates].sort(([a],[b])=>{
+        tick();const aa=formulaEntries.get(a)!,bb=formulaEntries.get(b)!;return aa.sheetId.localeCompare(bb.sheetId)||aa.row-bb.row||aa.column-bb.column;
+      });
+      for(const [key,candidate] of ordered){
+        const entry=formulaEntries.get(key)!,array=candidate.array!;
+        let collision=false;
+        for(let r=0;r<array.rows&&!collision;r++)for(let c=0;c<array.columns;c++){
+          tick();if(occupied.has(calculationKey(entry.sheetId,entry.row+r,entry.column+c))){collision=true;break;}
+        }
+        if(collision){blocked.add(key);results.set(key,Object.freeze({state:'error',value:error('#SPILL!'),dynamicArray:true}));continue;}
+        const anchor=Object.freeze({sheetId:entry.sheetId,row:entry.row,column:entry.column});
+        for(let r=0;r<array.rows;r++)for(let c=0;c<array.columns;c++){
+          tick();const spill:CalculationSpill=Object.freeze({anchor,rowOffset:r,columnOffset:c,rows:array.rows,columns:array.columns});
+          const value=array.values[r*array.columns+c]!,cell=Object.freeze(r===0&&c===0?{...candidate,spill}:{state:value.kind==='error'?'error' as const:'valid' as const,value,spill});
+          const address=calculationKey(entry.sheetId,entry.row+r,entry.column+c);results.set(address,cell);occupied.set(address,cell);
+        }
+      }
+      collisionBlocked=blocked;return occupied;
+    };
+    const discoverSpillCycles=(occupied:ReadonlyMap<string,CalculationCell>):boolean=>{
+      const graph=new Map<string,Set<string>>();
+      derivedReverse.clear();
+      for(const [reader,reads] of dynamicReads){
+        const edges=new Set<string>();
+        for(const address of reads){
+          tick();if(formulaEntries.has(address))edges.add(address);
+          else {const spill=occupied.get(address)?.spill;if(spill)edges.add(calculationKey(spill.anchor.sheetId,spill.anchor.row,spill.anchor.column));}
+        }
+        graph.set(reader,edges);
+        for(const dependency of edges){tick();const dependents=derivedReverse.get(dependency)??new Set<string>();dependents.add(reader);derivedReverse.set(dependency,dependents);}
+      }
+      const colors=new Map<string,number>(),path:string[]=[],positions=new Map<string,number>();let changed=false;
+      for(const key of graph.keys()){
+        if(colors.has(key))continue;
+        const frames:{key:string;children:string[];at:number}[]=[];
+        const push=(key:string)=>{colors.set(key,1);positions.set(key,path.length);path.push(key);frames.push({key,children:[...graph.get(key)??[]],at:0});};
+        push(key);
+        while(frames.length){
+          tick();const frame=frames[frames.length-1]!;
+          if(frame.at===frame.children.length){frames.pop();colors.set(frame.key,2);positions.delete(frame.key);path.pop();continue;}
+          const next=frame.children[frame.at++]!;
+          if(colors.get(next)===1){for(let i=positions.get(next)!;i<path.length;i++){tick();if(!forcedCycles.has(path[i]!)){forcedCycles.add(path[i]!);changed=true;}}}
+          else if(!colors.has(next))push(next);
+        }
+      }
+      return changed;
+    };
+    const sameResults=(a:ReadonlyMap<string,CalculationCell>,b:ReadonlyMap<string,CalculationCell>):boolean=>{
+      if(a.size!==b.size)return false;
+      for(const [key,value] of a){
+        tick();const next=b.get(key);
+        if(!next||value.state!==next.state||value.reason!==next.reason||value.dynamicArray!==next.dynamicArray||!sameValue(value.value,next.value)||value.array?.rows!==next.array?.rows||value.array?.columns!==next.array?.columns)return false;
+        const x=value.spill,y=next.spill;
+        if(!!x!==!!y||x&&y&&(x.anchor.sheetId!==y.anchor.sheetId||x.anchor.row!==y.anchor.row||x.anchor.column!==y.anchor.column||x.rowOffset!==y.rowOffset||x.columnOffset!==y.columnOffset||x.rows!==y.rows||x.columns!==y.columns))return false;
+      }
+      return true;
+    };
+    if(dirty.size){
+      let previousPass:ReadonlyMap<string,CalculationCell>|undefined;
+      for(let pass=0;;pass++){
+        assert(pass<=maxDepth,'limit','Dynamic array dependency stabilization budget exceeded');
+        candidates.clear();cycles.clear();dynamicReads.clear();runPass();
+        if(!dynamicWorkbook)break;
+        const occupied=allocateSpills(),newCycles=discoverSpillCycles(occupied);
+        if(previousPass&&!newCycles&&sameResults(previousPass,results)){spillView=occupied;break;}
+        previousPass=new Map(results);spillView=occupied;results=new Map();
       }
     }
-    for (const key of dirty) if (!results.has(key)) calculateCell(key);
     options.cancellation?.throwIfCancelled();
-    if (options.deadline !== undefined) assert(options.now!() <= options.deadline, "limit", "Calculation deadline exceeded");
-    this.#previous = document;
-    this.#parsed = parsed;
-    this.#results = new Map(results);
-    this.#index = rangeIndex;
-    this.#sheetIndexes = sheetIndexes;
-    this.#dependencies = deps;
-    this.#reverse = reverse;
-    return Object.freeze({ cells: new Map(results), computedCells, steps, get(sheetId: string, row: number, column: number): CalculationCell {
-      assertCellAddress(row, column);
-      const key = calculationKey(sheetId, row, column);
-      if (results.has(key)) return results.get(key)!;
-      if (!sheets.has(sheetId)) return { state: "error", value: error("#REF!") };
-      const value = sheets.get(sheetId)?.cells[`${row}:${column}`]?.value ?? blank;
-      return value.kind === "formula" ? { state: "stale" } : { state: value.kind === "error" ? "error" : "valid", value };
-    } });
+    if(deadline!==undefined)assert(options.now!()<=deadline,'limit','Calculation deadline exceeded');
+    const spills=new Map<string,CalculationArray>();
+    for(const [key,result] of results)if(result.array)spills.set(key,result.array);
+    const preview=(sheetId:string,source:string,position?:{readonly row:number;readonly column:number}):CalculationCell=>{
+      if(!sheets.has(sheetId))return {state:'error',value:error('#REF!')};
+      if(position)assertCellAddress(position.row,position.column);
+      const oldSteps=steps,oldDeadline=deadline;
+      steps=0;deadline=previewTimeBudget===undefined?undefined:options.now!()+previewTimeBudget;
+      previewKey=position?calculationKey(sheetId,position.row,position.column):undefined;previewCycle=false;inPreview=true;
+      try{
+        if(position&&previewKey){
+          const queue=[previewKey,...rangeIndex.query(sheetId,position.row,position.column,tick)];
+          for(const key of queue)previewAffected.add(key);
+          for(let at=0;at<queue.length;at++)for(const dependent of [...reverse.get(queue[at]!)??[],...derivedReverse.get(queue[at]!)??[]]){
+            tick();if(!previewAffected.has(dependent)){previewAffected.add(dependent);queue.push(dependent);}
+          }
+        }
+        tick();let ast:FormulaNode;
+        try{ast=parseFormula(source,{cancellation:options.cancellation});}
+        catch(failure){if(failure instanceof OfficeError&&['invalid','unsupported'].includes(failure.code))return Object.freeze({state:'unsupported',reason:'unsupported-syntax'});throw failure;}
+        const result=valueResult(evaluate(ast,sheetId,'@preview',0),0,formulaMayReturnArray(ast));
+        if(previewCycle)return Object.freeze({state:'error',value:error('#REF!'),reason:'cycle'});
+        options.cancellation?.throwIfCancelled();if(deadline!==undefined)assert(options.now!()<=deadline,'limit','Calculation preview deadline exceeded');
+        return Object.freeze(result);
+      }finally{steps=oldSteps;deadline=oldDeadline;previewKey=undefined;previewCycle=false;inPreview=false;previewAffected.clear();previewCache.clear();previewActive.clear();dynamicReads.delete('@preview');}
+    };
+    this.#previous=document;this.#parsed=parsed;this.#results=new Map(results);this.#index=rangeIndex;
+    this.#sheetIndexes=sheetIndexes;this.#dependencies=deps;this.#reverse=reverse;this.#limits=limits;
+    return Object.freeze({cells:new Map(results),spills:new Map(spills),computedCells,steps,evaluate:preview,get(sheetId:string,row:number,column:number):CalculationCell{
+      assertCellAddress(row,column);const key=calculationKey(sheetId,row,column);
+      if(results.has(key))return results.get(key)!;
+      if(!sheets.has(sheetId))return {state:'error',value:error('#REF!')};
+      const value=sheets.get(sheetId)?.cells[`${row}:${column}`]?.value??blank;
+      return value.kind==='formula'?{state:'stale'}:{state:value.kind==='error'?'error':'valid',value};
+    }});
   }
   clear() {
     this.#previous = void 0;
@@ -1070,5 +1513,6 @@ export class WorkbookCalculator {
     this.#sheetIndexes.clear();
     this.#dependencies.clear();
     this.#reverse.clear();
+    this.#limits='';
   }
 }

@@ -14,6 +14,10 @@ export interface FormulaReference { kind: 'reference'; sheet?: string; row: numb
 export interface FormulaRange { kind: 'range'; start: FormulaReference; end: FormulaReference; axis?: 'rows' | 'columns' }
 export type FormulaNode =
   | FormulaReference | FormulaRange
+  | { kind: 'name'; name: string }
+  | { kind: 'array'; rows: FormulaNode[][] }
+  | { kind: 'spill'; reference: FormulaReference }
+  | { kind: 'invoke'; callee: FormulaNode; args: FormulaNode[] }
   | { kind: 'number'; value: number }
   | { kind: 'string'; value: string }
   | { kind: 'boolean'; value: boolean }
@@ -21,22 +25,39 @@ export type FormulaNode =
   | { kind: 'missing' }
   | { kind: 'unary'; operator: '+' | '-' | '%'; operand: FormulaNode }
   | { kind: 'binary'; operator: BinaryOperator; left: FormulaNode; right: FormulaNode }
-  | { kind: 'call'; name: string; args: FormulaNode[] };
+  | { kind: 'call'; name: string; args: FormulaNode[]; explicitBuiltin?:true };
 export interface ParseFormulaOptions { mode?: 'canonical' | 'regional'; locale?: string; maxTokens?: number; maxDepth?: number; cancellation?: Cancellation }
 type TokenKind = 'number' | 'word' | 'quoted' | 'string' | 'symbol' | 'error' | 'end';
 interface Token { kind: TokenKind; text: string }
 interface Separators { readonly decimal: string; readonly argument: string }
 
-export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS]);
+export const ARRAY_FUNCTIONS = Object.freeze(['FILTER','SORT','UNIQUE','SEQUENCE','TRANSPOSE','SORTBY'] as const);
+export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA']);
 var functions = new Set(SUPPORTED_FUNCTIONS);
 /** These functions were added after the base SpreadsheetML function set.
  * Only known implemented names are normalized; unknown source formula names
  * and their extension prefixes must remain opaque for safe preservation. */
-export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS'] as const);
+export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA'] as const);
 const futureFunctions = new Set<string>(FUTURE_FUNCTIONS);
 export function canonicalFunctionName(name:string):string {
   const upper=name.toUpperCase();
+  if(upper==='_XLFN._XLWS.FILTER')return 'FILTER';
+  if(upper==='_XLFN._XLWS.SORT')return 'SORT';
   return upper.startsWith('_XLFN.')&&futureFunctions.has(upper.slice(6))?upper.slice(6):upper;
+}
+/** Internal OOXML lambda parameter prefixes are interpreted only in a
+ * lexical environment. Unknown/global names are never rewritten in source. */
+export function formulaLocalName(name:string):string {
+  const upper=name.toUpperCase();
+  return upper.startsWith('_XLPM.')?upper.slice(6):upper;
+}
+export function isFormulaLocalName(name:string,lambda=false):boolean {
+  const plain=formulaLocalName(name);
+  const cell=/^([A-Z]{1,3})([1-9]\d*)$/i.exec(plain);
+  let isCell=false;
+  if(cell){let column=0;for(const ch of cell[1]!.toUpperCase())column=column*26+ch.charCodeAt(0)-64;isCell=column<=16384&&Number(cell[2])<=1048576;}
+  return plain.length>0&&plain.length<=255&&/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(plain)&&
+    !/^(TRUE|FALSE|R|C)$/i.test(plain)&&!/^R\d*C\d*$/i.test(plain)&&!isCell&&(!lambda||!plain.includes('.'));
 }
 export function isSupportedFunction(name: string): boolean {
   return functions.has(canonicalFunctionName(name));
@@ -68,7 +89,7 @@ export function formulaSeparators(locale: string): Separators {
   separatorsCache.set(locale, result);
   return result;
 }
-var errorPattern = /^(?:#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A)/i;
+var errorPattern = /^(?:#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A|#SPILL!|#CALC!)/i;
 function lex(source: string, options: ParseFormulaOptions): Token[] {
   assert(source.startsWith("=") && source.length > 1 && source.length <= 8192, "invalid", "Invalid formula length or prefix");
   const separators = options.mode === "regional" ? formulaSeparators(options.locale ?? "en-US") : { decimal: ".", argument: "," };
@@ -79,6 +100,7 @@ function lex(source: string, options: ParseFormulaOptions): Token[] {
     assert(tokens.length < max, "limit", "Formula token budget exceeded");
     tokens.push({ kind, text: text2 });
   };
+  let inArray=false;
   for (let index = 1; index < source.length; ) {
     options.cancellation?.throwIfCancelled();
     const ch = source[index];
@@ -109,11 +131,14 @@ function lex(source: string, options: ParseFormulaOptions): Token[] {
     }
     if (ch === "#") {
       const match = errorPattern.exec(source.slice(index));
-      assert(match, "unsupported", "Unsupported error or spilled reference");
+      if(!match){push('symbol','#');index++;continue;}
       push("error", match[0].toUpperCase());
       index += match[0].length;
       continue;
     }
+    if(ch==='{'){assert(!inArray,'invalid','Nested array constants are invalid');inArray=true;push('symbol','{');index++;continue;}
+    if(ch==='}'){assert(inArray,'invalid','Unmatched array delimiter');inArray=false;push('symbol','}');index++;continue;}
+    if(inArray&&(ch===';'||ch===(separators.decimal===','?'\\':','))){push('symbol',ch===';'?';':',');index++;continue;}
     if (/[0-9]/.test(ch) || ch === separators.decimal && /[0-9]/.test(source[index + 1] ?? "")) {
       const start = index;
       let decimal = false;
@@ -172,7 +197,11 @@ export function parseFormula(source: string, options: ParseFormulaOptions = {}):
     if (token.kind !== "word") return undefined;
     const match = /^(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d*)$/.exec(token.text);
     if (!match) return void 0;
-    const row = Number(match[4]), column = columnNumber(match[2]);
+    const row = Number(match[4]);let column=0;
+    for(const ch of match[2]!.toUpperCase())column=column*26+ch.charCodeAt(0)-64;
+    // An identifier outside the worksheet's A1 address space can be a
+    // lexical name. Explicit $ references still receive address validation.
+    if((row>1048576||column>16384)&&!match[1]&&!match[3])return undefined;
     assertCellAddress(row, column);
     return { kind: "reference", ...sheet !== void 0 ? { sheet } : {}, row, column, rowAbsolute: !!match[3], columnAbsolute: !!match[1] };
   };
@@ -214,7 +243,18 @@ export function parseFormula(source: string, options: ParseFormulaOptions = {}):
     assertCellAddress(lastRow, 1);
     return { kind: "range", axis: "rows", start: { kind: "reference", ...sheet !== void 0 ? { sheet } : {}, row: firstRow, column: 1, rowAbsolute: !!row[1], columnAbsolute: false }, end: { kind: "reference", ...sheet !== void 0 ? { sheet } : {}, row: lastRow, column: 16384, rowAbsolute: !!other[1], columnAbsolute: false } };
   };
-  const primary = (depth: number): FormulaNode => {
+  const argumentsList=(depth:number):FormulaNode[]=>{
+    expect('(');
+    const args:FormulaNode[]=[];
+    if(!symbol(')'))while(true){
+      assert(args.length<255,'limit','Function argument budget exceeded');
+      args.push(symbol(',')||symbol(')')?{kind:'missing'}:expression(1,depth+1));
+      if(!symbol(','))break;
+      take();
+    }
+    expect(')');return args;
+  };
+  const atom = (depth: number): FormulaNode => {
     assert(depth <= maxDepth, "limit", "Formula AST depth exceeded");
     options.cancellation?.throwIfCancelled();
     const token = take();
@@ -223,6 +263,25 @@ export function parseFormula(source: string, options: ParseFormulaOptions = {}):
       const value = expression(1, depth + 1);
       expect(")");
       return value;
+    }
+    if(token.kind==='symbol'&&token.text==='{'){
+      const rows:FormulaNode[][]=[[]];
+      while(true){
+        let item=take(),sign=1;
+        if(item.kind==='symbol'&&(item.text==='+'||item.text==='-')){sign=item.text==='-'?-1:1;item=take();assert(item.kind==='number','invalid','Only numbers may be signed in array constants');}
+        let value:FormulaNode;
+        if(item.kind==='number')value={kind:'number',value:sign*Number(item.text)};
+        else if(item.kind==='string')value={kind:'string',value:item.text};
+        else if(item.kind==='error')value={kind:'error',value:item.text as FormulaError};
+        else if(item.kind==='word'&&/^(TRUE|FALSE)$/i.test(item.text))value={kind:'boolean',value:item.text.toUpperCase()==='TRUE'};
+        else throw new OfficeError('invalid','Array constants require literal values');
+        rows[rows.length-1]!.push(value);
+        if(symbol('}')){take();break;}
+        if(symbol(';')){take();rows.push([]);}
+        else expect(',');
+      }
+      assert(rows.every(row=>row.length===rows[0]!.length),'invalid','Array constant must be rectangular');
+      return {kind:'array',rows};
     }
     if (token.kind === "string") return { kind: "string", value: token.text };
     if (token.kind === "error") return { kind: "error", value: token.text as FormulaError };
@@ -233,34 +292,31 @@ export function parseFormula(source: string, options: ParseFormulaOptions = {}):
       return ref2;
     }
     if (token.kind === "word" && symbol("(")) {
-      take();
-      const args: FormulaNode[] = [];
-      if (!symbol(")")) {
-        while (true) {
-          assert(args.length < 255, "limit", "Function argument budget exceeded");
-          args.push(symbol(",") || symbol(")") ? { kind: "missing" } : expression(1, depth + 1));
-          if (!symbol(",")) break;
-          take();
-        }
-      }
-      expect(")");
+      const args=argumentsList(depth);
       const upper = token.text.toUpperCase();
       const name = options.mode === "regional" ? FORMULA_ALIASES[(options.locale ?? "en-US").split("-")[0]]?.[upper] ?? upper : upper;
-      return { kind: "call", name:canonicalFunctionName(name), args };
+      const canonical=canonicalFunctionName(name);
+      return { kind: "call", name:canonical, args, ...(canonical!==name&&name.startsWith('_XLFN.')?{explicitBuiltin:true as const}:{}) };
     }
     const ref = parseReference(token);
     if (ref) return ref;
     if (token.kind === "number") return { kind: "number", value: Number(token.text) };
     if (token.kind === "word" && /^(TRUE|FALSE)$/i.test(token.text)) return { kind: "boolean", value: token.text.toUpperCase() === "TRUE" };
+    if(token.kind==='word')return {kind:'name',name:token.text};
     throw new OfficeError("unsupported", "Unsupported named reference or formula token");
+  };
+  const primary=(depth:number):FormulaNode=>{
+    let left=atom(depth);
+    while(symbol('%')||symbol('#')||symbol('(')){
+      if(symbol('('))left={kind:'invoke',callee:left,args:argumentsList(depth)};
+      else if(take().text==='%')left={kind:'unary',operator:'%',operand:left};
+      else {assert(left.kind==='reference','unsupported','A spill operator requires a cell anchor');left={kind:'spill',reference:left};}
+    }
+    return left;
   };
   const expression = (minimum: number, depth: number): FormulaNode => {
     assert(depth <= maxDepth, "limit", "Formula AST depth exceeded");
     let left = primary(depth);
-    while (symbol("%")) {
-      take();
-      left = { kind: "unary", operator: "%", operand: left };
-    }
     while (peek().kind === "symbol" && (precedence[peek().text] ?? 0) >= minimum) {
       const operator = take().text as BinaryOperator;
       const right = expression(precedence[operator] + 1, depth + 1);
@@ -284,20 +340,73 @@ export function walkFormula(ast: FormulaNode, visit: (node: FormulaNode) => void
     if (node.kind === "binary") stack.push({ node: node.right, depth: depth + 1 }, { node: node.left, depth: depth + 1 });
     else if (node.kind === "unary") stack.push({ node: node.operand, depth: depth + 1 });
     else if (node.kind === "call") for (let i = node.args.length - 1; i >= 0; i--) stack.push({ node: node.args[i], depth: depth + 1 });
+    else if(node.kind==='spill')stack.push({node:node.reference,depth:depth+1});
+    else if(node.kind==='invoke'){
+      for(let i=node.args.length-1;i>=0;i--)stack.push({node:node.args[i]!,depth:depth+1});
+      stack.push({node:node.callee,depth:depth+1});
+    }else if(node.kind==='array')for(let r=node.rows.length-1;r>=0;r--)for(let c=node.rows[r]!.length-1;c>=0;c--)stack.push({node:node.rows[r]![c]!,depth:depth+1});
   }
 }
 export function formulaIsSupported(ast: FormulaNode): boolean {
-  let supported = true;
-  walkFormula(ast, (n) => {
-    if (n.kind === "call" && !isSupportedFunction(n.name)) supported = false;
-  });
-  return supported;
+  walkFormula(ast,()=>{});
+  const check=(n:FormulaNode,names:ReadonlySet<string>):boolean=>{
+    if(n.kind==='name')return names.has(formulaLocalName(n.name));
+    if(n.kind==='unary')return check(n.operand,names);
+    if(n.kind==='binary')return check(n.left,names)&&check(n.right,names);
+    if(n.kind==='invoke')return check(n.callee,names)&&n.args.every(a=>check(a,names));
+    if(n.kind==='array')return n.rows.every(row=>row.every(a=>['number','string','boolean','error'].includes(a.kind)));
+    if(n.kind!=='call')return true;
+    const functionName=canonicalFunctionName(n.name);
+    if(!n.explicitBuiltin&&names.has(formulaLocalName(n.name)))return n.args.every(a=>check(a,names));
+    if(!isSupportedFunction(functionName))return false;
+    if(functionName==='LET'){
+      if(n.args.length<3||n.args.length%2!==1)return true;
+      const scope=new Set(names);
+      for(let i=0;i<n.args.length-1;i+=2){
+        const name=n.args[i]!;
+        if(name.kind!=='name'||!isFormulaLocalName(name.name)||!check(n.args[i+1]!,scope))return false;
+        scope.add(formulaLocalName(name.name));
+      }
+      return check(n.args[n.args.length-1]!,scope);
+    }
+    if(functionName==='LAMBDA'){
+      if(!n.args.length)return true;
+      const scope=new Set(names);
+      for(const name of n.args.slice(0,-1)){
+        if(name.kind!=='name'||!isFormulaLocalName(name.name,true))return false;
+        scope.add(formulaLocalName(name.name));
+      }
+      return check(n.args[n.args.length-1]!,scope);
+    }
+    return n.args.every(a=>check(a,names));
+  };
+  return check(ast,new Set());
+}
+/** Conservative result-shape marker, also retained on a blocked/empty
+ * dynamic formula. A successful runtime array is always marked separately. */
+export function formulaMayReturnArray(ast:FormulaNode):boolean {
+  if(['array','range','spill','invoke','name'].includes(ast.kind))return true;
+  if(ast.kind==='unary')return formulaMayReturnArray(ast.operand);
+  if(ast.kind==='binary')return formulaMayReturnArray(ast.left)||formulaMayReturnArray(ast.right);
+  if(ast.kind!=='call')return false;
+  const name=canonicalFunctionName(ast.name);
+  if((ARRAY_FUNCTIONS as readonly string[]).includes(name)||name==='XLOOKUP'||name==='LET'||name==='LAMBDA')return true;
+  if(['IF','IFERROR','IFNA','IFS','SWITCH','CHOOSE','INDEX'].includes(name))return ast.args.some(formulaMayReturnArray);
+  const aggregators=['SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
+  return !aggregators.includes(name)&&ast.args.some(formulaMayReturnArray);
+}
+export function isDynamicFormulaSource(source:string):boolean {
+  try{return formulaMayReturnArray(parseFormula(source));}
+  catch(failure){if(failure instanceof OfficeError&&['invalid','unsupported'].includes(failure.code))return false;throw failure;}
 }
 function refText(ref: FormulaReference, includeSheet = true): string {
   return `${includeSheet && ref.sheet !== void 0 ? `'${ref.sheet.replaceAll("'", "''")}'!` : ""}${ref.columnAbsolute ? "$" : ""}${columnName(ref.column)}${ref.rowAbsolute ? "$" : ""}${ref.row}`;
 }
 export function serializeFormula(ast: FormulaNode): string {
-  walkFormula(ast, () => {
+  const boundNames=new Set<string>();
+  walkFormula(ast, (node) => {
+    if(node.kind==='call'&&canonicalFunctionName(node.name)==='LET')for(let i=0;i<node.args.length-1;i+=2){const name=node.args[i]!;if(name.kind==='name')boundNames.add(formulaLocalName(name.name));}
+    if(node.kind==='call'&&canonicalFunctionName(node.name)==='LAMBDA')for(const name of node.args.slice(0,-1))if(name.kind==='name')boundNames.add(formulaLocalName(name.name));
   });
   const part = (node: FormulaNode): string => {
     switch (node.kind) {
@@ -312,6 +421,10 @@ export function serializeFormula(ast: FormulaNode): string {
         return node.value;
       case "missing":
         return "";
+      case 'name':return node.name;
+      case 'array':return `{${node.rows.map(row=>row.map(part).join(',')).join(';')}}`;
+      case 'spill':return `${refText(node.reference)}#`;
+      case 'invoke':return `${part(node.callee)}(${node.args.map(part).join(',')})`;
       case "reference":
         return refText(node);
       case "range": {
@@ -325,7 +438,7 @@ export function serializeFormula(ast: FormulaNode): string {
       case "binary":
         return `(${part(node.left)}${node.operator}${part(node.right)})`;
       case "call":
-        return `${node.name.toUpperCase()}(${node.args.map(part).join(",")})`;
+        return `${node.explicitBuiltin&&boundNames.has(node.name)?node.name==='FILTER'||node.name==='SORT'?'_xlfn._xlws.':'_xlfn.':''}${node.name.toUpperCase()}(${node.args.map(part).join(",")})`;
     }
   };
   const source = `=${part(ast)}`;
@@ -339,7 +452,7 @@ export function localizeFormula(source: string, locale: string): string {
     if (n.kind === "call") n.name = Object.entries(aliases).find(([, canonical3]) => canonical3 === n.name)?.[0] ?? n.name;
   });
   const canonical2 = serializeFormula(ast), separators = formulaSeparators(locale);
-  let out = "", quoted = "";
+  let out = "", quoted = "", inArray=false;
   for (let i = 0; i < canonical2.length; i++) {
     const ch = canonical2[i];
     if (quoted) {
@@ -351,7 +464,9 @@ export function localizeFormula(source: string, locale: string): string {
     } else if (ch === '"' || ch === "'") {
       quoted = ch;
       out += ch;
-    } else if (ch === ",") out += separators.argument;
+    } else if(ch==='{'){inArray=true;out+=ch;}
+    else if(ch==='}'){inArray=false;out+=ch;}
+    else if (ch === ",") out += inArray?(separators.decimal===','?'\\':','):separators.argument;
     else if (ch === "." && /\d/.test(canonical2[i - 1] ?? "") && /\d/.test(canonical2[i + 1] ?? "")) out += separators.decimal;
     else out += ch;
   }

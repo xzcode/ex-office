@@ -17,7 +17,8 @@ const biffBorderStyles:Record<CellBorderLine,number>={thin:1,medium:2,dashed:3,d
 const uniformBorderWidths:Readonly<Record<string,number>>={thin:9525,medium:25400,thick:38100};
 const borderSides=['left','right','top','bottom'] as const;
 
-const errors:Record<FormulaError,number>={'#NULL!':0,'#DIV/0!':7,'#VALUE!':15,'#REF!':23,'#NAME?':29,'#NUM!':36,'#N/A':42};
+const errors={'#NULL!':0,'#DIV/0!':7,'#VALUE!':15,'#REF!':23,'#NAME?':29,'#NUM!':36,'#N/A':42} as const;
+function errorCode(value:FormulaError):number{const code=(errors as Partial<Record<FormulaError,number>>)[value];ok(code!==undefined,'Modern error value cannot be encoded in BIFF8');return code;}
 const funcs=BIFF8_FUNCTION_IDS;
 const operators:Record<BinaryOperator,number>={'+':3,'-':4,'*':5,'/':6,'^':7,'&':8,'<':9,'<=':10,'=':11,'>=':12,'>':13,'<>':14};
 const builtin:Record<number,string>={0:'General',1:'0',2:'0.00',3:'#,##0',4:'#,##0.00',9:'0%',10:'0.00%',11:'0.00E+00',14:'mm-dd-yy',20:'h:mm',21:'h:mm:ss',22:'m/d/yy h:mm',49:'@'};
@@ -57,7 +58,7 @@ function formula(source:string,names:readonly string[],legacyEncoding=false):Uin
     case 'number':push(Number.isInteger(n.value)&&n.value>=0&&n.value<=65535?cat(Uint8Array.of(0x1e),w16(n.value)):cat(Uint8Array.of(0x1f),w64(n.value)));return 1;
     case 'string':{const value=text(n.value,true);push(Uint8Array.of(0x17),value);actualSize+=2*n.value.length+2-value.length;return 1;}
     case 'boolean':push(Uint8Array.of(0x1d,Number(n.value)));return 1;
-    case 'error':push(Uint8Array.of(0x1c,errors[n.value]));return 1;
+    case 'error':push(Uint8Array.of(0x1c,errorCode(n.value)));return 1;
     case 'missing':push(Uint8Array.of(0x16));return 1;
     case 'reference':{
       const type=legacyEncoding||context==='value'?0x40:context==='array'?0x60:0x20;
@@ -81,6 +82,7 @@ function formula(source:string,names:readonly string[],legacyEncoding=false):Uin
       const count=operands(n.args.map((a,index)=>node(a,biff8ArgumentKind(n.name,index),depth+1)));
       push(arity===undefined||legacyEncoding?Uint8Array.of(0x42,n.args.length):Uint8Array.of(0x41),w16(funcs[n.name]));return count;
     }
+    default:throw new OfficeError('unsupported','XLS profile: Dynamic array or local-function syntax requires XLSX');
   }}
   const count=node(ast),b=concat(parts);ok(b.length<=MAX_RECORD-22,'Formula token budget');
   // ACTUAL_EXPRESSION_SIZE uses the Rgce logical sizes above, which differ
@@ -147,11 +149,11 @@ function styleTables(doc:WorkbookSnapshot){
   }
   return {cellStyle,records};
 }
-function cache(v:CalculatedValue):{result:Uint8Array;extra:Uint8Array[]}{if(v.kind==='number')return {result:w64(v.value),extra:[]};const type=v.kind==='string'?0:v.kind==='boolean'?1:v.kind==='error'?2:3;return {result:Uint8Array.of(type,0,v.kind==='boolean'?Number(v.value):v.kind==='error'?errors[v.value]:0,0,0,0,255,255),extra:v.kind==='string'?[rec(0x207,text(v.value))]:[]};}
+function cache(v:CalculatedValue):{result:Uint8Array;extra:Uint8Array[]}{if(v.kind==='number')return {result:w64(v.value),extra:[]};const type=v.kind==='string'?0:v.kind==='boolean'?1:v.kind==='error'?2:3;return {result:Uint8Array.of(type,0,v.kind==='boolean'?Number(v.value):v.kind==='error'?errorCode(v.value):0,0,0,0,255,255),extra:v.kind==='string'?[rec(0x207,text(v.value))]:[]};}
 function workbook(input:WorkbookSnapshot,legacyEncoding=false):Uint8Array{
   const d=validateDocument(input);ok(d.kind==='sheets'&&d.sheets.length>0&&d.sheets.length<=128,'Workbook sheet limit');
   ok(!Object.keys(d.styles).length&&!Object.keys(d.resources).length&&!d.namedCellStyles,'Named styles/resources outside BIFF8 profile');
-  const names=d.sheets.map(s=>s.name),styles=styleTables(d),calc=new WorkbookCalculator().calculate(d,{maxSteps:5_000_000});
+  const names=d.sheets.map(s=>s.name),styles=styleTables(d),calc=new WorkbookCalculator().calculate(d,{maxSteps:5_000_000,maxRows:65536,maxColumns:256});
   const strings:string[]=[],sstIndex=new Map<string,number>();let totalStrings=0,totalCells=0;
   const stringIndex=(s:string)=>{totalStrings++;let i=sstIndex.get(s);if(i===undefined){i=strings.length;strings.push(s);sstIndex.set(s,i);}return i;};
   const streams=d.sheets.map((s,index)=>{
@@ -168,9 +170,9 @@ function workbook(input:WorkbookSnapshot,legacyEncoding=false):Uint8Array{
       for(const {col,c} of cc){const prefix=cat(coord(r,col),w16(styles.cellStyle(c))),v=c.value;
         if(v.kind==='number')a.push(rec(0x203,cat(prefix,w64(v.value))));
         else if(v.kind==='string')a.push(rec(0xfd,cat(prefix,w32(stringIndex(v.value)))));
-        else if(v.kind==='boolean'||v.kind==='error')a.push(rec(0x205,cat(prefix,Uint8Array.of(v.kind==='boolean'?Number(v.value):errors[v.value],v.kind==='error'?1:0))));
+        else if(v.kind==='boolean'||v.kind==='error')a.push(rec(0x205,cat(prefix,Uint8Array.of(v.kind==='boolean'?Number(v.value):errorCode(v.value),v.kind==='error'?1:0))));
         else if(v.kind==='blank')a.push(rec(0x201,prefix));
-        else{const tokens=formula(v.source,names,legacyEncoding),res=calc.get(s.id,r,col);ok((res.state==='valid'||res.state==='error')&&res.value,'Formula cache unavailable');const cached=cache(res.value);a.push(rec(6,cat(prefix,cached.result,w16(0),w32(0),w16(tokens.length),tokens)),...cached.extra);}
+        else{const tokens=formula(v.source,names,legacyEncoding),res=calc.get(s.id,r,col);ok((res.state==='valid'||res.state==='error')&&res.value,'Formula cache unavailable');ok(!res.array&&!res.dynamicArray,'Dynamic arrays require XLSX');const cached=cache(res.value);a.push(rec(6,cat(prefix,cached.result,w16(0),w32(0),w16(tokens.length),tokens)),...cached.extra);}
       }
     }
     for(let i=0;i<s.merges.length;i+=1000){const m=s.merges.slice(i,i+1000);a.push(rec(0xe5,cat(w16(m.length),...m.map(x=>cat(w16(x.row-1),w16(x.row+x.rowCount-2),w16(x.column-1),w16(x.column+x.columnCount-2))))));}

@@ -61,7 +61,8 @@ test('SHT-03 column and row limits and unsupported syntax are enforced', () => {
   assert.equal(columnName(16384),'XFD');
   assert.equal(columnNumber('XFD'),16384);
   assert.throws(()=>columnNumber('XFE'),code('invalid'));
-  assert.throws(()=>parseFormula('=A1048577'),code('invalid'));
+  const outside=parseFormula('=A1048577');assert.deepEqual(outside,{kind:'name',name:'A1048577'});assert.equal(formulaIsSupported(outside),false);
+  assert.throws(()=>parseFormula('=$A$1048577'),code('invalid'));
   assert.throws(()=>parseFormula('=[other.xlsx]Sheet1!A1'),code('unsupported'));
   assert.throws(()=>parseFormula('=SUM(Sheet1!A1:Sheet2!A2)'),code('unsupported'));
 });

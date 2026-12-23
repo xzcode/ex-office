@@ -105,7 +105,7 @@ function recoverSheets(i:Importer,id:string,title:string):SheetsDocument{
     else if(t==='inlineStr'){need(inline&&!f,'Invalid inline cell','invalid');const s=sheetString(inline,i,fmt);value={kind:'string',value:s.text};richText=s.richText;}
     else if(t==='b'&&raw!==undefined){need(raw==='0'||raw==='1','Invalid boolean','invalid');value={kind:'boolean',value:raw==='1'};}
     else if(t==='n'&&raw!==undefined&&raw!==''){const n=bounded(raw,-Number.MAX_VALUE,Number.MAX_VALUE);need(n!==undefined,'Invalid number','invalid');value={kind:'number',value:n};}
-    else if(t==='e'&&raw!==undefined&&['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].includes(raw))value={kind:'error',value:raw as Extract<CellValue,{kind:'error'}>['value']};
+    else if(t==='e'&&raw!==undefined&&['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A','#SPILL!','#CALC!'].includes(raw))value={kind:'error',value:raw as Extract<CellValue,{kind:'error'}>['value']};
     else if(t==='str'||t==='d'||t==='e'){if(raw!==undefined)value={kind:'string',value:decode(raw)};if(t!=='str')i.losses.formatting++;}
     else if(raw!==undefined){value={kind:'string',value:decode(raw)};i.losses.formatting++;}
     // Preserve ordinary supported formulas. Shared/array/named or unknown

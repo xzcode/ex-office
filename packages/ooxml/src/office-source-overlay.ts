@@ -125,7 +125,7 @@ function sourceScalar(source:GridSource,c:Element):CalculatedValue{
  if(t==='n'){if(raw===undefined||raw==='')return {kind:'blank'};const n=Number(raw);need(Number.isFinite(n),'Unrepresented numeric input');return {kind:'number',value:n};}
  if(t==='b'){need(raw==='0'||raw==='1','Unrepresented boolean input');return {kind:'boolean',value:raw==='1'};}
  if(t==='str')return raw===undefined?{kind:'blank'}:{kind:'string',value:decodeScalarText(raw)};
- if(t==='e'){need(raw&&['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].includes(raw),'Unrepresented error input');return {kind:'error',value:raw as Extract<CalculatedValue,{kind:'error'}>['value']};}
+ if(t==='e'){need(raw&&['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A','#SPILL!','#CALC!'].includes(raw),'Unrepresented error input');return {kind:'error',value:raw as Extract<CalculatedValue,{kind:'error'}>['value']};}
  return fail('Unrepresented calculation input type');
 }
 function verifyCalculationProjection(source:GridSource,model:DeepReadonly<SheetsDocument>,force=false):void{

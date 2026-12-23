@@ -93,7 +93,7 @@ export function parseCellInput(input:string, options:CellInputOptions = {}):Cell
   if (value !== void 0) return { kind: "number", value };
   assert(options.type !== "number", "invalid", "Ambiguous or invalid regional number");
   if (/^(TRUE|FALSE)$/i.test(text2)) return { kind: "boolean", value: text2.toUpperCase() === "TRUE" };
-  if (/^(#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A)$/i.test(text2)) return { kind: "error", value: text2.toUpperCase() as FormulaError };
+  if (/^(#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A|#SPILL!|#CALC!)$/i.test(text2)) return { kind: "error", value: text2.toUpperCase() as FormulaError };
   return { kind: "string", value: input };
 }
 /** Preserve unchanged prefix/suffix runs using grapheme boundaries. New
@@ -231,6 +231,7 @@ export function formatCellValue(value:CalculatedValue, numberFormat = "General",
   return negative + literal(tokens.slice(0, first).join("")) + formatted + literal(tokens.slice(tail).join(""));
 }
 export function formatCell(cell:Readonly<Cell>|undefined, calculation?:CalculationCell, options:DisplayOptions = {}):string {
+  if(calculation?.spill&&calculation.value)return formatCellValue(calculation.value,cell?.numberFormat,options);
   if (!cell) return "";
   if (cell.value.kind !== "formula") return formatCellValue(cell.value, cell.numberFormat, options);
   return calculation?.value ? formatCellValue(calculation.value, cell.numberFormat, options) : cell.value.source;

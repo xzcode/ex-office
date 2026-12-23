@@ -100,6 +100,9 @@ function transform(ast:FormulaNode, ref:(r:FormulaReference)=>FormulaNode, range
   if (ast.kind === "binary") return { ...ast, left: transform(ast.left, ref, range), right: transform(ast.right, ref, range) };
   if (ast.kind === "unary") return { ...ast, operand: transform(ast.operand, ref, range) };
   if (ast.kind === "call") return { ...ast, args: ast.args.map((a) => transform(a, ref, range)) };
+  if (ast.kind === "spill") {const next=ref(ast.reference);return next.kind==='reference'?{...ast,reference:next}:next;}
+  if (ast.kind === "invoke") return {...ast,callee:transform(ast.callee,ref,range),args:ast.args.map(a=>transform(a,ref,range))};
+  if (ast.kind === "array") return {...ast,rows:ast.rows.map(row=>row.map(value=>transform(value,ref,range)))};
   return ast;
 }
 function rewrite(sheets:readonly SheetSnapshot[], apply:(ast:FormulaNode,sheet:SheetSnapshot)=>FormulaNode):Sheet[] {
@@ -361,7 +364,7 @@ export function pasteCellsSpecial(snapshot:DocumentSnapshot,sourceSheetId:string
   let next:Cell;
   if(mode==='values'){
    let value=from?.value??{kind:'blank' as const};
-   if(value.kind==='formula'){
+   if(value.kind==='formula'||calculation?.get(sourceSheetId,sr,sc).spill){
     assert(calculation?.revision===snapshot.revision,'conflict','Recalculate copied formulas before pasting values');
     const result=calculation.get(sourceSheetId,sr,sc);assert((result.state==='valid'||result.state==='error')&&result.value,'unsupported','Copied formula has no current result');value=result.value;
    }
@@ -572,7 +575,7 @@ export function pasteTsv(snapshot:DocumentSnapshot, sheetId:string, row:number, 
   }
   return setCells(snapshot, sheetId, edits);
 }
-export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:CellRange, options:{formulas?:boolean;calculation?:CalculationResult;excludedRows?:ReadonlySet<number>} = {}):string {
+export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:CellRange, options:{formulas?:boolean;calculation?:Pick<CalculationResult,'get'>&Partial<CalculationResult>;excludedRows?:ReadonlySet<number>} = {}):string {
   assertCellRange(range, 1e5);
   const sheet = document2.sheets.find((s) => s.id === sheetId);
   assert(sheet, "invalid", "Sheet does not exist");
@@ -583,7 +586,7 @@ export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:Cell
     const cells = [];
     for (let c = range.column; c < range.column + range.columnCount; c++) {
       const cell = sheet.cells[cellKey(r, c)];
-      const text2 = !cell ? "" : cell.value.kind === "formula" && options.formulas ? cell.value.source : formatCell(cell, options.calculation?.get(sheetId, r, c), { dateSystem: document2.dateSystem });
+      const text2 = cell?.value.kind === "formula" && options.formulas ? cell.value.source : formatCell(cell, options.calculation?.get(sheetId, r, c), { dateSystem: document2.dateSystem });
       cells.push(quote(text2));
     }
     rows.push(cells.join("	"));

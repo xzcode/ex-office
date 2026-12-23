@@ -75,6 +75,7 @@ export function sortDataRows(snapshot:DocumentSnapshot,sheetId:string,options:So
  assert(!sheet.autoFilter?.criteria.length,'unsupported','Clear the active native filter before sorting');
  for(const table of sheet.tables??[])if(overlap(table.range,range))assert(options.header&&contains(range,table.range)&&contains(table.range,range),'unsupported','Sort the entire Excel table and retain its header');
  assert(!sheet.merges.some(m=>overlap(m,dataRange)),'unsupported','Unmerge the sort data first');
+ for(const result of options.calculation?.values()??[])if(result.spill?.anchor.sheetId===sheetId){const a=result.spill.anchor;assert(!overlap({row:a.row,column:a.column,rowCount:result.spill.rows,columnCount:result.spill.columns},dataRange),'unsupported','Sort spilled results with SORT or SORTBY, or edit the array anchor');}
  assert(!Object.entries(sheet.rows).some(([r,d])=>d.hidden&&Number(r)>=start&&Number(r)<end),'unsupported','Unhide manually hidden rows before sorting');
  const collator=new Intl.Collator(options.locale??'en-US',{sensitivity:options.matchCase?'variant':'base',numeric:false});
  const rows=Array.from({length:end-start},(_,i)=>({row:start+i,keys:options.keys.map(k=>sortValue(sheet,start+i,k.column,options.calculation))}));

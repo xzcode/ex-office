@@ -2,7 +2,7 @@
 import {isSupportedFunction,canonicalFunctionName} from './formula.js';
 
 export type FormulaFunctionCategory='math'|'statistical'|'logical'|'lookup'|'text'|'information'|'date';
-export type FormulaFunctionScope='scalar-range'|'lookup-linear'|'date-serial';
+export type FormulaFunctionScope='scalar-range'|'lookup-search'|'date-serial'|'dynamic-array'|'lexical';
 /** Identifiers and examples are formula syntax, deliberately independent of UI locale. */
 export interface FormulaFunctionInfo {
  readonly name:string;
@@ -77,8 +77,8 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['MATCH','lookup','lookup_value, lookup_array, [match_type]','=MATCH(A1,B1:B10,0)'],
  ['INDEX','lookup','array, row_num, [column_num]','=INDEX(A1:C10,2,3)'],
  ['CHOOSE','lookup','index_num, value1, [value2], …','=CHOOSE(2,"A","B","C")'],
- ['XLOOKUP','lookup','lookup_value, lookup_array, return_array, [if_not_found], [match_mode], [search_mode]','=XLOOKUP(A1,B1:B10,C1:C10,"",0,1)','lookup-linear'],
- ['XMATCH','lookup','lookup_value, lookup_array, [match_mode], [search_mode]','=XMATCH(A1,B1:B10,0,1)','lookup-linear'],
+ ['XLOOKUP','lookup','lookup_value, lookup_array, return_array, [if_not_found], [match_mode], [search_mode]','=XLOOKUP(A1,B1:B10,C1:C10,"",0,1)','lookup-search'],
+ ['XMATCH','lookup','lookup_value, lookup_array, [match_mode], [search_mode]','=XMATCH(A1,B1:B10,0,1)','lookup-search'],
  ['MEDIAN','statistical','number1, [number2], …','=MEDIAN(A1:A10)'],
  ['LARGE','statistical','array, k','=LARGE(A1:A10,2)'],
  ['SMALL','statistical','array, k','=SMALL(A1:A10,2)'],
@@ -108,7 +108,15 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['WEEKDAY','date','serial_number, [return_type]','=WEEKDAY(DATE(2026,12,23),2)','date-serial'],
  ['DAYS','date','end_date, start_date','=DAYS(DATE(2026,12,23),DATE(2026,12,1))','date-serial'],
  ['EDATE','date','start_date, months','=EDATE(DATE(2026,12,23),1)','date-serial'],
- ['EOMONTH','date','start_date, months','=EOMONTH(DATE(2026,12,23),0)','date-serial']
+ ['EOMONTH','date','start_date, months','=EOMONTH(DATE(2026,12,23),0)','date-serial'],
+ ['FILTER','lookup','array, include, [if_empty]','=FILTER(A1:C10,B1:B10>0,"")','dynamic-array'],
+ ['SORT','lookup','array, [sort_index], [sort_order], [by_col]','=SORT(A1:C10,2,-1)','dynamic-array'],
+ ['SORTBY','lookup','array, by_array1, [sort_order1], [by_array2], [sort_order2], …','=SORTBY(A1:C10,B1:B10,-1)','dynamic-array'],
+ ['UNIQUE','lookup','array, [by_col], [exactly_once]','=UNIQUE(A1:A10)','dynamic-array'],
+ ['SEQUENCE','math','[rows], [columns], [start], [step]','=SEQUENCE(4,3,1,1)','dynamic-array'],
+ ['TRANSPOSE','lookup','array','=TRANSPOSE(A1:C2)','dynamic-array'],
+ ['LET','logical','name1, name_value1, …, calculation','=LET(total,SUM(A1:A10),total*2)','lexical'],
+ ['LAMBDA','logical','[parameter1], …, calculation','=LAMBDA(amount,amount*2)(5)','lexical']
 ];
 export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze(rows.map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
 export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date']);
