@@ -16,11 +16,11 @@ function sameValue(a:CellValue|undefined,b:CellValue):boolean{
  return 'value'in a&&'value'in b&&Object.is(a.value,b.value);
 }
 function full(document:WorkbookSnapshot,revision:number):CalculationUpdate{
- return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,sheets:document.sheets.map(s=>({id:s.id,name:s.name,cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
+ return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,dateSystem:document.dateSystem,sheets:document.sheets.map(s=>({id:s.id,name:s.name,cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
 }
 export function createCalculationUpdate(previous:CalculationVersion|undefined,document:WorkbookSnapshot,revision:number):CalculationUpdate{
  const before=previous?.document;
- if(!previous||!before||before.documentId!==document.documentId||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name))return full(document,revision);
+ if(!previous||!before||before.documentId!==document.documentId||(before.dateSystem??'1900')!==document.dateSystem||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name))return full(document,revision);
  const sheets:{id:string;changes:[string,CellValue|null][]}[]=[];
  // Use only provenance issued by the immutable session authority, and only
  // for an adjacent acknowledged root. Structural edits and caller-created
@@ -59,7 +59,7 @@ export function createCalculationUpdate(previous:CalculationVersion|undefined,do
  * cell-map identities so the calculator can reuse its sparse indexes. */
 export function applyCalculationUpdate(previous:CalculationVersion|undefined,update:CalculationUpdate):CalculationVersion{
  assert(Number.isSafeInteger(update.revision)&&update.revision>=0,'invalid','Invalid calculation revision');
- if(update.kind==='full')return {document:update.document,revision:update.revision};
+ if(update.kind==='full'){assert(update.document.dateSystem===undefined||update.document.dateSystem==='1900'||update.document.dateSystem==='1904','invalid','Invalid calculation date system');return {document:update.document,revision:update.revision};}
  assert(previous&&previous.revision===update.baseRevision&&update.revision>update.baseRevision&&previous.document.documentId===update.documentId,'conflict','Calculation delta base mismatch');
  const doc=previous.document,changed=new Map(update.sheets.map(s=>[s.id,s.changes]));
  assert(changed.size===update.sheets.length&&[...changed.keys()].every(id=>doc.sheets.some(s=>s.id===id)),'invalid','Invalid calculation delta sheet');
@@ -86,7 +86,7 @@ export interface PackedCalculationSheet {
  readonly other:readonly (readonly [string,Exclude<CellValue,{kind:'number'}>])[];
 }
 export interface PackedCalculationFull {
- readonly kind:'packed-full';readonly revision:number;readonly documentId:string;
+ readonly kind:'packed-full';readonly revision:number;readonly documentId:string;readonly dateSystem?:'1900'|'1904';
  readonly sheets:readonly PackedCalculationSheet[];
 }
 export type WorkerCalculationUpdate=CalculationUpdate|PackedCalculationFull;
@@ -95,7 +95,7 @@ const WIDTH=16384,HEIGHT=1048576,PACKED_CELL_LIMIT=1000000;
  * data is detached: these buffers are newly allocated for this message. */
 export function createWorkerCalculationUpdate(previous:CalculationVersion|undefined,document:WorkbookSnapshot,revision:number):WorkerCalculationUpdate{
  const before=previous?.document;
- if(previous&&before&&before.documentId===document.documentId&&previous.revision<revision&&before.sheets.length===document.sheets.length&&before.sheets.every((s,i)=>s.id===document.sheets[i]?.id&&s.name===document.sheets[i]?.name))
+ if(previous&&before&&before.documentId===document.documentId&&(before.dateSystem??'1900')===document.dateSystem&&previous.revision<revision&&before.sheets.length===document.sheets.length&&before.sheets.every((s,i)=>s.id===document.sheets[i]?.id&&s.name===document.sheets[i]?.name))
   return createCalculationUpdate(previous,document,revision);
  const sheets:PackedCalculationSheet[]=[];
  let total=0;
@@ -114,12 +114,13 @@ export function createWorkerCalculationUpdate(previous:CalculationVersion|undefi
   }
   sheets.push({id:sheet.id,name:sheet.name,numbers,other});
  }
- return {kind:'packed-full',documentId:document.documentId,revision,sheets};
+ return {kind:'packed-full',documentId:document.documentId,dateSystem:document.dateSystem,revision,sheets};
 }
 /** Worker boundary: validate the packed shape, coordinates, finite numbers
  * and duplicate cells before constructing a value-only workbook. */
 export function unpackWorkerCalculationUpdate(update:WorkerCalculationUpdate):CalculationUpdate{
  if(update.kind!=='packed-full')return update;
+ assert(update.dateSystem===undefined||update.dateSystem==='1900'||update.dateSystem==='1904','invalid','Invalid packed date system');
  assert(Number.isSafeInteger(update.revision)&&update.revision>=0&&typeof update.documentId==='string','invalid','Invalid packed calculation revision');
  assert(Array.isArray(update.sheets)&&update.sheets.length>0,'invalid','Invalid packed sheets');
  let count=0;const ids=new Set<string>();
@@ -143,5 +144,5 @@ export function unpackWorkerCalculationUpdate(update:WorkerCalculationUpdate):Ca
   }
   return {id:sheet.id,name:sheet.name,cells};
  });
- return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,sheets}};
+ return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,dateSystem:update.dateSystem??'1900',sheets}};
 }

@@ -37,9 +37,21 @@ export function openOfficeContextMenu(root:HTMLElement,anchor:HTMLElement,positi
  root.append(menu);observer.observe(document.body,{childList:true,subtree:true});
  const bounds=menu.getBoundingClientRect();
  menu.style.left=Math.max(6,Math.min(position.x,window.innerWidth-bounds.width-6))+'px';menu.style.top=Math.max(6,Math.min(position.y,window.innerHeight-bounds.height-6))+'px';
+ // A navigation scroll changes its offsets immediately, but its event may
+ // arrive after this menu opens. Compare with the opening position so that
+ // a queued old event cannot dismiss a newly invoked keyboard menu.
+ const scrollPosition=(node:Node):readonly [number,number]|undefined=>node===document?[window.scrollX,window.scrollY]:node instanceof Element?[node.scrollLeft,node.scrollTop]:undefined;
+ const openingScroll=new Map<Node,readonly [number,number]>();
+ for(let node:HTMLElement|null=anchor;node;node=node.parentElement)openingScroll.set(node,[node.scrollLeft,node.scrollTop]);
+ openingScroll.set(document,[window.scrollX,window.scrollY]);
  document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!menu.contains(event.target))close();},{capture:true,signal});
  window.addEventListener('resize',dismiss,{signal});
- document.addEventListener('scroll',event=>{if(event.target instanceof Node&&!menu.contains(event.target))close();},{capture:true,signal});
+ document.addEventListener('scroll',event=>{
+  if(!(event.target instanceof Node)||menu.contains(event.target))return;
+  const before=openingScroll.get(event.target),now=scrollPosition(event.target);
+  if(before&&now&&before[0]===now[0]&&before[1]===now[1])return;
+  close();
+ },{capture:true,signal});
  menu.addEventListener('contextmenu',event=>event.preventDefault(),{signal});
  menu.addEventListener('keydown',event=>{
   event.stopPropagation();const items=buttons(),at=items.indexOf(document.activeElement as HTMLButtonElement);

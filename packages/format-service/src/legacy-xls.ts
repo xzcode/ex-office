@@ -7,7 +7,7 @@
 import {assert,assertUnicode,OfficeError} from '@office-ex/contracts';
 import {createDocument,validateDocument,type SheetsDocument,type Sheet,type Cell,type CellStyle,type CellBorderLine,type CellBorderEdge,type Color,type TextStyle} from '@office-ex/core';
 import {readCfb,writeCfb,type CfbOptions} from '@office-ex/cfb';
-import {parseFormula,serializeFormula,formulaIsSupported,WorkbookCalculator,calculationKey,type FormulaNode,type FormulaReference,type BinaryOperator,type FormulaError,type CalculatedValue,type WorkbookSnapshot} from '@office-ex/sheets';
+import {BIFF8_FUNCTION_IDS,BIFF8_FIXED_FUNCTION_ARITY,BIFF8_VARIABLE_FUNCTION_ARITY,biff8ArgumentKind,parseFormula,serializeFormula,formulaIsSupported,WorkbookCalculator,calculationKey,type Biff8ArgumentKind,type FormulaNode,type FormulaReference,type BinaryOperator,type FormulaError,type CalculatedValue,type WorkbookSnapshot} from '@office-ex/sheets';
 const MAX=32*1024*1024, MAX_RECORD=8224;
 const allowedFont=['fontFamily','fontSize','bold','italic','underline','color'];
 const allowedStyle=[...allowedFont,'alignment','verticalAlignment','wrapText','fill','border','borderEdges','diagonalBorder'];
@@ -18,7 +18,7 @@ const uniformBorderWidths:Readonly<Record<string,number>>={thin:9525,medium:2540
 const borderSides=['left','right','top','bottom'] as const;
 
 const errors:Record<FormulaError,number>={'#NULL!':0,'#DIV/0!':7,'#VALUE!':15,'#REF!':23,'#NAME?':29,'#NUM!':36,'#N/A':42};
-const funcs:Record<string,number>={COUNT:0,IF:1,SUM:4,AVERAGE:5,MIN:6,MAX:7,ABS:24,ROUND:27,AND:36,OR:37,NOT:38,COUNTA:169};
+const funcs=BIFF8_FUNCTION_IDS;
 const operators:Record<BinaryOperator,number>={'+':3,'-':4,'*':5,'/':6,'^':7,'&':8,'<':9,'<=':10,'=':11,'>=':12,'>':13,'<>':14};
 const builtin:Record<number,string>={0:'General',1:'0',2:'0.00',3:'#,##0',4:'#,##0.00',9:'0%',10:'0.00%',11:'0.00E+00',14:'mm-dd-yy',20:'h:mm',21:'h:mm:ss',22:'m/d/yy h:mm',49:'@'};
 function ok(v:unknown,m:string):asserts v{if(!v)throw new OfficeError('unsupported','XLS profile: '+m);}
@@ -40,24 +40,53 @@ function eq(a:Uint8Array,b:Uint8Array){return a.length===b.length&&a.every((x,i)
 function inverse<T extends string>(m:Record<T,number>,v:number):T{const k=Object.keys(m).find(k=>m[k as T]===v);ok(k!==undefined,'Unsupported formula/error token');return k as T;}
 function coord(r:number,c:number){ok(Number.isInteger(r)&&r>=1&&r<=65536&&Number.isInteger(c)&&c>=1&&c<=256,'BIFF8 row/column limit');return cat(w16(r-1),w16(c-1));}
 function refCol(r:FormulaReference){coord(r.row,r.column);return r.column-1|(r.columnAbsolute?0:0x4000)|(r.rowAbsolute?0:0x8000);}
-function formula(source:string,names:readonly string[]):Uint8Array{
+function formula(source:string,names:readonly string[],legacyEncoding=false):Uint8Array{
   const ast=parseFormula(source);ok(formulaIsSupported(ast),'Formula outside supported profile');
-  const parts:Uint8Array[]=[];const push=(...p:Uint8Array[])=>parts.push(...p);
+  const parts:Uint8Array[]=[];let actualSize=0;
+  const push=(...p:Uint8Array[])=>{parts.push(...p);actualSize+=p.reduce((size,b)=>size+b.length,0);};
   const sheet=(name:string)=>{const i=names.findIndex(n=>n.toLowerCase()===name.toLowerCase());ok(i>=0,'Missing internal sheet');return w16(i);};
-  function node(n:FormulaNode){switch(n.kind){
-    case 'number':push(Number.isInteger(n.value)&&n.value>=0&&n.value<=65535?cat(Uint8Array.of(0x1e),w16(n.value)):cat(Uint8Array.of(0x1f),w64(n.value)));break;
-    case 'string':push(Uint8Array.of(0x17),text(n.value,true));break;
-    case 'boolean':push(Uint8Array.of(0x1d,Number(n.value)));break;
-    case 'error':push(Uint8Array.of(0x1c,errors[n.value]));break;
-    case 'missing':push(Uint8Array.of(0x16));break;
-    case 'reference':push(Uint8Array.of(n.sheet?0x5a:0x44),...(n.sheet?[sheet(n.sheet)]:[]),w16(n.row-1),w16(refCol(n)));break;
-    case 'range':ok(!n.axis&&n.start.sheet===n.end.sheet,'Whole-axis or three-dimensional ranges cannot be converted without semantic change');
-      push(Uint8Array.of(n.start.sheet?0x3b:0x25),...(n.start.sheet?[sheet(n.start.sheet)]:[]),w16(n.start.row-1),w16(n.end.row-1),w16(refCol(n.start)),w16(refCol(n.end)));break;
-    case 'unary':node(n.operand);push(Uint8Array.of(n.operator==='+'?0x12:n.operator==='-'?0x13:0x14));break;
-    case 'binary':node(n.left);node(n.right);push(Uint8Array.of(operators[n.operator]));break;
-    case 'call':ok(funcs[n.name]!==undefined&&n.args.length<=30,'Unsupported BIFF8 function/argument count');for(const a of n.args)node(a);push(Uint8Array.of(0x42,n.args.length),w16(funcs[n.name]));break;
+  // MS-XLS Rgce counts operand-bearing children in evaluation order. A
+  // zero-argument function has no operand tokens of its own.
+  const operands=(children:readonly number[])=>children.filter(n=>n>0).reduce((maximum,count,index)=>Math.max(maximum,index+count),0);
+  function node(n:FormulaNode,context:Biff8ArgumentKind='value',depth=0):number{
+    if(!legacyEncoding){
+      if(context==='reference'||context==='array')ok(n.kind==='reference'||n.kind==='range','Computed reference/array argument outside BIFF8 profile');
+      if(context==='value')ok(n.kind!=='range','Range in scalar BIFF8 expression outside profile');
+    }
+    switch(n.kind){
+    case 'number':push(Number.isInteger(n.value)&&n.value>=0&&n.value<=65535?cat(Uint8Array.of(0x1e),w16(n.value)):cat(Uint8Array.of(0x1f),w64(n.value)));return 1;
+    case 'string':{const value=text(n.value,true);push(Uint8Array.of(0x17),value);actualSize+=2*n.value.length+2-value.length;return 1;}
+    case 'boolean':push(Uint8Array.of(0x1d,Number(n.value)));return 1;
+    case 'error':push(Uint8Array.of(0x1c,errors[n.value]));return 1;
+    case 'missing':push(Uint8Array.of(0x16));return 1;
+    case 'reference':{
+      const type=legacyEncoding||context==='value'?0x40:context==='array'?0x60:0x20;
+      push(Uint8Array.of(type|(n.sheet?0x1a:0x04)),...(n.sheet?[sheet(n.sheet)]:[]),w16(n.row-1),w16(refCol(n)));actualSize+=2;return 1;
+    }
+    case 'range':{
+      ok(!n.axis&&n.start.sheet===n.end.sheet,'Whole-axis or three-dimensional ranges cannot be converted without semantic change');
+      const type=!legacyEncoding&&context==='array'?0x60:0x20;
+      push(Uint8Array.of(type|(n.start.sheet?0x1b:0x05)),...(n.start.sheet?[sheet(n.start.sheet)]:[]),w16(n.start.row-1),w16(n.end.row-1),w16(refCol(n.start)),w16(refCol(n.end)));actualSize+=4;return 1;
+    }
+    case 'unary':{const count=node(n.operand,'value',depth);push(Uint8Array.of(n.operator==='+'?0x12:n.operator==='-'?0x13:0x14));return count;}
+    case 'binary':{const count=operands([node(n.left,'value',depth),node(n.right,'value',depth)]);push(Uint8Array.of(operators[n.operator]));return count;}
+    case 'call':{
+      ok(Object.hasOwn(funcs,n.name)&&n.args.length<=30,'Unsupported BIFF8 function/argument count');
+      const arity=BIFF8_FIXED_FUNCTION_ARITY[n.name];
+      if(!legacyEncoding){
+        const range=BIFF8_VARIABLE_FUNCTION_ARITY[n.name];
+        ok(arity===undefined?range&&n.args.length>=range[0]&&n.args.length<=range[1]:n.args.length===arity,'Invalid BIFF8 function argument count');
+        ok(depth<8,'BIFF8 function nesting limit');
+      }
+      const count=operands(n.args.map((a,index)=>node(a,biff8ArgumentKind(n.name,index),depth+1)));
+      push(arity===undefined||legacyEncoding?Uint8Array.of(0x42,n.args.length):Uint8Array.of(0x41),w16(funcs[n.name]));return count;
+    }
   }}
-  node(ast);const b=concat(parts);ok(b.length<=MAX_RECORD-22,'Formula token budget');return b;
+  const count=node(ast),b=concat(parts);ok(b.length<=MAX_RECORD-22,'Formula token budget');
+  // ACTUAL_EXPRESSION_SIZE uses the Rgce logical sizes above, which differ
+  // from stored bytes for compressed strings and references/areas.
+  if(!legacyEncoding)ok(actualSize<=1800&&count<=40,'BIFF8 expression/operand limit');
+  return b;
 }
 function readFormula(b:Uint8Array,names:readonly string[]):string{
   const stack:FormulaNode[]=[];let p=0,tokens=0;
@@ -69,12 +98,16 @@ function readFormula(b:Uint8Array,names:readonly string[]):string{
     else if(t===0x17){const [v,e]=readText(b,p,true);p=e;n={kind:'string',value:v};}
     else if(t===0x1d||t===0x1c){bounds(b,p,1);const v=b[p++];if(t===0x1d)ok(v<2,'Invalid boolean');n=t===0x1d?{kind:'boolean',value:!!v}:{kind:'error',value:inverse(errors,v)};}
     else if(t===0x16)n={kind:'missing'};
-    else if(t===0x44||t===0x5a||t===0x25||t===0x3b){
-      let name:string|undefined;if(t===0x5a||t===0x3b){name=names[u16(b,p)];p+=2;ok(name!==undefined,'External sheet index');}
-      if(t===0x44||t===0x5a){n=ref(u16(b,p),u16(b,p+2),name);p+=4;}
+    else if([0x24,0x44,0x64,0x3a,0x5a,0x7a,0x25,0x3b,0x65,0x7b].includes(t)){
+      const token=t&0x1f;let name:string|undefined;if(token===0x1a||token===0x1b){name=names[u16(b,p)];p+=2;ok(name!==undefined,'External sheet index');}
+      if(token===0x04||token===0x1a){n=ref(u16(b,p),u16(b,p+2),name);p+=4;}
       else{n={kind:'range',start:ref(u16(b,p),u16(b,p+4),name),end:ref(u16(b,p+2),u16(b,p+6),name)};p+=8;}
     }else if(t>=3&&t<=14){const right=pop(),left=pop();n={kind:'binary',operator:inverse(operators,t),left,right};}
     else if(t>=0x12&&t<=0x14)n={kind:'unary',operator:t===0x12?'+':t===0x13?'-':'%',operand:pop()};
+    else if(t===0x41){
+      const name=inverse(funcs,u16(b,p));p+=2;const count=BIFF8_FIXED_FUNCTION_ARITY[name];
+      ok(count!==undefined&&count<=stack.length,'Invalid fixed function arguments');n={kind:'call',name,args:stack.splice(stack.length-count,count)};
+    }
     else if(t===0x42){bounds(b,p,3);const count=b[p++],name=inverse(funcs,u16(b,p));p+=2;ok(count<=30&&count<=stack.length,'Invalid function arguments');n={kind:'call',name,args:stack.splice(stack.length-count,count)};}
     else throw new OfficeError('unsupported','XLS profile: Unknown formula token');
     stack.push(n);
@@ -115,7 +148,7 @@ function styleTables(doc:WorkbookSnapshot){
   return {cellStyle,records};
 }
 function cache(v:CalculatedValue):{result:Uint8Array;extra:Uint8Array[]}{if(v.kind==='number')return {result:w64(v.value),extra:[]};const type=v.kind==='string'?0:v.kind==='boolean'?1:v.kind==='error'?2:3;return {result:Uint8Array.of(type,0,v.kind==='boolean'?Number(v.value):v.kind==='error'?errors[v.value]:0,0,0,0,255,255),extra:v.kind==='string'?[rec(0x207,text(v.value))]:[]};}
-function workbook(input:WorkbookSnapshot):Uint8Array{
+function workbook(input:WorkbookSnapshot,legacyEncoding=false):Uint8Array{
   const d=validateDocument(input);ok(d.kind==='sheets'&&d.sheets.length>0&&d.sheets.length<=128,'Workbook sheet limit');
   ok(!Object.keys(d.styles).length&&!Object.keys(d.resources).length&&!d.namedCellStyles,'Named styles/resources outside BIFF8 profile');
   const names=d.sheets.map(s=>s.name),styles=styleTables(d),calc=new WorkbookCalculator().calculate(d,{maxSteps:5_000_000});
@@ -137,7 +170,7 @@ function workbook(input:WorkbookSnapshot):Uint8Array{
         else if(v.kind==='string')a.push(rec(0xfd,cat(prefix,w32(stringIndex(v.value)))));
         else if(v.kind==='boolean'||v.kind==='error')a.push(rec(0x205,cat(prefix,Uint8Array.of(v.kind==='boolean'?Number(v.value):errors[v.value],v.kind==='error'?1:0))));
         else if(v.kind==='blank')a.push(rec(0x201,prefix));
-        else{const tokens=formula(v.source,names),res=calc.get(s.id,r,col);ok((res.state==='valid'||res.state==='error')&&res.value,'Formula cache unavailable');const cached=cache(res.value);a.push(rec(6,cat(prefix,cached.result,w16(0),w32(0),w16(tokens.length),tokens)),...cached.extra);}
+        else{const tokens=formula(v.source,names,legacyEncoding),res=calc.get(s.id,r,col);ok((res.state==='valid'||res.state==='error')&&res.value,'Formula cache unavailable');const cached=cache(res.value);a.push(rec(6,cat(prefix,cached.result,w16(0),w32(0),w16(tokens.length),tokens)),...cached.extra);}
       }
     }
     for(let i=0;i<s.merges.length;i+=1000){const m=s.merges.slice(i,i+1000);a.push(rec(0xe5,cat(w16(m.length),...m.map(x=>cat(w16(x.row-1),w16(x.row+x.rowCount-2),w16(x.column-1),w16(x.column+x.columnCount-2))))));}
@@ -225,7 +258,14 @@ export function openLegacyXls(bytes:Uint8Array,documentId:string,title='Workbook
   }
   ok(actualStrings===sstTotal,'SST occurrence count mismatch');const doc=validateDocument(d) as SheetsDocument;
   // Prove no unmodeled flags, records, cached results or dependencies would be lost.
-  ok(eq(workbook(doc),b),'Source is not the lossless closed BIFF8 profile');return {document:doc,cachedValues};
+  // Earlier EX previews encoded fixed calls with PtgFuncVar. Accept those
+  // bytes only when the entire original stream reconstructs exactly. Newly
+  // written files use the normative fixed/variable token distinction.
+  const reconstructs=(legacyEncoding:boolean)=>{
+    try{return eq(workbook(doc,legacyEncoding),b);}
+    catch(error){if(error instanceof OfficeError&&error.code==='unsupported')return false;throw error;}
+  };
+  ok(reconstructs(false)||reconstructs(true),'Source is not the lossless closed BIFF8 profile');return {document:doc,cachedValues};
 }
 export function writeLegacyXls(candidate:WorkbookSnapshot,options:CfbOptions={}):Uint8Array{return writeCfb({entries:[{type:'stream',path:['Workbook'],data:workbook(candidate)}]},options);}
 export function saveLegacyXls(source:Uint8Array,model:WorkbookSnapshot):Uint8Array{const original=openLegacyXls(source,model.documentId,model.title);if(JSON.stringify(original.document)===JSON.stringify(model))return source.slice();return writeLegacyXls(model);}

@@ -10,3 +10,9 @@ export * from './find-replace.js';
 export * from './data-operations.js';
 
 export * from './statistics.js';
+
+export * from './legacy-functions.js';
+export * from './formula-exchange.js';
+export * from './function-catalog.js';
+export * from './formula-assistance.js';
+export * from './date-functions.js';

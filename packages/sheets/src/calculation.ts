@@ -5,7 +5,9 @@
  */
 import { assert, assertCellAddress, OfficeError, type Cancellation } from '@office-ex/contracts';
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
-import { parseFormula, walkFormula, isSupportedFunction, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
+import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
+const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
+import { parseFormula, walkFormula, isSupportedFunction, canonicalFunctionName, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
 
 export type WorkbookSnapshot = Extract<DocumentSnapshot['document'], {kind:'sheets'}>;
 /** Only scalar cells and workbook/sheet identity participate in calculation.
@@ -14,6 +16,7 @@ export type WorkbookSnapshot = Extract<DocumentSnapshot['document'], {kind:'shee
 export interface CalculationWorkbook {
  readonly kind:'sheets';
  readonly documentId:string;
+ readonly dateSystem?:'1900'|'1904';
  readonly sheets:readonly {readonly id:string;readonly name:string;readonly cells:Readonly<Record<string,{readonly value:CellValue}>>}[];
 }
 type SheetSnapshot = CalculationWorkbook['sheets'][number];
@@ -273,6 +276,9 @@ function compileCriterion(value:CalculatedValue,tick:()=>void,zeroBlank=false):C
 const rowCount=(r:Rectangle)=>r.row2-r.row1+1;
 const columnCount=(r:Rectangle)=>r.column2-r.column1+1;
 const sameShape=(a:Rectangle,b:Rectangle)=>rowCount(a)===rowCount(b)&&columnCount(a)===columnCount(b);
+const statisticAliases:Readonly<Record<string,string>>={
+  'STDEV.S':'STDEV','STDEV.P':'STDEVP','VAR.S':'VAR','VAR.P':'VARP'
+};
 function decimalRound(value: number, digits: number, mode:'nearest'|'up'|'down'='nearest'): NumberValue | ErrorValue {
   const precision = Math.trunc(digits);
   if (precision > 308) return num(value);
@@ -316,7 +322,7 @@ export class WorkbookCalculator {
     tick();
     const sheets = new Map(document.sheets.map((sheet) => [sheet.id, sheet]));
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
-    const structureChanged = !this.#previous || this.#previous.documentId !== document.documentId || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => s.id !== document.sheets[i]?.id || s.name !== document.sheets[i]?.name);
+    const structureChanged = !this.#previous || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => s.id !== document.sheets[i]?.id || s.name !== document.sheets[i]?.name);
     const changed = new Set<string>();
     const formulaEntries = new Map<string, FormulaEntry>();
     const parsed = new Map<string, ParsedCell>(), sheetIndexes = new Map<string, SheetIndexState>();
@@ -480,9 +486,24 @@ export class WorkbookCalculator {
         if (node.operator === "^" && a === 0 && b === 0) return error("#NUM!");
         return num(node.operator === "+" ? a + b : node.operator === "-" ? a - b : node.operator === "*" ? a * b : node.operator === "/" ? a / b : a ** b);
       }
-      const name = node.name.toUpperCase();
-      if (!isSupportedFunction(name)) return pending("unknown-function", "unsupported");
+      const requestedName = canonicalFunctionName(node.name);
+      if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
+      const name = statisticAliases[requestedName] ?? requestedName;
+      if(name==='TRUE'||name==='FALSE'||name==='NA'){
+        if(node.args.length!==0)return error('#VALUE!');
+        return name==='NA'?error('#N/A'):bool(name==='TRUE');
+      }
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
+      if(dateFunctions.has(name)){
+        const args:CalculatedValue[]=[];
+        for(const arg of node.args){
+          const value=scalar(evaluate(arg,sheetId,owner,depth+1));
+          if(value.kind==='pending')return value;
+          args.push(value);
+        }
+        const result=evaluateDateFunction(name,args,document.dateSystem??'1900');
+        return !result||result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result;
+      }
       if (name === "IF") {
         if (node.args.length < 2 || node.args.length > 3) return error("#VALUE!");
         const condition = scalar(evaluate(node.args[0], sheetId, owner, depth + 1));
@@ -494,18 +515,18 @@ export class WorkbookCalculator {
       }
       // Conditional error handling must not turn unsupported/stale source
       // formulas into valid values. Only an actual calculated error is caught.
-      if(name==='IFERROR'){
+      if(name==='IFERROR'||name==='IFNA'){
         if(node.args.length!==2)return error('#VALUE!');
         const value=scalar(evaluate(node.args[0],sheetId,owner,depth+1));
         if(value.kind==='pending')return value;
-        if(value.kind==='error')return scalar(evaluate(node.args[1],sheetId,owner,depth+1));
-        return value;
+        const selected=value.kind==='error'&&(name==='IFERROR'||value.value==='#N/A')?scalar(evaluate(node.args[1],sheetId,owner,depth+1)):value;
+        return selected.kind==='blank'?{kind:'string',value:''}:selected;
       }
-      if(['ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA'].includes(name)){
+      if(['ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT'].includes(name)){
         if(node.args.length!==1)return error('#VALUE!');
         const value=scalar(evaluate(node.args[0],sheetId,owner,depth+1));
         if(value.kind==='pending')return value;
-        return bool(name==='ISNUMBER'?value.kind==='number':name==='ISTEXT'?value.kind==='string':name==='ISLOGICAL'?value.kind==='boolean':name==='ISBLANK'?value.kind==='blank':name==='ISERROR'?value.kind==='error':name==='ISNA'?value.kind==='error'&&value.value==='#N/A':value.kind==='error'&&value.value!=='#N/A');
+        return bool(name==='ISNUMBER'?value.kind==='number':name==='ISTEXT'?value.kind==='string':name==='ISNONTEXT'?value.kind!=='string':name==='ISLOGICAL'?value.kind==='boolean':name==='ISBLANK'?value.kind==='blank':name==='ISERROR'?value.kind==='error':name==='ISNA'?value.kind==='error'&&value.value==='#N/A':value.kind==='error'&&value.value!=='#N/A');
       }
       const argValue=(index:number)=>scalar(evaluate(node.args[index]!,sheetId,owner,depth+1));
       const rangeArg=(index:number):Rectangle|ErrorValue|PendingValue=>{
@@ -514,6 +535,45 @@ export class WorkbookCalculator {
         if(arg?.kind!=='reference'&&arg?.kind!=='range')return pending('unsupported-syntax','unsupported');
         return rectangle(arg,sheetId,owner)??error('#REF!');
       };
+      if(['N','T','TYPE','ERROR.TYPE','ISEVEN','ISODD'].includes(name)){
+        if(node.args.length!==1)return error('#VALUE!');
+        const value=argValue(0);if(value.kind==='pending')return value;
+        if(name==='TYPE')return num(value.kind==='string'?2:value.kind==='boolean'?4:value.kind==='error'?16:1);
+        if(name==='ERROR.TYPE')return value.kind==='error'?num(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A'].indexOf(value.value)+1):error('#N/A');
+        if(value.kind==='error')return value;
+        if(name==='T')return value.kind==='string'?value:{kind:'string',value:''};
+        if(name==='N')return value.kind==='number'?value:num(value.kind==='boolean'?Number(value.value):0);
+        const n=numeric(value);if(typeof n!=='number')return n;
+        return bool((Math.abs(Math.trunc(n))%2===0)===(name==='ISEVEN'));
+      }
+      if(name==='CHOOSE'){
+        if(node.args.length<2)return error('#VALUE!');
+        const value=argValue(0);if(value.kind==='pending')return value;
+        const n=numeric(value);if(typeof n!=='number')return n;
+        const index=Math.trunc(n);
+        if(index<1||index>=node.args.length)return error('#VALUE!');
+        // CHOOSE can return a reference to a caller such as SUM. Only the
+        // selected value is evaluated; dependency collection still sees
+        // all source references so edits never leave a stale selection.
+        return evaluate(node.args[index]!,sheetId,owner,depth+1);
+      }
+      if(name==='IFS'||name==='SWITCH'){
+        const n=node.args.length;
+        if(name==='IFS'?n<2||n%2!==0:n<3)return error('#VALUE!');
+        // Materialize the scalar arguments without assuming IF's lazy
+        // branch contract. Unsupported operations stay uncomputed even
+        // when their value would not be selected by a condition.
+        const values:CalculatedValue[]=[];
+        for(let i=0;i<n;i++){const v=argValue(i);if(v.kind==='pending')return v;values.push(v);}
+        if(name==='IFS'){
+          for(let i=0;i<n;i+=2){const v=logical(values[i]!);if(typeof v!=='boolean')return v;if(v)return values[i+1]!;}
+          return error('#N/A');
+        }
+        const expression=values[0]!;if(expression.kind==='error')return expression;
+        const hasDefault=n%2===0,end=hasDefault?n-1:n;
+        for(let i=1;i<end;i+=2){const v=values[i]!;if(v.kind==='error')return v;if(comparison(expression,v)===0)return values[i+1]!;}
+        return hasDefault?values[n-1]!:error('#N/A');
+      }
       // Order statistics and variance use bounded sparse traversal. Welford
       // accumulation avoids catastrophic cancellation from sum(x*x)-sum(x)^2.
       if(['MEDIAN','LARGE','SMALL','STDEV','STDEVP','VAR','VARP'].includes(name)){
@@ -611,15 +671,15 @@ export class WorkbookCalculator {
         }
         return error('#VALUE!');
       }
-      if(['COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS'].includes(name)){
-        const countOnly=name.startsWith('COUNT'),average=name.startsWith('AVERAGE'),multi=name.endsWith('IFS'),n=node.args.length;
+      if(['COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS'].includes(name)){
+        const countOnly=name.startsWith('COUNT'),average=name.startsWith('AVERAGE'),extreme=name==='MAXIFS'||name==='MINIFS',multi=name.endsWith('IFS'),n=node.args.length;
         const firstPair=multi&&!countOnly?1:0;
         if(multi?(n<firstPair+2||(n-firstPair)%2!==0):countOnly?n!==2:n<2||n>3)return error('#VALUE!');
         const checks:{range:Rectangle;matches:Criterion}[]=[];
         for(let i=firstPair;i<(multi?n:2);i+=2){
           const range=rangeArg(i);if('kind' in range)return range;
           const value=argValue(i+1);if(value.kind==='pending')return value;
-          const matches=compileCriterion(value,tick,name==='AVERAGEIFS');if(typeof matches!=='function')return matches;
+          const matches=compileCriterion(value,tick,name==='AVERAGEIFS'||extreme);if(typeof matches!=='function')return matches;
           checks.push({range,matches});
         }
         const base=checks[0]!.range;
@@ -642,7 +702,12 @@ export class WorkbookCalculator {
             tick();positions.add((item.row-r.row1)*width+item.column-r.column1);
           }
         }
+        // Matched physical blanks in an extrema range need a separate
+        // Office reference corpus. Protect that unresolved profile rather
+        // than guess whether a blank contributes zero or is ignored.
+        if(extreme&&area>positions.size&&checks.every(c=>c.matches(blank)))return pending('unsupported-syntax','unsupported');
         let count=countOnly&&checks.every(c=>c.matches(blank))?area-positions.size:0,sum=0;
+        let maximum=-Infinity,minimum=Infinity;
         const getAt=(r:Rectangle,position:number)=>getCell(r.sheetId,r.row1+Math.floor(position/width),r.column1+position%width,depth+1);
         for(const position of [...positions].sort((a,b)=>a-b)){
           tick();let matched=true;
@@ -653,14 +718,91 @@ export class WorkbookCalculator {
           if(!matched)continue;
           if(countOnly){count++;continue;}
           const v=getAt(output,position);if(v.kind==='pending'||v.kind==='error')return v;
-          if(v.kind==='number'){sum+=v.value;count++;}
+          if(v.kind==='number'){sum+=v.value;count++;maximum=Math.max(maximum,v.value);minimum=Math.min(minimum,v.value);}
+          else if(extreme&&v.kind==='blank')return pending('unsupported-syntax','unsupported');
           else if(v.kind==='boolean'&&name==='SUMIFS'){sum+=Number(v.value);count++;}
         }
-        return countOnly?num(count):average?count?num(sum/count):error('#DIV/0!'):num(sum);
+        return countOnly?num(count):extreme?num(count?(name==='MAXIFS'?maximum:minimum):0):average?count?num(sum/count):error('#DIV/0!'):num(sum);
+      }
+      if(name==='XLOOKUP'||name==='XMATCH'){
+        const lookup=name==='XLOOKUP',n=node.args.length;
+        if(lookup?n<3||n>6:n<2||n>4)return error('#VALUE!');
+        const omittedTarget=node.args[0]!.kind==='missing';
+        const target=omittedTarget?blank:argValue(0);
+        if(target.kind==='pending'||target.kind==='error')return target;
+        // An omitted XLOOKUP lookup_value explicitly searches blank cells.
+        // A reference to an empty lookup cell has distinct coercion rules;
+        // retain an uncomputed state until that profile is reference-tested.
+        if(target.kind==='blank'&&(!lookup||!omittedTarget))return pending('unsupported-syntax','unsupported');
+        const r=rangeArg(1);if('kind'in r)return r;
+        if(rowCount(r)>1&&columnCount(r)>1)return error('#VALUE!');
+        const across=rowCount(r)===1,length=across?columnCount(r):rowCount(r);
+        let output=r;
+        if(lookup){
+          const returned=rangeArg(2);if('kind'in returned)return returned;
+          // Multi-column/row results are dynamic arrays, not a scalar cell.
+          if(rowCount(returned)>1&&columnCount(returned)>1)return pending('unsupported-syntax','unsupported');
+          if(!sameShape(r,returned))return error('#VALUE!');
+          output=returned;
+        }
+        const modeIndex=lookup?4:2,searchIndex=lookup?5:3;
+        const option=(index:number,fallback:number):number|ErrorValue|PendingValue=>{
+          if(index>=n||node.args[index]!.kind==='missing')return fallback;
+          const v=argValue(index);if(v.kind==='pending')return v;
+          const number=numeric(v);return typeof number==='number'&&!Number.isInteger(number)?error('#VALUE!'):number;
+        };
+        const mode=option(modeIndex,0),direction=option(searchIndex,1);
+        if(typeof mode!=='number')return mode;if(typeof direction!=='number')return direction;
+        if(![-1,0,1,2].includes(mode)||![-2,-1,1,2].includes(direction))return error('#VALUE!');
+        // Binary lookup is order- and duplicate-sensitive. Do not pretend
+        // that a linear result implements Excel's binary search contract.
+        if(Math.abs(direction)===2)return pending('unsupported-syntax','unsupported');
+        if((mode===-1||mode===1)&&target.kind!=='number')return pending('unsupported-syntax','unsupported');
+        const matcher=mode===2&&target.kind==='string'?wildcardMatcher(target.value,tick):undefined;
+        let best=-1,bestValue:number|undefined;
+        const inspect=(position:number,value:CalculatedValue|PendingValue):number|ErrorValue|PendingValue|undefined=>{
+          tick();if(value.kind==='pending'||value.kind==='error')return value;
+          if(omittedTarget)return value.kind==='blank'?position:undefined;
+          if(value.kind==='blank'){
+            // Zero/empty-text matches against physical blanks are not
+            // silently conflated with typed zero or formula-empty strings.
+            return mode===-1||mode===1||target.kind==='number'&&target.value===0||target.kind==='string'&&target.value===''?pending('unsupported-syntax','unsupported'):undefined;
+          }
+          if((mode===-1||mode===1)&&value.kind!=='number')return pending('unsupported-syntax','unsupported');
+          if(value.kind===target.kind&&(value.kind==='string'?(matcher?matcher(value.value):comparison(value,target)===0):value.value===('value'in target?target.value:undefined)))return position;
+          if((mode===-1||mode===1)&&value.kind==='number'&&target.kind==='number'){
+            const eligible=mode===-1?value.value<target.value:value.value>target.value;
+            if(eligible&&(bestValue===undefined||(mode===-1?value.value>bestValue:value.value<bestValue))){best=position;bestValue=value.value;}
+          }
+          return undefined;
+        };
+        const entries:IndexedCell[]=[];
+        for(const entry of indexes.get(r.sheetId)!.range(r.row1,r.column1,r.row2,r.column2,tick)){tick();entries.push(entry);}
+        if(direction<0)entries.reverse();
+        let next=direction>0?0:length-1,exact=-1;
+        for(const entry of entries){
+          const position=across?entry.column-r.column1:entry.row-r.row1;
+          if(position!==next){
+            const found=inspect(next,blank);if(typeof found==='number'){exact=found;break;}if(found)return found;
+          }
+          const found=inspect(position,getCell(r.sheetId,entry.row,entry.column,depth+1));
+          if(typeof found==='number'){exact=found;break;}if(found)return found;
+          next=position+direction;
+        }
+        if(exact<0&&next>=0&&next<length){const found=inspect(next,blank);if(typeof found==='number')exact=found;else if(found)return found;}
+        const position=exact>=0?exact:best;
+        if(position<0)return lookup&&n>=4&&node.args[3]!.kind!=='missing'?argValue(3):error('#N/A');
+        if(!lookup)return num(position+1);
+        const value=getCell(output.sheetId,output.row1+(across?0:position),output.column1+(across?position:0),depth+1);
+        return value.kind==='blank'?num(0):value;
       }
       if(['VLOOKUP','HLOOKUP','MATCH','INDEX'].includes(name)){
         const n=node.args.length;
         if(name==='INDEX'){
+          // The four-argument reference form is valid Excel syntax, but area
+          // selection is outside our current scalar range profile. Do not
+          // replace a potentially valid source result with a fabricated error.
+          if(n===4)return pending('unsupported-syntax','unsupported');
           if(n<2||n>3)return error('#VALUE!');
           const r=rangeArg(0);if('kind'in r)return r;
           const a=argValue(1);if(a.kind==='pending')return a;const row=numeric(a);if(typeof row!=='number')return row;
@@ -798,7 +940,7 @@ export class WorkbookCalculator {
         const places = numeric(second);
         return typeof places === "number" ? decimalRound(n, places) : places;
       }
-      let count = 0, sum = 0, product = 1, minimum = Infinity, maximumValue = -Infinity, logicalCount = 0, and = true, or = false;
+      let count = 0, sum = 0, product = 1, minimum = Infinity, maximumValue = -Infinity, logicalCount = 0, and = true, or = false, xor = false;
       const accept = (value: CalculatedValue | PendingValue, reference: boolean): ErrorValue | PendingValue | undefined => {
         tick();
         if (value.kind === "pending") return value;
@@ -811,13 +953,14 @@ export class WorkbookCalculator {
           return;
         }
         if (value.kind === "error") return value;
-        if (name === "AND" || name === "OR") {
+        if (name === "AND" || name === "OR" || name === "XOR") {
           if (reference && (value.kind === "blank" || value.kind === "string")) return;
           const v = logical(value);
           if (typeof v !== "boolean") return v;
           logicalCount++;
           and = and && v;
           or = or || v;
+          xor = xor !== v;
           return;
         }
         if (reference && value.kind !== "number") return;
@@ -844,7 +987,7 @@ export class WorkbookCalculator {
         }
       }
       if (name === "COUNT" || name === "COUNTA") return num(count);
-      if (name === "AND" || name === "OR") return logicalCount ? bool(name === "AND" ? and : or) : error("#VALUE!");
+      if (name === "AND" || name === "OR" || name === "XOR") return logicalCount ? bool(name === "AND" ? and : name === "OR" ? or : xor) : error("#VALUE!");
       if (name === "AVERAGE") return count ? num(sum / count) : error("#DIV/0!");
       if (name === "MIN") return num(count ? minimum : 0);
       if (name === "MAX") return num(count ? maximumValue : 0);

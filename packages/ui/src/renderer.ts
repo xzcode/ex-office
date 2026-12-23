@@ -94,10 +94,17 @@ function stableIconButton(b:HTMLButtonElement,label:string,icon:string,compact=f
  if(b.dataset.commandIdentity===identity&&b.querySelector('svg'))return;
  b.dataset.commandIdentity=identity;b.textContent=label;delete b.dataset.officeIcon;b.classList.remove('office-command','office-command-icon');decorateOfficeButton(b,icon,compact);
 }
+// Product identity is deliberately separate from the translated document kind.
+function aboutLabel():string{return t('productAbout').replace(OFFICE_PRODUCT_NAME,officeEditorName(applicationKind));}
+function syncAboutBrand():void{
+ const name=officeEditorName(applicationKind),src='./'+(applicationKind?OFFICE_EDITOR_BRANDS[applicationKind]:'office-ex')+'.png';
+ $('#about-title').textContent=aboutLabel();$('#about-product-name').textContent=name;
+ const image=$<HTMLImageElement>('#about-product-icon');if(image.getAttribute('src')!==src)image.src=src;
+}
 function quickButtonLabels():void{
  for(const [id,key,icon]of [['undo','undo','undo'],['redo','redo','redo'],['save-as','saveAs','save'],['save','save','save'],['open','open','folder'],['new-menu','homeNew','add'],['settings','settings','settings'],['about','productAbout','info'],['workspace-nav','workspace','home'],['recent-nav','recent','clock'],['recovery-nav','recoveries','recovery']] as const){
    const b=$<HTMLButtonElement>('#'+id);
-   const label=id==='save'&&current()&&!current()?.session&&!current()?.compatibility?t('copy'):t(key);
+   const label=id==='about'?aboutLabel():id==='save'&&current()&&!current()?.session&&!current()?.compatibility?t('copy'):t(key);
    stableIconButton(b,label,icon,['undo','redo','settings','about'].includes(id)||editingShell&&['open','new-menu'].includes(id));
  }
  for(const [id,section]of [['workspace-nav','overview'],['new-menu','new'],['recent-nav','recent'],['recovery-nav','recovery']] as const){
@@ -146,7 +153,9 @@ function chrome():void{
   const icon='./'+(kind?OFFICE_EDITOR_BRANDS[kind]:'office-ex')+'.png';
   if(suite.getAttribute('src')!==icon)suite.src=icon;
   suite.hidden=false;suite.draggable=false;
-  brand.title=officeEditorName(kind)+' · '+t('homeLabel');
+  const displayName=officeEditorName(kind);$('#brand-name').textContent=displayName;
+  brand.title=t('homeLabel').replace(OFFICE_PRODUCT_NAME,displayName);brand.setAttribute('aria-label',brand.title);
+  syncAboutBrand();
   if(kind)document.documentElement.dataset.editorIdentity=kind;else delete document.documentElement.dataset.editorIdentity;
   $('#breadcrumb').textContent=tab?(session?`${t(session.snapshot().document.kind)} / ${formatLabel(tab)}`:t('diagnostics')):t('workspace');
   const compatible=tab?.compatibility;

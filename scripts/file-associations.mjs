@@ -30,7 +30,20 @@ export function windowsRegistry(){
   add(classes+prog+'\\shell\\open\\command','','"{app}\\'+windowsDocumentExecutable(f.extension)+'" "%1"',owned);
   add(classes+ext+'\\OpenWithProgids',prog,'','uninsdeletevalue uninsdeletekeyifempty');
   add(classes+exe+'\\SupportedTypes',ext,'',owned);
+  const handler=windowsDocumentExecutable(f.extension);
+  if(handler!=='EX Office.exe'){
+   const native=classes+'Applications\\'+handler;
+   add(native+'\\SupportedTypes',ext,'',owned);
+  }
   add(windowsCapabilities+'\\FileAssociations',ext,prog,owned);
+ }
+ // Each executable is a separate Open With application, not an Electron
+ // executable with the suite's friendly name.
+ for(const [name,brand] of [['EX DOC','doc-ex'],['EX XLS','xls-ex'],['EX PPT','ppt-ex']]){
+  const native=classes+'Applications\\'+name+'.exe';
+  add(native,'FriendlyAppName',name,owned);
+  add(native+'\\DefaultIcon','','{app}\\resources\\app\\dist\\desktop\\branding\\'+brand+'.ico,0',owned);
+  add(native+'\\shell\\open\\command','','"{app}\\'+name+'.exe" "%1"',owned);
  }
  // Inno's private root keys may be removed as a whole; never delete an
  // extension's shared association key. Uninstall cleanup is scoped.

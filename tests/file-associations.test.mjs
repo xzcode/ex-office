@@ -23,3 +23,14 @@ test('M7.5 all eight types have consistent alternative native handler declaratio
 });
 
 test('Office documents use distinct component icons',()=>{const win=windowsRegistry(),mac=macDocumentDeclarations();for(const name of ['doc-ex','xls-ex','ppt-ex']){assert.ok(win.includes(name+'.ico'));assert.ok(mac.CFBundleDocumentTypes.includes(name+'.icns'));}});
+
+test('Windows Open With names use dedicated editor brands without forcing defaults',()=>{
+ const win=windowsRegistry();
+ for(const [name,brand,exts] of [['EX DOC','doc-ex',['doc','docx']],['EX XLS','xls-ex',['xls','xlsx']],['EX PPT','ppt-ex',['ppt','pptx']]]){
+  const key='Software\\Classes\\Applications\\'+name+'.exe';
+  assert.ok(win.includes('Subkey: "'+key+'"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "'+name+'"'));
+  assert.ok(win.includes('Subkey: "'+key+'\\DefaultIcon"'));
+  for(const ext of exts)assert.ok(win.includes('Subkey: "'+key+'\\SupportedTypes"; ValueType: string; ValueName: ".'+ext+'"'));
+ }
+ assert.doesNotMatch(win,/UserChoice/);
+});

@@ -58,8 +58,35 @@ export async function verifyM27Sheets(page){
  await go('A'+end);await page.waitForFunction(end=>document.querySelector('[data-address="A'+end+'"]')?.textContent==='7',end);
  await page.locator('#undo').click();await go('A'+end);await page.waitForFunction(end=>document.querySelector('[data-address="A'+end+'"]')?.textContent==='',end);
  await page.locator('#redo').click();await go('A'+end);await page.waitForFunction(end=>document.querySelector('[data-address="A'+end+'"]')?.textContent==='7',end);
- await go('A1');await scroll.press('Shift+F10');const menu=page.locator('.office-context-menu');
+ await go('A1');const menu=page.locator('.office-context-menu');
+ // Native scrolling changes offsets now and delivers scroll later. Open the
+ // menu in the same task, then await that real event rather than sleeping.
+ const queuedScroll=await scroll.evaluate(async node=>{
+  const before=node.scrollTop;
+  const scrolled=new Promise(resolve=>node.addEventListener('scroll',event=>resolve(event.isTrusted),{once:true}));
+  node.scrollTop=before+24;
+  if(node.scrollTop===before)throw new Error('Expected a real worksheet scroll');
+  node.focus({preventScroll:true});
+  node.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',code:'F10',shiftKey:true,bubbles:true,cancelable:true}));
+  const opened=document.querySelector('.office-context-menu'),visibleImmediately=!!opened&&opened.getBoundingClientRect().height>0;
+  const trustedScroll=await scrolled;
+  return {visibleImmediately,trustedScroll,visibleAfterScroll:!!opened?.isConnected&&opened.getBoundingClientRect().height>0};
+ });
+ assert.deepEqual(queuedScroll,{visibleImmediately:true,trustedScroll:true,visibleAfterScroll:true},'A queued navigation scroll must not dismiss the newly opened context menu');
  await menu.waitFor({state:'visible'});assert.equal(await menu.locator('.office-context-quick-command').count(),3);
+ // A genuinely subsequent scroll still dismisses the open context menu.
+ const subsequentScroll=await scroll.evaluate(async node=>{
+  const opened=document.querySelector('.office-context-menu'),before=node.scrollTop;
+  if(!opened)throw new Error('Expected the open context menu');
+  const scrolled=new Promise(resolve=>node.addEventListener('scroll',event=>resolve(event.isTrusted),{once:true}));
+  node.scrollTop=before+24;
+  if(node.scrollTop===before)throw new Error('Expected a subsequent worksheet scroll');
+  const trustedScroll=await scrolled;
+  return {trustedScroll,menuConnected:opened.isConnected};
+ });
+ assert.deepEqual(subsequentScroll,{trustedScroll:true,menuConnected:false},'A subsequent scroll must dismiss the context menu');
+ await menu.waitFor({state:'hidden'});
+ await scroll.press('Shift+F10');await menu.waitFor({state:'visible'});
  await menu.locator('button:not(:disabled)').first().press('Escape');await menu.waitFor({state:'hidden'});
  await tabs.filter({hasText:'M17 Copy'}).click();
  return {sheetName,end};

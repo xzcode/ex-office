@@ -282,8 +282,8 @@
 #office-titlebar .titlebar-file-actions button.office-command-icon{width:30px;background:transparent;border-color:transparent}
 #office-titlebar .titlebar-file-actions button:hover{background:var(--accent-soft)}
 #office-titlebar .titlebar-file-actions .titlebar-open{background:var(--surface)}
-#app.office-editor-shell .brand>span{display:none}
-#app.office-editor-shell #office-titlebar .brand{padding:0}
+#app.office-editor-shell #office-titlebar .brand>span{display:inline;font-size:14px;letter-spacing:0;white-space:nowrap}
+#app.office-editor-shell #office-titlebar .brand{padding:0 3px;gap:6px}
 #app.office-editor-shell #office-titlebar .tablist{flex:0 1 auto;max-width:65%}
 #app.office-editor-shell #office-titlebar .titlebar-drag-space{flex:1 1 32px;min-width:18px}
 #app.office-editor-shell #office-titlebar .stage-pill{display:none}

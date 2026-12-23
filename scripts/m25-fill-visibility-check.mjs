@@ -30,7 +30,19 @@ export async function verifyM25Sheets(page){
  await go('E5');assert.equal(await cell('E6').textContent(),'7');
  await drag('E5','E6');
  const dialog=page.locator('#sheet-fill-overwrite-dialog');await dialog.waitFor({state:'visible'});
- await page.locator('#sheet-fill-overwrite-cancel').click();await dialog.waitFor({state:'hidden'});
+ // Closing a dialog hides it synchronously but dispatches close later. A
+ // queued focus restoration must not steal a subsequent address-field focus.
+ const cancelFocus=await page.evaluate(async()=>{
+  const dialog=document.querySelector('#sheet-fill-overwrite-dialog'),cancel=document.querySelector('#sheet-fill-overwrite-cancel'),address=document.querySelector('#sheets-address');
+  if(!(dialog instanceof HTMLDialogElement)||!(cancel instanceof HTMLButtonElement)||!(address instanceof HTMLInputElement))throw new Error('Expected live fill-overwrite dialog and address input');
+  const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+  cancel.click();address.focus({preventScroll:true});
+  const immediate=document.activeElement?.id;
+  await closed;
+  return {immediate,afterClose:document.activeElement?.id,dialogConnected:dialog.isConnected};
+ });
+ assert.deepEqual(cancelFocus,{immediate:'sheets-address',afterClose:'sheets-address',dialogConnected:false},'Dialog close must preserve the user’s subsequent focus');
+ await dialog.waitFor({state:'hidden'});
  assert.equal(await cell('E6').textContent(),'7');
  await drag('E5','E6');await dialog.waitFor({state:'visible'});
  await page.locator('#sheet-fill-overwrite-confirm').click();await dialog.waitFor({state:'hidden'});

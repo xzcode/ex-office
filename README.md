@@ -10,15 +10,15 @@ EX Office is written in TypeScript and runs as a desktop application. Its origin
 
 ## Download
 
-The latest published development preview is **[v0.1.0-dev.8](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.8)**.
+The latest published development preview is **[v0.1.0-dev.9](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.9)**.
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-win32-x64-setup.exe) |
-| macOS Apple Silicon | [Download DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-darwin-arm64.dmg) |
-| Linux x64 | [Download DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-linux-x64.deb) |
+| Windows x64 | [Download EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-win32-x64-setup.exe) |
+| macOS Apple Silicon | [Download DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-darwin-arm64.dmg) |
+| Linux x64 | [Download DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-linux-x64.deb) |
 
-See [all releases](https://github.com/xzcode/ex-office/releases), [SHA-256 checksums](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/SHA256SUMS), and the [released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8).
+See [all releases](https://github.com/xzcode/ex-office/releases), [SHA-256 checksums](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/SHA256SUMS), and the [released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.9).
 
 This is a development preview, not a production release. The Windows installer is unsigned; the macOS application uses ad-hoc signing and is not notarized. Keep system security protections enabled and back up important documents.
 
@@ -49,7 +49,7 @@ EX Office uses editable-first import for eligible modern DOCX/XLSX/PPTX document
 - **M11–M15 (integrated candidate):** additional XLSX formulas/statistics and chart conversion, editable PPTX layout presets/transitions, shared command search, sparse calculation optimization and source-correlated release gates. See [exact scope and remaining production blockers](docs/M11-M15-INTEGRATED-CANDIDATE.md). Not in published dev.8; formal release readiness is not achieved.
 - **Formal release:** not yet certified; advanced Office structures, broader legacy-format coverage, reference Office fidelity, performance, signing, printing, physical IME and human localization review remain open.
 
-See the [M7 exit report](docs/M7-EXIT.md), [M8 editable import](docs/M8-EDITABLE-IMPORT.md), [M8 source overlay](docs/M8-SOURCE-OVERLAY.md) and [exact released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8). The current master documentation may be newer than the published installer source.
+See the [M7 exit report](docs/M7-EXIT.md), [M8 editable import](docs/M8-EDITABLE-IMPORT.md), [M8 source overlay](docs/M8-SOURCE-OVERLAY.md) and [exact released source](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.9). The current master documentation may be newer than the published installer source.
 
 ## Build from source
 
