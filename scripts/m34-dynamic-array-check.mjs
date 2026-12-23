@@ -56,6 +56,23 @@ export async function verifyM34DynamicArrays(page){
  await type('AA10','=MAKEARRAY(2,2,LAMBDA(rr,cc,rr*cc))');await go('AB11');await values({AA10:'1',AB10:'2',AA11:'2',AB11:'4'});
  await type('AA13','=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))');await go('AB14');await values({AA13:'1',AB13:'3',AA14:'5',AB14:'9'});
  await type('AC13','=BYROW(AA13#,LAMBDA(items,SUM(items)))');await go('AC14');await values({AC13:'4',AC14:'14'});
+ // M37: category discovery, financial arguments and worker/native scalar calculation.
+ await go('AA16');await page.locator('#sheets-insert-function').click();await dialog.waitFor({state:'visible'});
+ await page.locator('#sheets-function-category').selectOption('financial');
+ await page.locator('#sheets-function-search').fill('PMT');
+ await page.locator('#sheets-function-list').selectOption('PMT');
+ await page.locator('#sheets-function-insert').click();
+ await page.locator('#sheets-function-arg-0').fill('0');
+ await page.locator('#sheets-function-arg-1').fill('4');
+ await page.locator('#sheets-function-arg-2').fill('100');
+ await page.waitForFunction(()=>document.getElementById('sheets-function-result')?.dataset.state==='valid'&&document.getElementById('sheets-function-result')?.textContent==='-25');
+ await apply.click();await dialog.waitFor({state:'hidden'});await values({AA16:'-25'});
+ await type('AB16','=DEC2BIN(10,5)');await values({AB16:'01010'});
+ await type('AC16','=PERCENTILE.INC(AA1#,0.5)');await values({AC16:'2.5'});
+ await type('AD16','=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))');await values({AD16:'5'});
+ await type('AE16','=BITOR(6,1)');await values({AE16:'7'});
+ await type('AA17','=IRR({-100;110})');await values({AA17:'0.1'});
+ await type('AB17','=GCD(24,36)');await values({AB17:'12'});
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
 }
 
@@ -68,7 +85,10 @@ export function verifySavedM34DynamicArrays(document){
   '5:29':'=XLOOKUP(3,AA1:AA2,AB1:AB2,"",0,2)',
   '7:27':'=TAKE(SEQUENCE(3,2),-2)','7:29':'=MAP(AA7#,LAMBDA(x,x*2))',
   '7:31':'=REDUCE(0,AC7#,LAMBDA(acc,item,acc+item))','10:27':'=MAKEARRAY(2,2,LAMBDA(rr,cc,rr*cc))',
-  '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))'
+  '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))',
+  '16:27':'=PMT(0,4,100)','16:28':'=DEC2BIN(10,5)','16:29':'=PERCENTILE.INC(AA1#,0.5)',
+  '16:30':'=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))','16:31':'=BITOR(6,1)',
+  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }

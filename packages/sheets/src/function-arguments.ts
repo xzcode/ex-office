@@ -67,6 +67,7 @@ function schemaFromInfo(info:FormulaFunctionInfo):FunctionArgumentSchema{
  if(name==='LET')return{name,fixed:[],repeat:{names:['name#','name_value#'],minimumGroups:1},tail:'calculation',maximum:253};
  if(name==='LAMBDA')return{name,fixed:[],repeat:{names:['[parameter#]'],minimumGroups:0},tail:'calculation',maximum:254};
  if(name==='SWITCH')return{name,fixed:['expression'],repeat:{names:['value#','result#'],minimumGroups:1},tail:'[default]',maximum:255};
+ if(name==='NPV')return{name,fixed:['rate'],repeat:{names:['value#'],minimumGroups:1},maximum:255};
  if(name==='MAP')return{name,fixed:[],repeat:{names:['array#'],minimumGroups:1},tail:'lambda',maximum:255};
  if(name==='CHOOSECOLS'||name==='CHOOSEROWS')return{name,fixed:['array'],repeat:{names:[name==='CHOOSECOLS'?'col_num#':'row_num#'],minimumGroups:1},maximum:255};
  if(name==='SORTBY')return{name,fixed:['array'],repeat:{names:['by_array#','[sort_order#]'],minimumGroups:1},maximum:255};
@@ -86,6 +87,7 @@ export function functionArgumentSchema(name:string):FunctionArgumentSchema|undef
 const optional=(name:string)=>name.startsWith('[');
 const clean=(name:string)=>name.replace(/[\[\]]/g,'');
 const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>={
+ PMT:{fv:'0',type:'0'},PV:{fv:'0',type:'0'},FV:{pv:'0',type:'0'},NPER:{fv:'0',type:'0'},IPMT:{fv:'0',type:'0'},PPMT:{fv:'0',type:'0'},IRR:{guess:'0.1'},LOG:{base:'10'},WEEKNUM:{return_type:'1'},RANK:{order:'0'},'RANK.EQ':{order:'0'},'RANK.AVG':{order:'0'},
  TOCOL:{ignore:'0',scan_by_column:'FALSE'},TOROW:{ignore:'0',scan_by_column:'FALSE'},
  SEQUENCE:{rows:'1',columns:'1',start:'1',step:'1'},SORT:{sort_index:'1',sort_order:'1',by_col:'FALSE'},UNIQUE:{by_col:'FALSE',exactly_once:'FALSE'},
  XLOOKUP:{match_mode:'0',search_mode:'1'},XMATCH:{match_mode:'0',search_mode:'1'},MATCH:{match_type:'1'},
@@ -94,7 +96,8 @@ const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>=
 function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(functionName==='LET'&&/^name\d+$/.test(name)||functionName==='LAMBDA'&&/^parameter\d+$/.test(name))return'name';
  if(name==='calculation'||name==='lambda')return'expression';
- if(name==='vector')return'range-array';
+ if(['vector','values','ref','holidays','known_y','known_x'].includes(name))return'range-array';
+ if(['rate','nper','pmt','pv','fv','per','cost','salvage','life','type','guess','places','order','quart','shift_amount','base','x_num','y_num','numerator','denominator','nominal_rate','effect_rate','npery','number_chosen'].includes(name))return'number';
  if(name==='scan_by_column')return'logical';
  if(name==='ignore'||name==='wrap_count'||/^(?:col|row)_num\d+$/.test(name))return'number';
  if(/(?:^|_)array\d*$/.test(name)||/range\d*$/.test(name)||name==='include')return'range-array';

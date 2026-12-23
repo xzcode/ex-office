@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import {isSupportedFunction,canonicalFunctionName} from './formula.js';
+import {M37_FUNCTIONS} from './m37-catalog.js';
 
-export type FormulaFunctionCategory='math'|'statistical'|'logical'|'lookup'|'text'|'information'|'date';
+export type FormulaFunctionCategory='math'|'statistical'|'logical'|'lookup'|'text'|'information'|'date'|'financial'|'engineering';
 export type FormulaFunctionScope='scalar-range'|'lookup-search'|'date-serial'|'dynamic-array'|'lexical';
 /** Identifiers and examples are formula syntax, deliberately independent of UI locale. */
 export interface FormulaFunctionInfo {
@@ -135,8 +136,8 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['BYCOL','logical','array, lambda','=BYCOL(A1:C3,LAMBDA(items,MAX(items)))','lexical'],
  ['MAKEARRAY','logical','rows, columns, lambda','=MAKEARRAY(3,3,LAMBDA(rr,cc,rr*cc))','lexical']
 ];
-export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze(rows.map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
-export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date']);
+export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze([...rows,...M37_FUNCTIONS.map(f=>[f.name,f.category,f.parameters,f.example,f.category==='date'?'date-serial':'scalar-range'] as const)].map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
+export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date','financial','engineering']);
 export function formulaFunctionInfo(name:string):FormulaFunctionInfo|undefined{return FORMULA_FUNCTION_CATALOG.find(f=>f.name===canonicalFunctionName(name)&&isSupportedFunction(f.name));}
 /** Only implemented entries are offered; metadata is not proof of full Excel parity. */
 export function availableFormulaFunctions():readonly FormulaFunctionInfo[]{return FORMULA_FUNCTION_CATALOG.filter(f=>isSupportedFunction(f.name));}

@@ -14,7 +14,8 @@ export const BIFF8_FUNCTION_IDS:Readonly<Record<string,number>>=Object.freeze({
  ISERR:126,ISTEXT:127,ISNUMBER:128,ISBLANK:129,T:130,N:131,COUNTA:169,PRODUCT:183,
  ISNONTEXT:190,STDEVP:193,VARP:194,TRUNC:197,ISLOGICAL:198,ROUNDUP:212,ROUNDDOWN:213,
  MEDIAN:227,SUMPRODUCT:228,'ERROR.TYPE':261,LARGE:325,SMALL:326,CONCATENATE:336,
- POWER:337,SUMIF:345,COUNTIF:346,COUNTBLANK:347
+ POWER:337,SUMIF:345,COUNTIF:346,COUNTBLANK:347,
+ NPV:11,SIN:15,COS:16,TAN:17,ATAN:18,PI:19,EXP:21,LN:22,LOG10:23,PV:56,FV:57,NPER:58,PMT:59,IRR:62,ATAN2:97,ASIN:98,ACOS:99,LOG:109,SLN:142,SYD:143,IPMT:167,PPMT:168,FACT:184,RANK:216,SINH:229,COSH:230,TANH:231,AVEDEV:269,COMBIN:276,CORREL:307,COVAR:308,FORECAST:309,INTERCEPT:311,PEARSON:312,RSQ:313,SLOPE:315,DEVSQ:318,SUMSQ:321,QUARTILE:327,PERCENTILE:328,RADIANS:342,DEGREES:343
 });
 /** Fixed functions use PtgFunc, variable functions use PtgFuncVar. */
 export const BIFF8_FIXED_FUNCTION_ARITY:Readonly<Record<string,number>>=Object.freeze({
@@ -22,7 +23,8 @@ export const BIFF8_FIXED_FUNCTION_ARITY:Readonly<Record<string,number>>=Object.f
  TRUE:0,FALSE:0,NOT:1,MOD:2,DATE:3,TIME:3,DAY:1,MONTH:1,YEAR:1,HOUR:1,MINUTE:1,SECOND:1,
  TYPE:1,LOWER:1,UPPER:1,EXACT:2,TRIM:1,REPLACE:4,ISERR:1,ISTEXT:1,ISNUMBER:1,
  ISBLANK:1,T:1,N:1,ISNONTEXT:1,ISLOGICAL:1,ROUNDUP:2,ROUNDDOWN:2,'ERROR.TYPE':1,
- LARGE:2,SMALL:2,POWER:2,COUNTIF:2,COUNTBLANK:1
+ LARGE:2,SMALL:2,POWER:2,COUNTIF:2,COUNTBLANK:1,
+ SIN:1,COS:1,TAN:1,ATAN:1,PI:0,EXP:1,LN:1,LOG10:1,ATAN2:2,ASIN:1,ACOS:1,SLN:3,SYD:4,FACT:1,SINH:1,COSH:1,TANH:1,COMBIN:2,CORREL:2,COVAR:2,FORECAST:3,INTERCEPT:2,PEARSON:2,RSQ:2,SLOPE:2,QUARTILE:2,PERCENTILE:2,RADIANS:1,DEGREES:1
 });
 /** Variable calls still have function-specific limits. IF is restricted to
  * the two-/three-argument forms implemented by our worksheet calculator. */
@@ -31,16 +33,19 @@ export const BIFF8_VARIABLE_FUNCTION_ARITY:Readonly<Record<string,readonly [numb
  INDEX:[2,4],AND:[1,30],OR:[1,30],VAR:[1,30],MATCH:[2,3],WEEKDAY:[1,2],SEARCH:[2,3],
  CHOOSE:[2,30],HLOOKUP:[3,4],VLOOKUP:[3,4],LEFT:[1,2],RIGHT:[1,2],SUBSTITUTE:[3,4],
  FIND:[2,3],COUNTA:[1,30],PRODUCT:[1,30],STDEVP:[1,30],VARP:[1,30],TRUNC:[1,2],
- MEDIAN:[1,30],SUMPRODUCT:[1,30],CONCATENATE:[1,30],SUMIF:[2,3]
+ MEDIAN:[1,30],SUMPRODUCT:[1,30],CONCATENATE:[1,30],SUMIF:[2,3],
+ NPV:[2,30],PV:[3,5],FV:[3,5],NPER:[3,5],PMT:[3,5],IRR:[1,2],LOG:[1,2],IPMT:[4,6],PPMT:[4,6],RANK:[2,3],AVEDEV:[1,30],DEVSQ:[1,30],SUMSQ:[1,30]
 });
 
 export type Biff8ArgumentKind='value'|'reference'|'reference-or-value'|'array';
-const allReferenceOrValue=new Set(['COUNT','SUM','AVERAGE','MIN','MAX','STDEV','AND','OR','VAR','COUNTA','PRODUCT','STDEVP','VARP','MEDIAN']);
+const allReferenceOrValue=new Set(['COUNT','SUM','AVERAGE','MIN','MAX','STDEV','AND','OR','VAR','COUNTA','PRODUCT','STDEVP','VARP','MEDIAN','AVEDEV','DEVSQ','SUMSQ']);
 /** Ftab ref/val requirements, with the implemented SUMPRODUCT rectangle
  * profile represented as array-class refs. The writer must validate the
  * expression at every position, including branches not currently evaluated. */
 export function biff8ArgumentKind(name:string,index:number):Biff8ArgumentKind{
- if(name==='SUMPRODUCT')return 'array';
+ if(name==='SUMPRODUCT'||['CORREL','COVAR','INTERCEPT','PEARSON','RSQ','SLOPE'].includes(name)||name==='FORECAST'&&index>0)return 'array';
+ if(name==='IRR'&&index===0||['QUARTILE','PERCENTILE'].includes(name)&&index===0||name==='RANK'&&index===1)return 'reference';
+ if(name==='NPV'&&index>0)return 'reference-or-value';
  if(name==='COUNTBLANK'||name==='COUNTIF'&&index===0||name==='SUMIF'&&(index===0||index===2))return 'reference';
  if(allReferenceOrValue.has(name)||name==='IF'&&index>0||name==='CHOOSE'&&index>0||
    ['INDEX','LARGE','SMALL'].includes(name)&&index===0||name==='MATCH'&&index>0||
