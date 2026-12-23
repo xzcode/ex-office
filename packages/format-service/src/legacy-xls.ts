@@ -152,7 +152,7 @@ function styleTables(doc:WorkbookSnapshot){
 function cache(v:CalculatedValue):{result:Uint8Array;extra:Uint8Array[]}{if(v.kind==='number')return {result:w64(v.value),extra:[]};const type=v.kind==='string'?0:v.kind==='boolean'?1:v.kind==='error'?2:3;return {result:Uint8Array.of(type,0,v.kind==='boolean'?Number(v.value):v.kind==='error'?errorCode(v.value):0,0,0,0,255,255),extra:v.kind==='string'?[rec(0x207,text(v.value))]:[]};}
 function workbook(input:WorkbookSnapshot,legacyEncoding=false):Uint8Array{
   const d=validateDocument(input);ok(d.kind==='sheets'&&d.sheets.length>0&&d.sheets.length<=128,'Workbook sheet limit');
-  ok(!Object.keys(d.styles).length&&!Object.keys(d.resources).length&&!d.namedCellStyles,'Named styles/resources outside BIFF8 profile');
+  ok(!Object.keys(d.styles).length&&!Object.keys(d.resources).length&&!d.namedCellStyles&&!d.definedNames?.length,'Defined names, named styles/resources outside BIFF8 profile');
   const names=d.sheets.map(s=>s.name),styles=styleTables(d),calc=new WorkbookCalculator().calculate(d,{maxSteps:5_000_000,maxRows:65536,maxColumns:256});
   const strings:string[]=[],sstIndex=new Map<string,number>();let totalStrings=0,totalCells=0;
   const stringIndex=(s:string)=>{totalStrings++;let i=sstIndex.get(s);if(i===undefined){i=strings.length;strings.push(s);sstIndex.set(s,i);}return i;};

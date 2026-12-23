@@ -585,3 +585,10 @@ body{-webkit-user-select:none;user-select:none}
 .sheets-cell.sheet-spill-right{border-right:2px solid var(--accent,#3375d7)!important}
 .sheets-formula-spill{color:var(--muted,#697586)!important}
 .sheets-picking-formula-range .sheets-cell{cursor:crosshair}
+
+/* M38: native worksheet Name Manager. */
+.sheet-name-manager {width:min(620px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto;}
+.sheet-name-manager label {display:grid;grid-template-columns:minmax(105px,0.9fr) minmax(0,2fr);gap:12px;align-items:center;margin:8px 0;}
+.sheet-name-manager label > input,.sheet-name-manager label > select,.sheet-name-manager textarea {width:100%;box-sizing:border-box;min-width:0;}
+.sheet-name-manager textarea {resize:vertical;font:inherit;}
+.sheet-name-manager-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px;}

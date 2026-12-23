@@ -73,12 +73,34 @@ export async function verifyM34DynamicArrays(page){
  await type('AE16','=BITOR(6,1)');await values({AE16:'7'});
  await type('AA17','=IRR({-100;110})');await values({AA17:'0.1'});
  await type('AB17','=GCD(24,36)');await values({AB17:'12'});
+ // M38: create an absolute named range, call and rename a workbook LAMBDA.
+ const names=page.locator('#sheet-name-manager-dialog');
+ const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
+ const saveName=async()=>{await page.locator('#sheet-defined-name-apply').click();await names.waitFor({state:'detached'});};
+ await go('AA1:AA2');await openNames();
+ await page.locator('#sheet-defined-name').fill('M38Numbers');
+ assert.match(await page.locator('#sheet-defined-name-source').inputValue(),/!\$AA\$1:\$AA\$2$/);
+ await saveName();
+ await type('AA19','=SUM(M38Numbers)');await values({AA19:'4'});
+ await openNames();await page.locator('#sheet-defined-name-new').click();
+ await page.locator('#sheet-defined-name').fill('M38Triple');
+ await page.locator('#sheet-defined-name-source').fill('=LAMBDA(x,x*3)');
+ await page.locator('#sheet-defined-name-comment').fill('Reusable triple');
+ await saveName();
+ await type('AB19','=M38Triple(4)');await values({AB19:'12'});
+ await openNames();await page.locator('#sheet-defined-name-list').selectOption('1');
+ assert.match(await page.locator('#sheet-defined-name-usage').textContent(),/1/);
+ await page.locator('#sheet-defined-name').fill('M38TripleRenamed');await saveName();
+ await go('AB19');assert.equal(await formula.inputValue(),'=M38TRIPLERENAMED(4)');await values({AB19:'12'});
+
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
 }
 
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ assert.ok(document.definedNames?.some(d=>d.name==='M38Numbers'&&d.source.includes('$AA$1:$AA$2')));
+ assert.deepEqual(document.definedNames?.find(d=>d.name==='M38TripleRenamed'),{name:'M38TripleRenamed',source:'=LAMBDA(x,x*3)',comment:'Reusable triple'});
  for(const [key,source] of Object.entries({
   '1:27':'=SEQUENCE(2,2)','4:27':'=SEQUENCE(2,2,10)','1:29':'=SUM(AA1#)',
   '3:29':'=LET(total,SUM(AA1#),total*2)','4:29':'=LAMBDA(amount,amount+1)(5)',
@@ -88,7 +110,7 @@ export function verifySavedM34DynamicArrays(document){
   '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))',
   '16:27':'=PMT(0,4,100)','16:28':'=DEC2BIN(10,5)','16:29':'=PERCENTILE.INC(AA1#,0.5)',
   '16:30':'=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))','16:31':'=BITOR(6,1)',
-  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)'
+  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }

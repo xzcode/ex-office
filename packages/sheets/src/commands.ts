@@ -122,12 +122,14 @@ function setSheets(snapshot:DocumentSnapshot, sheets:Sheet[]):DocumentCommand {
   return edit(snapshot, [{ op: "set", path: ["sheets"], value: sheets }]);
 }
 export function renameSheet(snapshot:DocumentSnapshot, sheetId:string, name:string):DocumentCommand {
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const index = sheetIndex(snapshot, sheetId), old = book(snapshot).sheets[index].name.toLowerCase();
   const sheets = rewrite(book(snapshot).sheets, (ast) => transform(ast, (r) => r.sheet?.toLowerCase() === old ? { ...r, sheet: name } : r));
   sheets[index].name = name;
   return setSheets(snapshot, sheets);
 }
 export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, index?:number):DocumentCommand {
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const document2 = book(snapshot);
   const sheets = rewrite(document2.sheets, (ast) => ast);
   let next = 1;
@@ -142,6 +144,7 @@ export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, ind
  * references stay local; explicit self references are retargeted to the copy.
  * Workbook-wide table IDs/names are allocated instead of duplicated. */
 export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:string,id:string):DocumentCommand{
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
  const d=book(snapshot),index=sheetIndex(snapshot,sheetId),source=d.sheets[index]!;
  assertId(id);assert(d.sheets.length<128&&!d.sheets.some(s=>s.id===id||s.name.toLowerCase()===name.toLowerCase()),'invalid','Duplicate worksheet identity or sheet count limit');
  const copy=cloneData(source) as Sheet;copy.id=id;copy.name=name;
@@ -161,6 +164,7 @@ export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:str
  return edit(snapshot,[{op:'splice',path:['sheets'],index:index+1,deleteCount:0,items:[copy]}]);
 }
 export function deleteSheet(snapshot:DocumentSnapshot, sheetId:string):DocumentCommand {
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const document2 = book(snapshot), index = sheetIndex(snapshot, sheetId);
   assert(document2.sheets.length > 1, "invalid", "A workbook must retain one sheet");
   const old = document2.sheets[index].name.toLowerCase();
@@ -168,6 +172,7 @@ export function deleteSheet(snapshot:DocumentSnapshot, sheetId:string):DocumentC
   return setSheets(snapshot, sheets);
 }
 export function moveSheet(snapshot:DocumentSnapshot, sheetId:string, index:number):DocumentCommand {
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const previous = sheetIndex(snapshot, sheetId), sheets = rewrite(book(snapshot).sheets, (ast) => ast);
   assert(Number.isInteger(index) && index >= 0 && index < sheets.length, "invalid", "Invalid sheet order");
   const [sheet] = sheets.splice(previous, 1);
@@ -184,6 +189,7 @@ function shiftInterval(first:number, last:number, start:number, count:number, re
   return a <= b ? [a, b] : void 0;
 }
 function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start:number, count:number, removing:boolean):DocumentCommand {
+  assert(!book(snapshot).definedNames?.length,'unsupported','Defined names must be rebased before structural worksheet edits');
   const index = sheetIndex(snapshot, sheetId), target = book(snapshot).sheets[index], dimension = axis === "rows" ? "row" : "column", size = axis === "rows" ? "rowCount" : "columnCount", maximum = axis === "rows" ? 1048576 : 16384;
   assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");

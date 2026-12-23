@@ -1,3 +1,4 @@
+import {resolveDefinedName,definedNameKey,validateDefinedNameProfile,type DefinedName} from './defined-names.js';
 /**
  * SHT-03 / SHT-04: reconstructed from the archived M3 recalculation worker.
  * Input must be an immutable workbook snapshot. All results are derived state,
@@ -21,6 +22,7 @@ export type WorkbookSnapshot = Extract<DocumentSnapshot['document'], {kind:'shee
  * Formatting, rich-text runs, charts, row geometry and resources do not
  * need to cross the worker boundary. Full model snapshots remain accepted. */
 export interface CalculationWorkbook {
+  readonly definedNames?:readonly DefinedName[];
  readonly kind:'sheets';
  readonly documentId:string;
  readonly dateSystem?:'1900'|'1904';
@@ -78,7 +80,7 @@ interface IndexedCell { key: string; row: number; column: number }
 interface Rectangle { sheetId: string; row1: number; row2: number; column1: number; column2: number; owner: string }
 interface RangeTree { center: number; crossing: Rectangle[]; left?: RangeTree; right?: RangeTree }
 interface PendingValue { kind: 'pending'; reason: CalculationReason; state: 'stale' | 'unsupported' }
-interface LambdaValue {kind:'lambda-value';parameters:readonly string[];body:FormulaNode;environment:Environment}
+interface LambdaValue {sheetId:string;kind:'lambda-value';parameters:readonly string[];body:FormulaNode;environment:Environment}
 interface Binding {value?:EvaluationValue;read?:()=>EvaluationValue;reading?:boolean}
 type Environment=ReadonlyMap<string,Binding>;
 type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle} | ArrayValue | LambdaValue;
@@ -364,7 +366,9 @@ export class WorkbookCalculator {
     tick();
     const sheets = new Map(document.sheets.map((sheet) => [sheet.id, sheet]));
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
-    const structureChanged = !this.#previous || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
+    validateDefinedNameProfile(document);
+    const namedWorkbook=!!document.definedNames?.length;
+    const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
     const changed = new Set<string>();
     const formulaEntries = new Map<string, FormulaEntry>();
     const parsed = new Map<string, ParsedCell>(), sheetIndexes = new Map<string, SheetIndexState>();
@@ -474,7 +478,7 @@ export class WorkbookCalculator {
       tick();
       if (!dirty.has(owner)) { dirty.add(owner); queue.push(owner); }
     }
-    const dynamicWorkbook=[...parsed.values()].some(item=>!!item.ast&&formulaMayReturnArray(item.ast))||[...this.#results.values()].some(cell=>!!cell.spill);
+    const dynamicWorkbook=namedWorkbook||[...parsed.values()].some(item=>!!item.ast&&formulaMayReturnArray(item.ast))||[...this.#results.values()].some(cell=>!!cell.spill);
     // Spill extents are data-dependent. Until all participating dependencies
     // have a stable derived coordinate index, recalculate this profile as a
     // unit. Scalar-only workbooks retain the existing sparse dirty graph.
@@ -580,7 +584,7 @@ export class WorkbookCalculator {
       try{
         const scope=new Map(callee.environment);
         for(let i=0;i<args.length;i++){tick();const value=args[i]!;if(value.kind==='pending')return value;scope.set(callee.parameters[i]!,{value});}
-        return evaluate(callee.body,sheetId,owner,depth+1,scope);
+        return evaluate(callee.body,callee.sheetId,owner,depth+1,scope);
       }finally{lambdaDepth--;}
     };
     const callLambda=(callee:EvaluationValue,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
@@ -594,7 +598,7 @@ export class WorkbookCalculator {
           if(value.kind==='pending')return value;
           scope.set(callee.parameters[i]!,{value});
         }
-        return evaluate(callee.body,sheetId,owner,depth+1,scope);
+        return evaluate(callee.body,callee.sheetId,owner,depth+1,scope);
       }finally{lambdaDepth--;}
     };
     // Keep the extended family out of the recursive evaluator's large stack frame.
@@ -639,12 +643,29 @@ export class WorkbookCalculator {
       return finish(evaluateM37Range(name,inputs,document.dateSystem??'1900',tick));
     };
     const liftedFunctions=new Set(['ABS','ROUND','NOT','INT','MOD','ROUNDUP','ROUNDDOWN','TRUNC','SIGN','SQRT','POWER','LEN','LEFT','RIGHT','MID','UPPER','LOWER','TRIM','EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT','ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT','N','T','ERROR.TYPE','ISEVEN','ISODD','IFS','SWITCH',...DATE_FUNCTIONS]);
+    const nameAsts=new Map<string,FormulaNode>();
+    const activeNames=new Set<string>();
+    const namedLambdaCall=(ast:FormulaNode,sheetId:string):boolean=>{
+      if(ast.kind!=='call'||ast.explicitBuiltin)return false;
+      const d=resolveDefinedName(document,ast.name,sheetId);if(!d)return false;
+      let body=nameAsts.get(definedNameKey(d));if(!body){body=parseFormula(d.source);nameAsts.set(definedNameKey(d),body);}
+      return body.kind==='call'&&canonicalFunctionName(body.name)==='LAMBDA';
+    };
+    const evaluateDefined=(d:DefinedName,owner:string,depth:number):EvaluationValue=>{
+      tick();assert(depth<=maxDepth,'limit','Defined name depth exceeded');
+      const key=definedNameKey(d);
+      if(activeNames.has(key))return error('#REF!');
+      let ast=nameAsts.get(key);if(!ast){ast=parseFormula(d.source,{cancellation:options.cancellation});nameAsts.set(key,ast);}
+      activeNames.add(key);
+      try{return evaluate(ast,d.sheetId??'',owner,depth+1,emptyEnvironment);}
+      finally{activeNames.delete(key);}
+    };
     const evaluate = (node: FormulaNode, sheetId: string, owner: string, depth: number, environment:Environment=emptyEnvironment, noLift=false): EvaluationValue => {
       tick();
       assert(depth <= maxDepth, "limit", "Formula evaluation depth exceeded");
       if (node.kind === "number" || node.kind === "string" || node.kind === "boolean" || node.kind === "error") return node;
       if (node.kind === "missing") return num(0);
-      if(node.kind==='name'){const binding=environment.get(formulaLocalName(node.name));return binding?readBinding(binding):pending('unsupported-syntax','unsupported');}
+      if(node.kind==='name'){const binding=environment.get(formulaLocalName(node.name));if(binding)return readBinding(binding);const d=resolveDefinedName(document,node.name,sheetId);return d?evaluateDefined(d,owner,depth+1):pending('unsupported-syntax','unsupported');}
       if(node.kind==='invoke')return callLambda(evaluate(node.callee,sheetId,owner,depth+1,environment),node.args,sheetId,owner,depth+1,environment);
       if(node.kind==='array'){
         const values:CalculatedValue[]=[];
@@ -702,6 +723,8 @@ export class WorkbookCalculator {
       }
       const local=!node.explicitBuiltin?environment.get(formulaLocalName(node.name)):undefined;
       if(local)return callLambda(readBinding(local),node.args,sheetId,owner,depth,environment);
+      const defined=!node.explicitBuiltin?resolveDefinedName(document,node.name,sheetId):undefined;
+      if(defined)return callLambda(evaluateDefined(defined,owner,depth+1),node.args,sheetId,owner,depth,environment);
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
       const name = statisticAliases[requestedName] ?? requestedName;
@@ -731,7 +754,7 @@ export class WorkbookCalculator {
           if(parameter.kind!=='name'||!isFormulaLocalName(parameter.name,true))return error('#VALUE!');
           const name=formulaLocalName(parameter.name);if(seen.has(name))return error('#VALUE!');seen.add(name);parameters.push(name);
         }
-        return {kind:'lambda-value',parameters,body:node.args[node.args.length-1]!,environment:new Map(environment)};
+        return {kind:'lambda-value',sheetId,parameters,body:node.args[node.args.length-1]!,environment:new Map(environment)};
       }
       if(!noLift&&liftedFunctions.has(name)){
         const two=['ROUND','MOD','ROUNDUP','ROUNDDOWN','POWER','EXACT','REPT','DAYS','EDATE','EOMONTH'];
@@ -993,6 +1016,8 @@ export class WorkbookCalculator {
           if(value.kind==='array-value')return {sheetId:target,row1:arg.reference.row,column1:arg.reference.column,row2:arg.reference.row+value.array.rows-1,column2:arg.reference.column+value.array.columns-1,owner};
         }
         if(arg?.kind==='name'){
+          const definition=!environment.has(formulaLocalName(arg.name))?resolveDefinedName(document,arg.name,sheetId):undefined;
+          if(definition){const ast=parseFormula(definition.source);if(ast.kind==='reference'||ast.kind==='range')return rectangle(ast,definition.sheetId??'',owner)??error('#REF!');}
           const value=evaluate(arg,sheetId,owner,depth+1,environment);
           if(value.kind==='range-value')return value.range;
           if(value.kind==='pending'||value.kind==='error')return value;
@@ -1539,7 +1564,7 @@ export class WorkbookCalculator {
       active.add(key);stack.push(key);if(!computedKeys.has(key)){computedKeys.add(key);computedCells++;}
       let result:MutableResult;
       try{
-        const dynamic=!!entry.parsed.ast&&formulaExplicitArrayResult(entry.parsed.ast);
+        const dynamic=!!entry.parsed.ast&&(formulaExplicitArrayResult(entry.parsed.ast)||namedLambdaCall(entry.parsed.ast,entry.sheetId));
         if(forcedCycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
         else if(!entry.parsed.ast)result={state:'unsupported',reason:'unsupported-syntax'};
         else{
@@ -1671,6 +1696,7 @@ export class WorkbookCalculator {
       previewKey=position?calculationKey(sheetId,position.row,position.column):undefined;previewCycle=false;inPreview=true;
       try{
         if(position&&previewKey){
+          if(namedWorkbook)for(const key of formulaEntries.keys()){tick();previewAffected.add(key);}
           const queue=[previewKey,...rangeIndex.query(sheetId,position.row,position.column,tick)];
           for(const key of queue)previewAffected.add(key);
           for(let at=0;at<queue.length;at++)for(const dependent of [...reverse.get(queue[at]!)??[],...derivedReverse.get(queue[at]!)??[]]){

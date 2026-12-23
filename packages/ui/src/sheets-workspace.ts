@@ -6,7 +6,7 @@ import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextComm
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -562,6 +562,54 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   dates.value = model.dateSystem;
   dates.onchange = () => guard(() => changed(patchCommand(host.snapshot(), "SHT-02", [{ op: "set", path: ["dateSystem"], value: dates.value }])));
   management.append(label("sheetDateSystem", dates));
+  const openNames=()=>{
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const book=before.document,dialog=make('dialog');dialog.id='sheet-name-manager-dialog';
+    dialog.className='sheet-name-manager';
+    const heading=make('h2',t('sheetNameManager'));heading.id='sheet-name-manager-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const select=make('select');select.id='sheet-defined-name-list';select.size=7;
+    const name=make('input');name.id='sheet-defined-name';name.maxLength=255;name.spellcheck=false;
+    const scope=make('select');scope.id='sheet-defined-name-scope';
+    const global=make('option',t('sheetNameWorkbook'));global.value='';scope.append(global);
+    for(const sh of book.sheets){const option=make('option',sh.name);option.value=sh.id;scope.append(option);}
+    const source=make('textarea');source.id='sheet-defined-name-source';source.rows=3;source.maxLength=8192;source.dir='ltr';source.spellcheck=false;
+    const comment=make('input');comment.id='sheet-defined-name-comment';comment.maxLength=255;
+    const usage=make('p','','muted');usage.id='sheet-defined-name-usage';usage.setAttribute('aria-live','polite');
+    const defs=book.definedNames??[];
+    for(const [i,d]of defs.entries()){const option=make('option',d.name+' — '+(d.sheetId?book.sheets.find(s=>s.id===d.sheetId)?.name??d.sheetId:t('sheetNameWorkbook')));option.value=String(i);select.append(option);}
+    let editing:number|undefined;
+    const current=()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==before.revision)throw new OfficeError('conflict','Workbook changed');
+      return host.snapshot();
+    };
+    const reset=()=>{
+      editing=undefined;select.selectedIndex=-1;name.value='';scope.value='';comment.value='';
+      const r=selectionRange(),prefix="'"+sheet.name.replaceAll("'","''")+"'!";
+      const first='$'+columnLabel(r.column)+'$'+r.row,last='$'+columnLabel(r.column+r.columnCount-1)+'$'+(r.row+r.rowCount-1);
+      source.value='='+prefix+first+(first===last?'':':'+last);usage.textContent='';remove.disabled=true;name.focus();
+    };
+    const load=(i:number)=>{
+      const d=defs[i];if(!d)return;
+      editing=i;name.value=d.name;scope.value=d.sheetId??'';source.value=d.source;comment.value=d.comment??'';
+      const refs=definedNameUsage(book,d);usage.textContent=t('sheetNameUsage',{cells:refs.cells,definitions:refs.definitions});remove.disabled=false;
+    };
+    const remove=button('sheetNameDelete','sheet-defined-name-delete',()=>{
+      if(editing===undefined)return;
+      if(changed(changeDefinedName(current(),defs[editing],undefined)))dialog.close();
+    },true);
+    const actions=make('div','','sheet-name-manager-actions');
+    actions.append(button('sheetNameNew','sheet-defined-name-new',reset,false),remove,
+      button('cancel','sheet-defined-name-close',()=>dialog.close(),false),
+      button('dataApply','sheet-defined-name-apply',()=>{
+        const d={name:name.value.trim(),source:source.value.trim(),...(scope.value?{sheetId:scope.value}:{}),...(comment.value?{comment:comment.value}:{})};
+        if(changed(changeDefinedName(current(),editing===undefined?undefined:defs[editing],d)))dialog.close();
+      }));
+    select.onchange=()=>load(Number(select.value));
+    dialog.append(heading,label('sheetNameList',select),label('sheetNameIdentifier',name),label('sheetNameScope',scope),label('sheetNameRefersTo',source),label('sheetNameComment',comment),usage,actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    if(defs.length){select.value='0';load(0);select.focus();}else reset();
+  };
+  management.append(button('sheetNameManager','sheet-name-manager',openNames,!!host.readOnly||host.format==='xls'));
   const updateView = (patch:SheetView) => {
     const snap = host.snapshot();
     if (snap.document.kind !== "sheets") return;
@@ -1590,7 +1638,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},
-      {label:'ribbonNumbers',rows:[pick('sheet-date-system')]}
+      {label:'ribbonNumbers',rows:[pick('sheet-date-system')]},
+      {label:'sheetNameManager',rows:[pick('sheet-name-manager')]}
     ]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}

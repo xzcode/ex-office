@@ -128,7 +128,8 @@ export interface Sheet {
   autoFilter?:SheetAutoFilter;
   tables?:SheetTable[];
 }
-export interface SheetsDocument extends DocumentBase { kind: 'sheets'; dateSystem: '1900' | '1904'; sheets: Sheet[]; namedCellStyles?:SheetNamedStyle[] }
+export interface SheetDefinedName {name:string;source:string;sheetId?:string;comment?:string}
+export interface SheetsDocument extends DocumentBase { kind: 'sheets'; dateSystem: '1900' | '1904'; sheets: Sheet[]; namedCellStyles?:SheetNamedStyle[]; definedNames?:SheetDefinedName[] }
 
 export interface Geometry { x: number; y: number; width: number; height: number; rotation: number }
 export type SlidePreset = 'rect'|'ellipse'|'line'|'roundRect'|'triangle'|'diamond'|'parallelogram';
@@ -233,6 +234,24 @@ function object(value: unknown, fields: readonly string[]): Record<string, unkno
 function list(value: unknown, min = 0): unknown[] { assert(Array.isArray(value) && value.length >= min, 'invalid', 'Invalid model list'); return value; }
 function text(value: unknown, max = 1_000_000, empty = true): asserts value is string {
   assert(typeof value === 'string' && value.length <= max && (empty || value.length > 0), 'invalid', 'Invalid model text');
+}
+/** Structural validation only. Formula semantics are checked in the Sheets engine. */
+export function validateSheetDefinedNames(value:unknown,sheetIds:ReadonlySet<string>):void{
+ if(value===undefined)return;
+ const defs=list(value);assert(defs.length<=256,'limit','Defined name budget exceeded');
+ const seen=new Set<string>();
+ for(const raw of defs){
+  const d=object(raw,['name','source','sheetId','comment']);
+  text(d.name,255,false);text(d.source,8192,false);
+  assert(/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(d.name)&&!/^_xl/i.test(d.name)&&!(/^(?:TRUE|FALSE|R|C|R\d*C\d*)$/i.test(d.name)),'invalid','Invalid defined name');
+  const cell=/^([A-Z]{1,3})([1-9]\d*)$/i.exec(d.name);
+  if(cell){let col=0;for(const ch of cell[1]!.toUpperCase())col=col*26+ch.charCodeAt(0)-64;assert(col>16384||Number(cell[2])>1048576,'invalid','Defined name conflicts with cell address');}
+  assert(d.source.startsWith('=')&&d.source.length>1,'invalid','Defined name requires formula');
+  if(d.sheetId!==undefined)assert(typeof d.sheetId==='string'&&sheetIds.has(d.sheetId),'invalid','Unknown defined name scope');
+  if(d.comment!==undefined){text(d.comment,255);assert(!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(d.comment),'invalid','Invalid name comment');}
+  const key=(d.sheetId??'')+'\0'+d.name.toUpperCase();
+  assert(!seen.has(key),'invalid','Duplicate defined name in scope');seen.add(key);
+ }
 }
 function integer(value: unknown, min = -Number.MAX_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER): asserts value is number {
   assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max, 'invalid', 'Invalid integer model value');
@@ -383,7 +402,7 @@ export function validateDocument(value: unknown): OfficeDocument {
   assert(isRecord(value), 'invalid', 'Expected document');
   if (value.schemaVersion !== 1) throw new OfficeError('unsupported', 'Unsupported document schema version');
   const fields = ['schemaVersion', 'documentId', 'title', 'resources', 'styles', 'defaultTextStyle', 'kind'];
-  const model = object(value, [...fields, ...(value.kind === 'writer' ? ['sections','defaultParagraphStyleId','numbering','pageStories','differentEvenOddPages'] : value.kind === 'sheets' ? ['dateSystem', 'sheets','namedCellStyles'] : value.kind === 'slides' ? ['size', 'slides', 'theme'] : [])]);
+  const model = object(value, [...fields, ...(value.kind === 'writer' ? ['sections','defaultParagraphStyleId','numbering','pageStories','differentEvenOddPages'] : value.kind === 'sheets' ? ['dateSystem', 'sheets','namedCellStyles','definedNames'] : value.kind === 'slides' ? ['size', 'slides', 'theme'] : [])]);
   assertId(model.documentId); text(model.title, 1024, false);
   const ids = new Set<string>();
   const id = (candidate: unknown): void => { assertId(candidate); assert(!ids.has(candidate), 'invalid', 'Duplicate stable node identifier'); ids.add(candidate); };
@@ -606,6 +625,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     }
     let richRuns=0;
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
+    validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
       const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','charts','autoFilter','tables']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}

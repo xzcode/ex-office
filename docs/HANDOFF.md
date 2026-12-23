@@ -565,3 +565,9 @@ M36 exact-source CI 51274739533 passed core/interoperability and Windows/Linux p
 Real sandboxed Linux four-app desktop smoke passed M37 financial picker/preview, worksheet calculation and native XLSX/PPTX saves/reopen. Initial full suite exposed a M33 LAMBDA recursive native-stack overflow; extracted M37 dispatch and added independent 64-active-invocation cap (or lower configured depth), guaranteeing the existing typed limit for tested recursion. Final focused M33/M36/M37 96/96 passed. Exact-source full-suite and packaging CI remain required.
 
 Final full npm check passed 664/664 after the recursion correction; desktop rebuild and independent M37 interchange passed. Exact-source CI must finish complete interop and Windows/macOS/Linux package verification before merge.
+
+### 2026-12-23 — M37 accepted; M38 defined-name candidate
+
+M37 PR #32 passed exact-source CI 51298284044 (core and Windows/macOS/Linux native packaging/installation) and merged as d63467bbe721dd40557a3165ce0138df1b5d93cd. M38 adds workbook/local defined names, reusable named LAMBDA, a localized Name Manager, scope-safe atomic rename/undo and native XLSX definition/cache persistence. Independent authored XLSX and native metadata rename readback passed. See M38-DEFINED-NAMES.md for supported scope and guarded structural operations. No release or version mutation. Exact-source CI required before merge.
+
+Local full check 671/671, typecheck, architecture, build and independent authored XLSX interchange (including named-range metadata rename) passed. Native desktop and exact-source CI are required for acceptance.

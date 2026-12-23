@@ -350,7 +350,7 @@ export function walkFormula(ast: FormulaNode, visit: (node: FormulaNode) => void
     }else if(node.kind==='array')for(let r=node.rows.length-1;r>=0;r--)for(let c=node.rows[r]!.length-1;c>=0;c--)stack.push({node:node.rows[r]![c]!,depth:depth+1});
   }
 }
-export function formulaIsSupported(ast: FormulaNode): boolean {
+export function formulaIsSupported(ast: FormulaNode,externalNames:ReadonlySet<string>=new Set()): boolean {
   walkFormula(ast,()=>{});
   const check=(n:FormulaNode,names:ReadonlySet<string>):boolean=>{
     if(n.kind==='name')return names.has(formulaLocalName(n.name));
@@ -383,7 +383,7 @@ export function formulaIsSupported(ast: FormulaNode): boolean {
     }
     return n.args.every(a=>check(a,names));
   };
-  return check(ast,new Set());
+  return check(ast,externalNames);
 }
 /** Conservative result-shape marker, also retained on a blocked/empty
  * dynamic formula. A successful runtime array is always marked separately. */

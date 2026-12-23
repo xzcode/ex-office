@@ -17,3 +17,5 @@ export * from './function-catalog.js';
 export * from './formula-assistance.js';
 export * from './function-arguments.js';
 export * from './date-functions.js';
+
+export * from './defined-names.js';
