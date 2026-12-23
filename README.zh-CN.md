@@ -10,15 +10,15 @@ EX Office 使用 TypeScript 开发，作为桌面应用运行。文档模型、�
 
 ## 下载
 
-当前已发布的最新开发预览版为 **[v0.1.0-dev.8](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.8)**。
+当前已发布的最新开发预览版为 **[v0.1.0-dev.9](https://github.com/xzcode/ex-office/releases/tag/v0.1.0-dev.9)**。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-win32-x64-setup.exe) |
-| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-darwin-arm64.dmg) |
-| Linux x64 | [下载 DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/EX-Office-0.1.0-dev.8-linux-x64.deb) |
+| Windows x64 | [下载 EXE](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-win32-x64-setup.exe) |
+| macOS Apple Silicon | [下载 DMG](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-darwin-arm64.dmg) |
+| Linux x64 | [下载 DEB](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/EX-Office-0.1.0-dev.9-linux-x64.deb) |
 
-查看[全部版本](https://github.com/xzcode/ex-office/releases)、[SHA-256 校验文件](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.8/SHA256SUMS)及[发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8)。
+查看[全部版本](https://github.com/xzcode/ex-office/releases)、[SHA-256 校验文件](https://github.com/xzcode/ex-office/releases/download/v0.1.0-dev.9/SHA256SUMS)及[发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.9)。
 
 目前为开发预览版，而非正式生产版本。Windows 安装包尚未签名，macOS 应用采用临时签名且未公证。请保持系统安全保护开启，并备份重要文档。
 
@@ -49,7 +49,7 @@ EX Office 为办公套件及启动入口，包含 **EX DOC**、**EX XLS**、**EX
 - **M11–M15（集成候选）：** XLSX 公式和统计及图表类型转换、可编辑 PPTX 布局与切换效果、统一命令搜索、稀疏计算优化和源码关联发布门禁。详见[实际范围与正式版阻塞项](docs/M11-M15-INTEGRATED-CANDIDATE.md)。未进入已发布 dev.8，正式版尚未通过验收。
 - **正式生产版本：** 尚未达到完整验收门槛；高级 Office 结构、更广泛旧格式兼容、参考 Office 精度、性能、签名、打印、物理 IME 与人工语言审校仍需验证。
 
-详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.8)。主分支的说明文档可能比已发布的安装包源码更新。
+详见 [M7 收尾报告](docs/M7-EXIT.md)、[M8 可编辑导入](docs/M8-EDITABLE-IMPORT.md)、[M8 原格式编辑](docs/M8-SOURCE-OVERLAY.md)及[精确发布源码](https://github.com/xzcode/ex-office/tree/v0.1.0-dev.9)。主分支的说明文档可能比已发布的安装包源码更新。
 
 ## 从源码构建
 

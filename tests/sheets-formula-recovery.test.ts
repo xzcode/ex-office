@@ -47,9 +47,9 @@ test('I18N-03 French formula alias preserves quoted sheet names and strings', ()
   assert.deepEqual(parseFormula(localized,{mode:'regional',locale:'fr-FR'}),parseFormula(canonical));
 });
 test('SHT-03 unknown formula call remains parsed but is not declared supported', () => {
-  const ast = parseFormula('=XLOOKUP(A1,B1,C1)');
+  const ast = parseFormula('=FUTUREFUNCTION(A1,B1,C1)');
   assert.equal(formulaIsSupported(ast),false);
-  assert.equal(serializeFormula(ast),'=XLOOKUP(A1,B1,C1)');
+  assert.equal(serializeFormula(ast),'=FUTUREFUNCTION(A1,B1,C1)');
   assert.equal(formulaIsSupported(parseFormula('=SUM(A1:B2)')),true);
 });
 test('SHT-03 incomplete input fails with a controlled OfficeError', () => {

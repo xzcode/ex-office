@@ -24,9 +24,8 @@ protocol.registerSchemesAsPrivileged([{ scheme:'office-ex', privileges:{ standar
 app.enableSandbox();
 for (const flag of ['disable-background-networking','disable-component-update','disable-domain-reliability','no-pings']) app.commandLine.appendSwitch(flag);
 app.commandLine.appendSwitch('disable-features','MediaRouter,OptimizationHints,AutofillServerCommunication,InterestFeedContentSuggestions');
-// Resolve the pre-rename profile first. Preserve settings, recent files,
- // recovery, backups and the single-instance lock even after a display rename.
-app.setName('Office EX');
+// Preserve the pre-rename storage directory explicitly, without exposing the
+// old name as the process's initial display identity.
 const legacyProfile=join(app.getPath('appData'),'Office EX');
 const identity=applicationIdentity(process.execPath,process.argv,Boolean(process.defaultApp));
 const applicationKind=identity.kind;
@@ -255,7 +254,7 @@ const systemLanguages=():string[]=>app.isReady()?app.getPreferredSystemLanguages
 const t=(key:MessageKey):string=>translate(resolveLocale(settings?.value().language??'system',systemLanguages()),key);
 function installMenu():void {
   const menu:MenuItemConstructorOptions[] = [];
-  if (process.platform === 'darwin') menu.push({role:'appMenu'});
+  if (process.platform === 'darwin') menu.push({role:'appMenu',label:identity.name});
   menu.push({label:t('menuFile'),submenu:[
     {label:t('homeNew'),accelerator:'CmdOrCtrl+N',click:()=>{
       const focused=BrowserWindow.getFocusedWindow(),ctx=focused?windows.get(focused.id):undefined;

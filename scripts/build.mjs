@@ -37,7 +37,7 @@ for(const name of ['dist/ui/renderer.js','dist/ui/pdf-print.js']){
 }
 await buildBranding();
 for(const brand of ['office-ex','doc-ex','xls-ex','ppt-ex'])await copyFile('dist/desktop/branding/'+brand+'-128.png','dist/ui/'+brand+'.png');
-await copyFile('packages/ui/index.html','dist/ui/index.html');await copyFile('packages/ui/verify-docx.html','dist/ui/verify-docx.html');await writeFile('dist/ui/styles.css',(await Promise.all(['packages/ui/styles.css','packages/ui/slides-workspace.css','packages/ui/src/pdf-workspace.css'].map(path=>readFile(path,'utf8')))).join('\n'));
+await copyFile('packages/ui/index.html','dist/ui/index.html');await copyFile('packages/ui/verify-docx.html','dist/ui/verify-docx.html');await writeFile('dist/ui/styles.css',(await Promise.all(['packages/ui/styles.css','packages/ui/formula-assistance.css','packages/ui/slides-workspace.css','packages/ui/src/pdf-workspace.css'].map(path=>readFile(path,'utf8')))).join('\n'));
 for(const name of ['pdf-print.html','pdf-print.css','fonts.css'])await copyFile('packages/ui/'+name,'dist/ui/'+name);
 await writeFile('dist/ui/pdf.worker.mjs',preparePdfWorker(await readFile('node_modules/pdfjs-dist/build/pdf.worker.mjs','utf8')));
 for(const name of ['cmaps','standard_fonts','iccs'])await cp('node_modules/pdfjs-dist/'+name,'dist/ui/pdf-assets/'+name,{recursive:true});

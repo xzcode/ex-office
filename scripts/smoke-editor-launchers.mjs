@@ -1,3 +1,4 @@
+import {verifyM31Formulas,verifySavedM31Formulas} from './smoke-m31-formulas.mjs';
 import {verifyM26Writer,verifyM27Sheets,verifyM28Slides,verifySavedM27Sheets,verifySavedM28Slides} from './m26-m29-interaction-check.mjs';
 import {verifyM25Sheets,verifyM25Slides,verifySavedM25Sheets,verifySavedM25Slides} from './m25-fill-visibility-check.mjs';
 import {verifyM21Writer,verifyM22Sheets,verifyM23Slides,verifySavedM22Sheets} from './m21-m24-interaction-check.mjs';
@@ -25,6 +26,7 @@ import {inspectForEditor} from '@office-ex/format-service';
 import {editorLaunchers,editorArgument,editorExecutable} from './editor-launchers.mjs';
 import electronExecutable from 'electron';
 import {verifyNativeMainProcess} from './native-process-evidence.mjs';
+import {verifyEditorBranding} from './editor-branding-check.mjs';
 const work=await mkdtemp(join(tmpdir(),'ex-office-independent-')),profile=join(work,'profile');
 await mkdir(profile);
 const fixture=join(work,'Budget test.xlsx'),model=createDocument('sheets','launcher-fixture');
@@ -51,6 +53,7 @@ async function open(editor){
   await page.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
  }else assert.equal(await page.locator('html').getAttribute('data-window-role'),'home');
  const native=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),profile:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+ await verifyEditorBranding(page,editor,await app.evaluate(({app})=>app.getVersion()));
  assert.equal(native.name,editor?.name??'EX Office');assert.equal(native.profile,editor?join(profile,'editors',editor.kind):profile);
  assert.equal(native.session,native.profile);await verifyNativeMainProcess(native,app.process().pid,launchConfig(editor).executablePath??electronExecutable);assert(native.sandbox&&native.contextIsolation&&!native.nodeIntegration&&native.webSecurity);
  return native;
@@ -91,7 +94,7 @@ try{
  await verifySheetsFindReplace(await sheets.firstWindow());console.log('PASS Sheets workbook search, cross-sheet replace and atomic undo/redo');
  await verifySheetsDataOperations(await sheets.firstWindow());console.log('PASS Sheets row sorting, filtering, visible copy/find and undo/redo');
  await verifyM11Statistics(await sheets.firstWindow());console.log('PASS Sheets visible selection statistics and command search');
- const m17=await verifyM17Sheets(await sheets.firstWindow());console.log('PASS M17 series, paste special, duplicate and M19 keyboard ribbon');await verifyM20Sheets(await sheets.firstWindow());console.log('PASS M20 Sheets AutoSum preview/commit/cancel and undo');await verifyM22Sheets(await sheets.firstWindow());console.log('PASS M22 Sheets drag fill and context menu');await verifyM25Sheets(await sheets.firstWindow());console.log('PASS M25 Sheets reverse fill and overwrite confirm/cancel');const m27=await verifyM27Sheets(await sheets.firstWindow());console.log('PASS M27 Sheets dimension hide/unhide and autoscroll fill; M29 quick menu');await verifyNativeSave('sheets','xlsx',async(d,e)=>{await verifySavedM17Sheets(d,e);verifySavedM20Sheets(d);verifySavedM22Sheets(d);verifySavedM25Sheets(d);verifySavedM27Sheets(d,m27);},m17);
+ const m17=await verifyM17Sheets(await sheets.firstWindow());console.log('PASS M17 series, paste special, duplicate and M19 keyboard ribbon');await verifyM20Sheets(await sheets.firstWindow());console.log('PASS M20 Sheets AutoSum preview/commit/cancel and undo');await verifyM22Sheets(await sheets.firstWindow());console.log('PASS M22 Sheets drag fill and context menu');await verifyM25Sheets(await sheets.firstWindow());console.log('PASS M25 Sheets reverse fill and overwrite confirm/cancel');const m27=await verifyM27Sheets(await sheets.firstWindow());console.log('PASS M27 Sheets dimension hide/unhide and autoscroll fill; M29 quick menu');await verifyM31Formulas(await sheets.firstWindow());console.log('PASS M31 formulas and native formula assistance');await verifyNativeSave('sheets','xlsx',async(d,e)=>{await verifySavedM17Sheets(d,e);verifySavedM20Sheets(d);verifySavedM22Sheets(d);verifySavedM25Sheets(d);verifySavedM27Sheets(d,m27);verifySavedM31Formulas(d);},m17);
  const opening=sheets.waitForEvent('window',{timeout:30000});await secondary(sheetEditor,fixture);
  const page=await opening;await page.waitForFunction(()=>document.querySelector('[data-address=A1]')?.textContent==='42');
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');

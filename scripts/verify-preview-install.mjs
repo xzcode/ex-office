@@ -13,6 +13,7 @@ import {_electron as electron} from 'playwright-core';
 import {fileTypes,desktopEntry,mimePackage,progId,documentBrand,windowsDocumentExecutable,windowsCapabilities,applicationName,registeredApplicationName} from './file-associations.mjs';
 import {editorLaunchers,editorExecutable,linuxEditorEntry,linuxEditorFile} from './editor-launchers.mjs';
 import {verifyNativeMainProcess} from './native-process-evidence.mjs';
+import {verifyEditorBranding} from './editor-branding-check.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true','Installer smoke is restricted to disposable Actions runners');
 assert.equal(process.env.OFFICE_EX_INSTALL_TEST,'1','Explicit installer-test opt-in is required');
@@ -59,7 +60,7 @@ async function verifyAssociations(){
   for(const editor of editorLaunchers){
    const bundle=join(dirname(installed),editor.name+'.app');
    const info=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',join(bundle,'Contents','Info.plist')],{encoding:'utf8'}));
-   assert.equal(info.CFBundleIdentifier,editor.appId);assert.equal(info.CFBundleExecutable,editor.name);assert.equal(info.CFBundleIconFile,editor.brandKey+'.icns');
+   assert.equal(info.CFBundleIdentifier,editor.appId);assert.equal(info.CFBundleExecutable,editor.name);assert.equal(info.CFBundleName,editor.name);assert.equal(info.CFBundleDisplayName,editor.name);assert.equal(info.CFBundleIconFile,editor.brandKey+'.icns');
    assert.notEqual(info.LSUIElement,true);assert.deepEqual(info.CFBundleDocumentTypes.flatMap(t=>t.CFBundleTypeExtensions),editor.extensions);
    run('codesign',['--verify','--deep','--strict',bundle]);
   }
@@ -72,6 +73,12 @@ async function verifyAssociations(){
    assert.ok(regQuery('Software\\Classes\\'+progId(f.extension)+'\\shell\\open\\command')?.includes('"'+join(installed,windowsDocumentExecutable(f.extension))+'" "%1"'),f.extension);
    const icon=regQuery('Software\\Classes\\'+progId(f.extension)+'\\DefaultIcon');
    assert(icon?.includes(documentBrand(f.extension)==='office-ex'?'EX Office.exe,0':documentBrand(f.extension)+'.ico,0'),f.extension+' icon');
+  }
+  for(const editor of editorLaunchers){
+   const key='Software\\Classes\\Applications\\'+editorExecutable(editor,'win32');
+   assert.ok(regQuery(key,'FriendlyAppName')?.endsWith(editor.name),editor.name+' FriendlyAppName');
+   assert.ok(regQuery(key+'\\shell\\open\\command')?.includes('"'+editorPath(editor)+'" "%1"'));
+   for(const ext of editor.extensions)assert.notEqual(regQuery(key+'\\SupportedTypes','.'+ext),null);
   }
   assert.deepEqual(winDefaultSnapshot(),priorDefaults,'Installer changed user default associations');
   const shortcuts=JSON.parse(execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command',
@@ -179,6 +186,7 @@ try{
   assert.ok((await child.title()).endsWith(' — '+editor.name));
   await child.waitForFunction(brand=>{const img=document.querySelector('#home .brand-icon');return img?.complete&&img.naturalWidth===128&&img.getAttribute('src')==='./'+brand+'.png';},editor.brandKey);
   const native=await editorApp.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {pid:process.pid,execPath:process.execPath,name:app.getName(),path:app.getPath('userData'),session:app.getPath('sessionData'),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,webSecurity:p.webSecurity};});
+  await verifyEditorBranding(child,editor,manifest.version);
   assert.equal(native.name,editor.name);assert.equal(native.path,join(profile,'editors',editor.kind));assert.equal(native.path,native.session);
   const nativeProcess=await verifyNativeMainProcess(native,editorApp.process().pid,editorPath(editor));
   assert(!pids.has(native.pid)&&!profiles.has(native.path),'Editors must not share main processes or profiles');pids.add(native.pid);profiles.add(native.path);
@@ -192,6 +200,7 @@ try{
  assert.deepEqual(livePids,nativeProcesses.map(p=>p.pid));
  report.nativeProcesses=nativeProcesses;console.log('Verified main processes '+JSON.stringify(nativeProcesses));
  record('Suite and all three installed editors run concurrently as independent native processes and profiles');
+ record('Standalone editor titlebar and About branding match native product identities');
  const sheets=editorApps.get('sheets'),sheetEditor=editorLaunchers.find(e=>e.kind==='sheets');
  const created=sheets.waitForEvent('window',{timeout:30000});await page.locator('#new-xlsx').click();const document=await created;
  await document.waitForSelector('#sheets-scroll [role=gridcell]');assert.equal(await document.locator('html').getAttribute('data-window-role'),'document');assert.equal(await page.locator('.tab').count(),0);

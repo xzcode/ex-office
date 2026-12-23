@@ -1,3 +1,4 @@
+import {installFormulaAssistance} from './formula-assistance-ui.js';
 import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from './office-ribbon.js';
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
@@ -217,7 +218,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   toolbar.append(button('cellFindReplace','sheet-find-open',openFind,false));
   root2.addEventListener('keydown',event=>{
-    if(event.isComposing||host.composing()||state2.find?.open||state2.dataDialog)return;
+    if(event.isComposing||host.composing()||state2.find?.open||state2.dataDialog||(event.target instanceof Element&&event.target.closest('dialog')))return;
     const key=event.key.toLowerCase();
     if((event.ctrlKey||event.metaKey)&&key==='f'||event.ctrlKey&&key==='h'||event.metaKey&&event.shiftKey&&key==='h'){
       event.preventDefault();event.stopPropagation();if(flush())openFind();
@@ -563,7 +564,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   formula.spellcheck = false;
   formula.autocomplete = "off";
   formula.readOnly = Boolean(host.readOnly);
-  bar.append(address, make("span", "\u0192x", "sheets-fx"), formula);
+  const insertFunction=make("button", "\u0192x", "sheets-fx");
+  insertFunction.type="button";insertFunction.id="sheets-insert-function";insertFunction.title=t("formulaInsertFunction");insertFunction.setAttribute("aria-label",t("formulaInsertFunction"));insertFunction.disabled=Boolean(host.readOnly);
+  bar.append(address, insertFunction, formula);
   root2.append(bar);
   const scroll = make("div", "", "sheets-scroll");
   scroll.id = "sheets-scroll";
@@ -1325,6 +1328,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     });
     input.onkeydown = (event) => {
       if (event.isComposing || host.composing()) return;
+      if(formulaAssistant.keydown(input,event))return;
       if (event.key === "Escape") {
         event.preventDefault();
         editing = false;
@@ -1332,7 +1336,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         suggestedSum=undefined;
         editor.hidden = true;
         formula.value = cellSource();
-        scroll.focus();paint();
+        formulaAssistant.hide();scroll.focus();paint();
       } else if (event.key === "Enter" || event.key === "Tab") {
         event.preventDefault();
         applyInput(input.value, input === editor ? event.key === "Tab" && event.shiftKey ? "BackTab" : event.key : void 0);
@@ -1347,11 +1351,16 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   formula.oninput = () => {
     formulaDirty = true;
+    if(editing)editor.value=formula.value;
   };
   editor.oninput = () => {
     formula.value = editor.value;
     if(suggestedSum){suggestedSum=undefined;paint();}
   };
+  const formulaAssistant=installFormulaAssistance({root:root2,inputs:[formula,editor],format:host.format,t,options:()=>({mode:state2.inputMode,locale:host.locale()}),composing:()=>host.composing()});
+  insertFunction.onpointerdown=event=>event.preventDefault();
+  insertFunction.onmousedown=event=>event.preventDefault();
+  insertFunction.onclick=()=>{const input=document.activeElement===editor?editor:formula;if(document.activeElement!==input)input.setSelectionRange(input.value.length,input.value.length);formulaAssistant.openLibrary(input);};
   // The address bar has independent draft input. Worker replies and resize/scroll
   // repaints must not replace it before the user confirms navigation.
   state2.navigate = (row, column, endRow, endColumn, focusGrid) => {

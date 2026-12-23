@@ -6,6 +6,7 @@
 import { assert, assertCellAddress, OfficeError, type Cancellation } from '@office-ex/contracts';
 import type { CellValue } from '@office-ex/core';
 import { numberFormatter } from './intl-cache.js';
+import { DATE_FUNCTIONS } from './date-functions.js';
 
 export type FormulaError = Extract<CellValue, {kind:'error'}>['value'];
 export type BinaryOperator = '=' | '<>' | '<' | '>' | '<=' | '>=' | '&' | '+' | '-' | '*' | '/' | '^';
@@ -26,10 +27,19 @@ type TokenKind = 'number' | 'word' | 'quoted' | 'string' | 'symbol' | 'error' | 
 interface Token { kind: TokenKind; text: string }
 interface Separators { readonly decimal: string; readonly argument: string }
 
-export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT"]);
+export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS]);
 var functions = new Set(SUPPORTED_FUNCTIONS);
+/** These functions were added after the base SpreadsheetML function set.
+ * Only known implemented names are normalized; unknown source formula names
+ * and their extension prefixes must remain opaque for safe preservation. */
+export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS'] as const);
+const futureFunctions = new Set<string>(FUTURE_FUNCTIONS);
+export function canonicalFunctionName(name:string):string {
+  const upper=name.toUpperCase();
+  return upper.startsWith('_XLFN.')&&futureFunctions.has(upper.slice(6))?upper.slice(6):upper;
+}
 export function isSupportedFunction(name: string): boolean {
-  return functions.has(name.toUpperCase());
+  return functions.has(canonicalFunctionName(name));
 }
 export const FORMULA_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   de: Object.freeze({ SUMME: "SUM", MITTELWERT: "AVERAGE", ANZAHL: "COUNT", ANZAHL2: "COUNTA", WENN: "IF", UND: "AND", ODER: "OR", NICHT: "NOT", RUNDEN: "ROUND" }),
@@ -236,7 +246,7 @@ export function parseFormula(source: string, options: ParseFormulaOptions = {}):
       expect(")");
       const upper = token.text.toUpperCase();
       const name = options.mode === "regional" ? FORMULA_ALIASES[(options.locale ?? "en-US").split("-")[0]]?.[upper] ?? upper : upper;
-      return { kind: "call", name, args };
+      return { kind: "call", name:canonicalFunctionName(name), args };
     }
     const ref = parseReference(token);
     if (ref) return ref;
