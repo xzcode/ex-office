@@ -1,13 +1,13 @@
-# Owner-authorized, one-shot dev.9 publication; never releases another revision.
-name: Publish EX Office v0.1.0-dev.9
+# Owner-authorized dev.9 recovery. Reuse the exact accepted PR merge artifacts.
+name: Publish EX Office v0.1.0-dev.9 (verified artifacts)
 on:
   push:
     branches: [release/office-ex-v0.1.0-dev.9]
     paths: ['.github/workflows/publish-preview-0.1.0-dev.9.yml']
 permissions:
-  actions: write
+  actions: read
   contents: write
-  pull-requests: write
+  pull-requests: read
 concurrency:
   group: ex-office-preview-v0.1.0-dev.9
   cancel-in-progress: false
@@ -15,111 +15,60 @@ jobs:
   publish:
     if: github.repository == 'xzcode/ex-office' && github.ref == 'refs/heads/release/office-ex-v0.1.0-dev.9'
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
+      SOURCE: 81fb321f750342f59287b2deb817f62a8702e360
+      SOURCE_RUN: '51027594417'
       CANDIDATE: c500d923d4faffc12d04a0a96e05147f214f65fb
-      CANDIDATE_TREE: c204968a115b7c78760b66f59d99a3dbeef226bb
+      ACCEPTED_MASTER: fcb059e1d2431fb04ea24719af33d618e45c1e21
       BASE: 880ba29716abe73ee8a090396c6c314f98269588
-      PR_RUN: '51027594417'
-      PR_NUMBER: '30'
+      SOURCE_TREE: c204968a115b7c78760b66f59d99a3dbeef226bb
       VERSION: 0.1.0-dev.9
       TAG: v0.1.0-dev.9
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: c500d923d4faffc12d04a0a96e05147f214f65fb
+          ref: 81fb321f750342f59287b2deb817f62a8702e360
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with: {node-version: '24.22.3'}
-      - name: Verify PR and exact native candidate before merging
+      - name: Verify accepted source tree and immutable three-platform artifact identities
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           test "$(node -p 'require("./package.json").version')" = "$VERSION"
           python3 - <<'PY_RELEASE'
-          import json,os,subprocess,time
-          repo=os.environ['GITHUB_REPOSITORY']; head=os.environ['CANDIDATE']; base=os.environ['BASE']
-          number=int(os.environ['PR_NUMBER']); rid=os.environ['PR_RUN']; tree=os.environ['CANDIDATE_TREE']
-          def api(path,*args):return json.loads(subprocess.check_output(['gh','api',*args,'repos/'+repo+'/'+path],text=True))
+          import json,os,subprocess
+          repo=os.environ['GITHUB_REPOSITORY']; source=os.environ['SOURCE']; head=os.environ['CANDIDATE']
+          master=os.environ['ACCEPTED_MASTER']; tree=os.environ['SOURCE_TREE']; base=os.environ['BASE']; rid=int(os.environ['SOURCE_RUN'])
+          def api(path):return json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/'+path],text=True))
+          pr=api('pulls/30')
+          assert pr['merged'] and pr['head']['sha']==head and pr['base']['ref']=='master' and pr['merge_commit_sha']==master,'PR identity changed'
+          assert api('git/ref/heads/master')['object']['sha']==master,'Master moved since accepted release'
+          for revision in [source,master]:
+              c=api('git/commits/'+revision)
+              assert c['tree']['sha']==tree,'Tested and merged tree differ'
+              assert {p['sha'] for p in c['parents']}=={base,head},'Unexpected merge ancestry'
+          r=api('actions/runs/'+str(rid))
+          assert r['head_sha']==head and r['event']=='pull_request' and r['path']=='.github/workflows/m5.yml' and r['status']=='completed' and r['conclusion']=='success','CI identity/status mismatch'
+          jobs=api('actions/runs/'+str(rid)+'/jobs?per_page=100')['jobs']
           required=['verify','package-preview (ubuntu-24.04, linux, x64)','package-preview (windows-2025, win32, x64)','package-preview (macos-15, darwin, arm64)']
-          def checked_jobs(rid):
-              jobs=api('actions/runs/'+str(rid)+'/jobs?per_page=100')['jobs']
-              for name in required:
-                  matches=[j for j in jobs if j['name']==name]
-                  assert len(matches)==1 and matches[0]['conclusion']=='success',name
-          for _ in range(240):
-              pr=api('pulls/'+str(number))
-              assert pr['head']['sha']==head and pr['base']['ref']=='master','PR identity changed'
-              if not pr['merged']:
-                  assert pr['state']=='open' and not pr['draft'] and pr['base']['sha']==base,'PR target changed'
-                  assert api('git/ref/heads/master')['object']['sha']==base,'Master moved'
-              r=api('actions/runs/'+rid)
-              assert r['head_sha']==head and r['path']=='.github/workflows/m5.yml' and r['event']=='pull_request','Wrong CI run'
-              if r['status']=='completed':
-                  assert r['conclusion']=='success','Candidate CI failed; refusing merge'
-                  checked_jobs(rid);break
-              time.sleep(10)
-          else:raise RuntimeError('Candidate acceptance timed out')
-          pr=api('pulls/'+str(number))
-          assert pr['head']['sha']==head and pr['base']['ref']=='master'
-          if not pr['merged']:
-              assert pr['state']=='open' and not pr['draft'] and pr['base']['sha']==base
-              assert api('git/ref/heads/master')['object']['sha']==base
-              result=api('pulls/'+str(number)+'/merge','--method','PUT','-f','sha='+head,'-f','merge_method=merge','-f','commit_title=Merge PR #30: EX Office dev.9 preview')
-              assert result['merged'],result
-              source=result['sha']
-          else:source=pr['merge_commit_sha']
-          actual=api('git/commits/'+source)
-          assert actual['tree']['sha']==tree,'Merged source tree differs from tested candidate'
-          assert {p['sha'] for p in actual['parents']}=={base,head},'Unexpected merge ancestry'
-          assert api('git/ref/heads/master')['object']['sha']==source,'Master moved after merge'
-          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('SOURCE='+source+'\n')
-          print('Accepted PR:',rid,'merged source:',source,flush=True)
-          PY_RELEASE
-      - name: Build and verify exact merged source using native matrix
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin "$SOURCE"
-          git checkout --detach "$SOURCE"
-          test "$(git rev-parse HEAD)" = "$SOURCE"
-          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
-          python3 - <<'PY_RELEASE'
-          import json,os,subprocess,time
-          repo=os.environ['GITHUB_REPOSITORY']; source=os.environ['SOURCE']
-          def gh(*args):return subprocess.check_output(['gh',*args],text=True)
-          def api(path):return json.loads(gh('api','repos/'+repo+'/'+path))
-          def runs():
-              return [r for r in api('actions/workflows/m5.yml/runs?branch=master&head_sha='+source+'&per_page=100')['workflow_runs']
-                      if r['head_sha']==source and r['head_branch']=='master' and r['event'] in ('push','workflow_dispatch') and r['path']=='.github/workflows/m5.yml']
-          assert api('git/ref/heads/master')['object']['sha']==source
-          found=runs()
-          if not found:
-              # workflow_dispatch is intentionally supported with the Actions token.
-              subprocess.run(['gh','workflow','run','m5.yml','--repo',repo,'--ref','master'],check=True)
-          required=['verify','package-preview (ubuntu-24.04, linux, x64)','package-preview (windows-2025, win32, x64)','package-preview (macos-15, darwin, arm64)']
-          for _ in range(240):
-              found=runs()
-              if found:
-                  r=max(found,key=lambda r:r['id'])
-                  if r['status']=='completed':
-                      assert r['conclusion']=='success','Exact merged-source CI failed; refusing publication'
-                      rid=r['id']
-                      jobs=api('actions/runs/'+str(rid)+'/jobs?per_page=100')['jobs']
-                      for name in required:
-                          match=[j for j in jobs if j['name']==name]
-                          assert len(match)==1 and match[0]['conclusion']=='success',name
-                      artifacts=api('actions/runs/'+str(rid)+'/artifacts?per_page=100')['artifacts']
-                      expected={'office-ex-preview-linux-x64','office-ex-preview-win32-x64','office-ex-preview-darwin-arm64'}
-                      assert len(artifacts)==3 and {a['name'] for a in artifacts}==expected
-                      assert all(not a['expired'] and a['workflow_run']['id']==rid and a['workflow_run']['head_sha']==source and a.get('digest','').startswith('sha256:') for a in artifacts)
-                      with open(os.environ['GITHUB_ENV'],'a') as f:f.write('SOURCE_RUN='+str(rid)+'\n')
-                      print('Exact merged-source CI passed:',rid,'native artifacts:',{a['name']:a['id'] for a in artifacts},flush=True);break
-              time.sleep(10)
-          else:raise RuntimeError('Merged-source acceptance timed out')
+          for name in required:
+              match=[j for j in jobs if j['name']==name]
+              assert len(match)==1 and match[0]['conclusion']=='success',name
+          expected={
+              'office-ex-preview-darwin-arm64':(17535406911,'sha256:82bcbc56bd78d114f1ed0797b7ba692179f2246638e185cada2c0f2a9eb487d4'),
+              'office-ex-preview-win32-x64':(17534810966,'sha256:ca7f30dceeecfca8dd23790733e39abd5b247abc1398f32a71496104eb097f61'),
+              'office-ex-preview-linux-x64':(17533767529,'sha256:1f040f6ab9a7466063b88acdde570dd2450d6b235d0981f7a6aaf93013b8487c')}
+          artifacts=api('actions/runs/'+str(rid)+'/artifacts?per_page=100')['artifacts']
+          assert len(artifacts)==3 and {a['name'] for a in artifacts}==set(expected)
+          for a in artifacts:
+              assert not a['expired'] and a['workflow_run']['id']==rid and a['workflow_run']['head_sha']==head
+              assert (a['id'],a['digest'])==expected[a['name']],'Artifact replaced'
+          print('All exact-source PR acceptance jobs passed; tested merge and accepted master share tree:',tree,flush=True)
           PY_RELEASE
       - name: Assemble verified installers and checksums
         shell: bash
@@ -133,6 +82,11 @@ jobs:
           sha256sum -c SHA256SUMS
           cat >> RELEASE-NOTES.md <<'NOTES'
 
+          ## Release provenance
+          - This release reuses the three successful native package/installer artifacts from PR #30 CI run 51027594417.
+          - The actual built and tested commit is 81fb321f750342f59287b2deb817f62a8702e360; the accepted master merge is fcb059e1d2431fb04ea24719af33d618e45c1e21. Both have exactly tree c204968a115b7c78760b66f59d99a3dbeef226bb and the same parents. The release tag points to the actual built commit, not the distinct master merge SHA.
+          - No cross-run asset mixing or manifest rewriting. Assembly verifies the original manifest source revision, native six-format checks, three platform installers and checksums.
+          
           ## Changes since dev.8
           - EX DOC: native character formatting, reusable styles, page breaks, inline and bounded floating pictures, visual format brush, table keyboard navigation and column-boundary dragging.
           - EX XLS: formulas, selection statistics, worksheet duplication, paste special, numeric series, AutoSum, four-direction fill with overwrite confirmation and viewport-edge scrolling, row/column hide and restore.
