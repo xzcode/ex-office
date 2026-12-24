@@ -44,6 +44,7 @@ with TemporaryDirectory() as tmp:
     book.properties.title='External sample';book.properties.creator='Office EX test fixture'
     source=p/'external.xlsx';book.save(source);shared_strings(source)
     test=load_workbook(source);test['Sales'].protection.sheet=True;test.save(p/'external-protected.xlsx')
+    test['Sales'].protection.formatCells=False;test.save(p/'external-custom-protection.xlsx')
     test=load_workbook(source);test['Sales'].conditional_formatting.add('B1',CellIsRule(operator='greaterThan',formula=['0'],fill=PatternFill('solid',fgColor='FFFF0000')));test.save(p/'external-conditional.xlsx')
     test=load_workbook(source);test['Sales'].conditional_formatting.add('B1:B5',ColorScaleRule(start_type='min',start_color='FF0000',end_type='max',end_color='00FF00'));test.save(p/'external-colorscale.xlsx')
     test=load_workbook(source);test['Sales'].conditional_formatting.add('B1:B5',ColorScaleRule(start_type='formula',start_value='B1',start_color='FF0000',end_type='max',end_color='00FF00'));test.save(p/'external-formula-threshold.xlsx')

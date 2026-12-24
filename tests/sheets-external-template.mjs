@@ -59,7 +59,11 @@ assert.equal(scale.document.sheets[0].conditionalRules[0].type,'colorScale');
 assert.ok(Buffer.from(saveSheetsXlsx(scaleBytes,scale.document)).equals(scaleBytes));
 scale.document.sheets[0].cells['1:2'].value={kind:'number',value:40};
 await writeFile(join(dir,'external-colorscale-edited.xlsx'),saveSheetsXlsx(scaleBytes,scale.document));
-for(const file of ['external-protected.xlsx','external-formula-threshold.xlsx','external-relative-name.xlsx']){
+const protectedBytes=await readFile(join(dir,'external-protected.xlsx')),protectedBook=openSheetsXlsx(protectedBytes,'protected');
+assert.equal((await inspectForEditor(protectedBytes,'external-protected.xlsx','protected')).report.readOnly,false);
+assert.ok(protectedBook.document.sheets[0].protection);
+assert.ok(Buffer.from(saveSheetsXlsx(protectedBytes,protectedBook.document)).equals(protectedBytes));
+for(const file of ['external-custom-protection.xlsx','external-formula-threshold.xlsx','external-relative-name.xlsx']){
  const bytes=await readFile(join(dir,file));assert.equal((await inspectForEditor(bytes,file,'protected')).report.readOnly,true,file);
 }
 console.log('Independent XLSX template admitted; byte-exact no-edit, theme/style/metadata/part preservation, shared-string references, sheet add/delete/reorder, formula caches and second save verified; 3 unsupported sources protected.');

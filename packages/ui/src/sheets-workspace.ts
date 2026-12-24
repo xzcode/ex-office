@@ -5,8 +5,8 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
-import { createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand,canEditProtectedCell,isHiddenFormula,hasHiddenFormulas,type SheetEditRange, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type SheetChartAxis,type SheetChartOptions,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
+import { setCellProtection,protectWorksheet,protectWorkbook,unprotect, createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, updateSheetChart, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -232,6 +232,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const toolbar = make("div", "", "sheets-formatbar");
   toolbar.setAttribute("aria-label", t("sheetFormatting"));
   function openFind(){
+    if(hasHiddenFormulas(model))throw new OfficeError('unsupported',t('sheetProtectionHiddenTools'));
     if(host.composing()||state2.dataDialog)return;
     const state=state2.find??={open:false,query:'',replacement:'',scope:'sheet',sheetId:sheet.id,matchCase:false,wholeCell:false,searched:false,page:0};
     if(state.open)return;
@@ -550,23 +551,154 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const ruleActions=make('div','','sheet-audit-actions');ruleActions.append(newRule,ruleDelete,moveUp,moveDown);
   conditionalDialog.append(label('sheetConditionalRules',ruleList),ruleActions,label('sheetAddress',ruleRange),label('sheetValidationType',type),opLabel,thresholdLabel,upperLabel,rankLabel,bottomLabel,percentLabel,formulaLabel,fillLabel,countLabel,setLabel,stops,minLabel,maxLabel,showLabel,reverseLabel,stopLabel,addRule);
   root2.append(conditionalDialog);
-  const chartDialog=make('dialog');chartDialog.id='sheet-chart-dialog';
+  const chartKinds={column:'sheetChartColumn',line:'sheetChartLine',pie:'sheetChartPie',bar:'sheetChartBar',area:'sheetChartArea',doughnut:'sheetChartDoughnut',scatter:'sheetChartScatter',combo:'sheetChartCombo'} as const;
+  const chartPalette=['#4679bc','#df8844','#60a276','#a56bb0','#d4aa38','#4c9da7','#bb6064','#71859c'];
+  const chartDialog=make('dialog');chartDialog.id='sheet-chart-dialog';chartDialog.className='sheet-validation-dialog sheet-chart-manager';
   const chartHead=make('header');chartHead.append(make('h2',t('sheetCharts')),button('close','sheet-chart-close',()=>chartDialog.close(),false));chartDialog.append(chartHead);
-  const chartList=make('select');chartList.id='sheet-chart-list';
+  const chartList=make('select');chartList.id='sheet-chart-list';chartList.size=3;
   const chartType=make('select');chartType.id='sheet-chart-type';
-  for(const [value,key]of [['column','sheetChartColumn'],['line','sheetChartLine'],['pie','sheetChartPie']] as const){const o=make('option',t(key));o.value=value;chartType.append(o);}
-  for(const [i,chart]of (sheet.charts??[]).entries()){const o=make('option',(i+1)+' · '+t(chart.kind==='column'?'sheetChartColumn':chart.kind==='line'?'sheetChartLine':'sheetChartPie')+' · '+cellLabel(chart.anchor.row,chart.anchor.column));o.value=String(i);chartList.append(o);}
-  chartDialog.append(label('sheetCharts',chartList),button('sheetChartRemove','sheet-chart-remove',()=>{if(changed(removeSheetChart(host.snapshot(),sheet.id,Number(chartList.value))))chartDialog.close();},!!host.readOnly||!sheet.charts?.length||host.format==='xls'));
-  chartList.onchange=()=>{const selected=sheet.charts?.[Number(chartList.value)];if(selected)chartType.value=selected.kind;};
-  if(sheet.charts?.length)chartType.value=sheet.charts[0]!.kind;
-  chartDialog.append(make('p',t('sheetChartSourceNote')),label('sheetCharts',chartType),
-  button('dataApply','sheet-chart-change-kind',()=>{if(changed(changeSheetChartKind(host.snapshot(),sheet.id,Number(chartList.value),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||!sheet.charts?.length||host.format==='xls'),button('sheetChartAdd','sheet-chart-add',()=>{if(changed(addSheetChart(host.snapshot(),sheet.id,selectionRange(),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||host.format==='xls'));
+  for(const [value,key]of Object.entries(chartKinds)){const o=make('option',t(key));o.value=value;chartType.append(o);}
+  for(const [i,chart]of (sheet.charts??[]).entries()){const o=make('option',(i+1)+' · '+(chart.title??t(chartKinds[chart.kind]))+' · '+cellLabel(chart.anchor.row,chart.anchor.column));o.value=String(i);chartList.append(o);}
+  const textInput=(id:string,max=255)=>{const e=make('input');e.id='sheet-chart-'+id;e.maxLength=max;return e;};
+  const numericInput=(id:string)=>{const e=textInput(id);e.type='number';e.step='any';return e;};
+  const chartCheck=(id:string)=>{const e=make('input');e.type='checkbox';e.id='sheet-chart-'+id;return e;};
+  const titleInput=textInput('title'),legend=make('select'),labels=chartCheck('labels'),secondary=chartCheck('secondary'),comboCount=numericInput('combo-count'),hole=numericInput('hole-size');
+  legend.id='sheet-chart-legend';for(const [value,key]of [['right','sheetChartRight'],['left','sheetChartLeft'],['top','sheetChartTop'],['bottom','sheetChartBottom'],['none','sheetPivotNone']] as const){const o=make('option',t(key));o.value=value;legend.append(o);}
+  comboCount.min='1';comboCount.max='15';comboCount.step='1';hole.min='10';hole.max='90';hole.step='1';
+  const anchorInput=textInput('anchor',12),widthInput=numericInput('width'),heightInput=numericInput('height');
+  widthInput.min=heightInput.min='1';widthInput.max=heightInput.max='5249';
+  const axisFields=(prefix:string,key:MessageKey)=>{
+    const title=textInput(prefix+'-title'),min=numericInput(prefix+'-min'),max=numericInput(prefix+'-max'),unit=numericInput(prefix+'-unit');
+    const group=make('fieldset');group.className='sheet-chart-axis';group.append(make('legend',t(key)),label('sheetChartTitle',title));
+    const numeric=make('div');numeric.append(label('sheetConditionalMin',min),label('sheetConditionalMax',max),label('sheetChartMajorUnit',unit));group.append(numeric);
+    return {title,min,max,unit,group,numeric};
+  };
+  const xFields=axisFields('x','sheetChartCategoryAxis'),yFields=axisFields('y','sheetChartValueAxis'),sFields=axisFields('secondary','sheetChartSecondaryAxis');
+  const secondaryLabel=label('sheetChartSecondaryAxis',secondary),comboLabel=label('sheetChartComboColumns',comboCount),holeLabel=label('sheetChartHole',hole);
+  const colorGroup=make('fieldset');colorGroup.className='sheet-chart-axis';colorGroup.append(make('legend',t('sheetChartSeriesColors')));
+  const colorFields=make('div','','sheet-chart-color-fields');colorFields.id='sheet-chart-color-fields';colorGroup.append(colorFields);
+  const sourceNote=make('p',t('sheetChartSourceNote'),'muted');
+  let editIndex:number|undefined,selectedRange:CellRange=selectionRange(),colors:HTMLInputElement[]=[];
+  const isCircular=()=>chartType.value==='pie'||chartType.value==='doughnut';
+  const count=()=>editIndex===undefined?Math.max(0,Math.min(16,selectedRange.columnCount-1)):sheet.charts?.[editIndex]?.series.length??0;
+  function buildColors(old?:DeepReadonly<SheetChart>){
+    colors=[];colorFields.replaceChildren();
+    for(let i=0;i<count();i++){
+      const picker=make('input');picker.type='color';picker.id='sheet-chart-series-color-'+i;picker.value=old?.series[i]?.color?'#'+old.series[i]!.color:chartPalette[i%chartPalette.length]!;
+      picker.dataset.explicit=old?.series[i]?.color?'1':'0';picker.oninput=()=>{picker.dataset.explicit='1';};picker.onchange=()=>{picker.dataset.explicit='1';};
+      const wrapper=make('label');wrapper.append(make('span',String(i+1)),picker);picker.setAttribute('aria-label',t('sheetChartSeriesColors')+' '+(i+1));colorFields.append(wrapper);colors.push(picker);
+    }
+  }
+  function refreshChartControls(){
+    const circular=isCircular(),combo=chartType.value==='combo';
+    xFields.group.hidden=yFields.group.hidden=circular;xFields.numeric.hidden=chartType.value!=='scatter';
+    secondaryLabel.hidden=comboLabel.hidden=!combo;sFields.group.hidden=!combo||!secondary.checked;
+    holeLabel.hidden=chartType.value!=='doughnut';colorGroup.hidden=circular;
+  }
+  chartType.onchange=refreshChartControls;secondary.onchange=refreshChartControls;
+  const setAxis=(fields:ReturnType<typeof axisFields>,a?:DeepReadonly<SheetChartAxis>)=>{fields.title.value=a?.title??'';fields.min.value=a?.minimum!==undefined?String(a.minimum):'';fields.max.value=a?.maximum!==undefined?String(a.maximum):'';fields.unit.value=a?.majorUnit!==undefined?String(a.majorUnit):'';};
+  const readAxis=(fields:ReturnType<typeof axisFields>,numeric:boolean):SheetChartAxis|undefined=>{
+    const a:SheetChartAxis={...(fields.title.value.trim()?{title:fields.title.value.trim()}:{}),...(numeric&&fields.min.value!==''?{minimum:fields.min.valueAsNumber}:{}),...(numeric&&fields.max.value!==''?{maximum:fields.max.valueAsNumber}:{}),...(numeric&&fields.unit.value!==''?{majorUnit:fields.unit.valueAsNumber}:{})};
+    return Object.keys(a).length?a:undefined;
+  };
+  function chartOptions():SheetChartOptions{
+    const x=!isCircular()?readAxis(xFields,chartType.value==='scatter'):undefined,y=!isCircular()?readAxis(yFields,true):undefined;
+    return {...titleInput.value.trim()?{title:titleInput.value.trim()}:{},...legend.value!=='right'?{legend:legend.value as NonNullable<SheetChart['legend']>}:{},...labels.checked?{dataLabels:true}:{},...x?{xAxis:x}:{},...y?{yAxis:y}:{},...chartType.value==='combo'?{comboColumnCount:comboCount.valueAsNumber,...secondary.checked?{secondaryAxis:readAxis(sFields,true)??{}}:{}}:{},...chartType.value==='doughnut'&&hole.valueAsNumber!==50?{holeSize:hole.valueAsNumber}:{}};
+  }
+  function chartAnchor():Partial<SheetChart['anchor']>{
+    const out:Partial<SheetChart['anchor']>={};
+    if(anchorInput.value.trim()){
+      const m=/^([A-Za-z]{1,3})([1-9]\d*)$/.exec(anchorInput.value.trim());if(!m)throw new OfficeError('invalid',t('sheetInputInvalid'));
+      out.row=Number(m[2]);out.column=[...m[1]!.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);out.offsetX=0;out.offsetY=0;
+    }
+    if(widthInput.value!=='')out.width=Math.round(widthInput.valueAsNumber*9525);if(heightInput.value!=='')out.height=Math.round(heightInput.valueAsNumber*9525);
+    return out;
+  }
+  const selectedColors=()=>isCircular()?[]:colors.map(c=>c.dataset.explicit==='1'?c.value.slice(1).toUpperCase():undefined);
+  const remove=button('sheetChartRemove','sheet-chart-remove',()=>{if(editIndex!==undefined&&changed(removeSheetChart(host.snapshot(),sheet.id,editIndex)))chartDialog.close();},true);
+  const change=button('dataApply','sheet-chart-change-kind',()=>{
+    if(editIndex===undefined)return;
+    const current=host.snapshot();if(current.revision!==snapshot.revision)throw new OfficeError('conflict','Workbook changed');
+    const original=sheet.charts![editIndex]!,color=selectedColors(),anchor=chartAnchor();
+    // Preserve sub-cell offsets when the user has not moved the anchor.
+    if(anchor.row===original.anchor.row&&anchor.column===original.anchor.column){delete anchor.offsetX;delete anchor.offsetY;}
+    const chart:SheetChart={kind:chartType.value as SheetChart['kind'],categories:{...original.categories},series:original.series.map((s,i)=>({values:{...s.values},...s.label?{label:{...s.label}}:{},...color[i]?{color:color[i]}:{}})),anchor:{...original.anchor,...anchor},...chartOptions()};
+    if(changed(updateSheetChart(current,sheet.id,editIndex,chart)))chartDialog.close();
+  },true);
+  const addChart=button('sheetChartAdd','sheet-chart-add',()=>{
+    if(changed(addSheetChart(host.snapshot(),sheet.id,selectedRange,chartType.value as SheetChart['kind'],chartOptions(),{anchor:chartAnchor(),colors:selectedColors()})))chartDialog.close();
+  },!!host.readOnly||host.format==='xls');
+  const resetChart=()=>{
+    editIndex=undefined;chartList.selectedIndex=-1;selectedRange=selectionRange();chartType.value='column';titleInput.value='';legend.value='right';labels.checked=secondary.checked=false;comboCount.value='1';hole.value='50';
+    setAxis(xFields);setAxis(yFields);setAxis(sFields);anchorInput.value='';widthInput.value='';heightInput.value='';remove.disabled=change.disabled=true;addChart.disabled=!!host.readOnly||host.format==='xls';buildColors();refreshChartControls();
+  };
+  function loadChart(index:number){
+    const old=sheet.charts?.[index];if(!old)return;
+    editIndex=index;chartList.value=String(index);chartType.value=old.kind;titleInput.value=old.title??'';legend.value=old.legend??'right';labels.checked=!!old.dataLabels;secondary.checked=!!old.secondaryAxis;comboCount.value=String(old.comboColumnCount??1);hole.value=String(old.holeSize??50);
+    setAxis(xFields,old.xAxis);setAxis(yFields,old.yAxis);setAxis(sFields,old.secondaryAxis);
+    anchorInput.value=cellLabel(old.anchor.row,old.anchor.column);widthInput.value=String(old.anchor.width/9525);heightInput.value=String(old.anchor.height/9525);
+    remove.disabled=change.disabled=!!host.readOnly||host.format==='xls';addChart.disabled=true;buildColors(old);refreshChartControls();
+  }
+  chartList.onchange=()=>loadChart(Number(chartList.value));
+  const actions=make('div','','sheet-audit-actions');actions.append(button('sheetNameNew','sheet-chart-new',resetChart,!!host.readOnly||host.format==='xls'),remove,change,addChart);
+  chartDialog.append(label('sheetCharts',chartList),sourceNote,label('sheetCharts',chartType),label('sheetChartTitle',titleInput),label('sheetChartLegend',legend),label('sheetChartDataLabels',labels),comboLabel,secondaryLabel,holeLabel,xFields.group,yFields.group,sFields.group,colorGroup,label('sheetAddress',anchorInput),label('sheetChartWidth',widthInput),label('sheetChartHeight',heightInput),actions);
   root2.append(chartDialog);
-  toolbar.append(button('sheetCharts','sheet-chart-open',()=>chartDialog.showModal(),!!host.readOnly||host.format==='xls'));
+  toolbar.append(button('sheetCharts','sheet-chart-open',()=>{resetChart();chartDialog.showModal();},!!host.readOnly||host.format==='xls'));
   toolbar.append(button('sheetConditionalRules','sheet-conditional-open',()=>{reset();conditionalDialog.showModal();},!!host.readOnly||host.format==='xls'));
   const controls2 = make("details", "", "sheets-advanced");
   controls2.append(make("summary", t("sheetManage")));
   const management = make("div", "", "sheets-formatbar");
+  const hiddenFormulas=hasHiddenFormulas(model);
+  if(hiddenFormulas){state2.find=undefined;delete state2.auditTrace;}
+  function openCellProtection(){
+    const before=host.snapshot(),dialog=make('dialog');dialog.id='sheet-cell-protection-dialog';dialog.className='sheet-validation-dialog';
+    const locked=make('input'),hidden=make('input');locked.type=hidden.type='checkbox';locked.id='sheet-protection-locked';hidden.id='sheet-protection-hidden';
+    const active=sheet.cells[state2.row+':'+state2.column]?.protection;locked.checked=active?.locked!==false;hidden.checked=active?.hidden===true;
+    const range=selectionRange(),heading=make('h2',t('sheetCellProtection'));
+    const apply=button('dataApply','sheet-cell-protection-apply',()=>{if(changed(setCellProtection(before,sheet.id,range,locked.checked,hidden.checked)))dialog.close();},false);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-cell-protection-close',()=>dialog.close(),false),apply);
+    dialog.append(heading,label('sheetProtectionLocked',locked),label('sheetProtectionHidden',hidden),make('p',t('sheetProtectionNote'),'muted'),actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+  }
+  function openProtection(scope:'sheet'|'workbook'){
+    const before=host.snapshot(),protectedNow=scope==='sheet'?!!sheet.protection:!!model.protection;
+    const dialog=make('dialog');dialog.id='sheet-protection-dialog';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t(scope==='sheet'?(protectedNow?'sheetUnprotect':'sheetProtect'):(protectedNow?'sheetWorkbookUnprotect':'sheetWorkbookProtect')));
+    const pass=make('input');pass.id='sheet-protection-password';pass.type='password';pass.maxLength=15;pass.autocomplete='off';
+    const confirm=make('input');confirm.id='sheet-protection-confirm';confirm.type='password';confirm.maxLength=15;confirm.autocomplete='off';
+    const ranges:SheetEditRange[]=[],list=make('select');list.id='sheet-protection-ranges';list.size=4;
+    const rangeName=make('input');rangeName.id='sheet-protection-range-name';rangeName.maxLength=255;rangeName.value='Range1';
+    const rangeInput=make('input');rangeInput.id='sheet-protection-range';rangeInput.value=rangeAddress();
+    const textRange=(r:CellRange)=>cellLabel(r.row,r.column)+':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1);
+    const refresh=()=>{list.replaceChildren();for(const [i,r]of ranges.entries()){const o=make('option',r.name+' · '+textRange(r.range));o.value=String(i);list.append(o);}};
+    const addRange=()=>{
+      const m=/^\$?([A-Za-z]{1,3})\$?([1-9]\d*)(?::\$?([A-Za-z]{1,3})\$?([1-9]\d*))?$/.exec(rangeInput.value.trim());
+      if(!m||!rangeName.value.trim())throw new OfficeError('invalid',t('sheetInputInvalid'));
+      const col=(s:string)=>[...s.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0),r=Number(m[2]),c=col(m[1]!),rr=Number(m[4]??m[2]),cc=col(m[3]??m[1]!);
+      const range={row:r,column:c,rowCount:rr-r+1,columnCount:cc-c+1};assertCellRange(range);
+      if(ranges.some(x=>x.name.toUpperCase()===rangeName.value.trim().toUpperCase())||ranges.length>=128)throw new OfficeError('invalid',t('sheetInputInvalid'));
+      ranges.push({name:rangeName.value.trim(),range});refresh();rangeName.value='Range'+(ranges.length+1);
+    };
+    dialog.append(heading,make('p',t('sheetProtectionNote'),'muted'),label('sheetProtectionPassword',pass));
+    if(!protectedNow){
+      dialog.append(label('sheetProtectionConfirm',confirm));
+      if(scope==='sheet'){
+        const group=make('fieldset');group.append(make('legend',t('sheetProtectionRanges')),label('sheetProtectionRanges',list),label('sheetNameIdentifier',rangeName),label('sheetAddress',rangeInput),button('sheetNameNew','sheet-protection-range-add',addRange,false),button('sheetNameDelete','sheet-protection-range-remove',()=>{if(list.selectedIndex>=0){ranges.splice(list.selectedIndex,1);refresh();}},false));dialog.append(group);
+      }
+    }
+    const apply=button('dataApply','sheet-protection-apply',()=>{
+      if(host.snapshot().revision!==before.revision||!host.isCurrent())throw new OfficeError('conflict','Workbook changed');
+      if(!protectedNow&&pass.value!==confirm.value)throw new OfficeError('invalid',t('sheetProtectionMismatch'));
+      const cmd=protectedNow?unprotect(before,scope==='sheet'?{kind:'sheet',sheetId:sheet.id}:{kind:'workbook'},pass.value):scope==='sheet'?protectWorksheet(before,sheet.id,pass.value,ranges):protectWorkbook(before,pass.value);
+      if(changed(cmd)){pass.value=confirm.value='';dialog.close();}
+    },false);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-protection-close',()=>dialog.close(),false),apply);
+    dialog.append(actions);dialog.addEventListener('close',()=>{pass.value=confirm.value='';dialog.remove();},{once:true});root2.append(dialog);dialog.showModal();pass.focus();
+  }
+  management.append(button('sheetCellProtection','sheet-cell-protection',openCellProtection,!!host.readOnly||!!sheet.protection||host.format==='xls'),
+    button(sheet.protection?'sheetUnprotect':'sheetProtect','sheet-protect',()=>openProtection('sheet'),!!host.readOnly||host.format==='xls'),
+    button(model.protection?'sheetWorkbookUnprotect':'sheetWorkbookProtect','sheet-workbook-protect',()=>openProtection('workbook'),!!host.readOnly||host.format==='xls'));
+
   const sheetName = make("input");
   sheetName.id = "sheet-name";
   sheetName.value = sheet.name;
@@ -690,6 +822,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   if(state2.auditTrace&&(state2.auditTrace.documentId!==model.documentId||state2.auditTrace.revision!==snapshot.revision))delete state2.auditTrace;
   const auditModeKeys={precedents:'sheetAuditPrecedents',dependents:'sheetAuditDependents',errors:'sheetAuditErrors',evaluate:'sheetAuditEvaluate'} as const;
   function openAudit(mode:keyof typeof auditModeKeys){
+    if(hasHiddenFormulas(model))throw new OfficeError('unsupported',t('sheetProtectionHiddenTools'));
     const before=host.snapshot();if(before.document.kind!=='sheets')return;
     const doc=before.document,revision=before.revision,calc=state2.calculatedRevision===revision?state2.calculation:undefined;
     const selected={sheetId:sheet.id,row:state2.row,column:state2.column};
@@ -1000,9 +1133,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   let chartRevision:string|undefined;
   const chartNodes=new Map<number,HTMLDivElement>();
   const svgNS='http://www.w3.org/2000/svg';
-  function chartElement(chart:DeepReadonly<SheetChart>,revision:number|undefined):HTMLDivElement{
-    const box=make('div','','sheets-chart');box.dataset.chartType=chart.kind;
-    Object.assign(box.style,{position:'absolute',background:'#ffffff',color:'#20252d',border:'1px solid #a8b2bf',overflow:'hidden',boxSizing:'border-box'});
+  function chartElement(chart:DeepReadonly<SheetChart>,revision:number|undefined,index:number):HTMLDivElement{
+    const box=make('div','','sheets-chart');box.dataset.chartType=chart.kind;box.dataset.chartIndex=String(index);
+    Object.assign(box.style,{position:'absolute',background:'#ffffff',color:'#20252d',border:'1px solid #a8b2bf',overflow:'hidden',boxSizing:'border-box',pointerEvents:'auto'});
+    if(!host.readOnly&&host.format!=='xls'){box.tabIndex=0;box.ondblclick=()=>guard(()=>{loadChart(index);chartDialog.showModal();});box.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();guard(()=>{loadChart(index);chartDialog.showModal();});}};}
     const get=(row:number,col:number):CalculatedValue|undefined=>{
       const cell=sheet.cells[row+':'+col],r=revision===snapshot.revision?state2.calculation?.get(calculationKey(sheet.id,row,col)):undefined;
       if(r?.spill)return r.state==='valid'?r.value:undefined;
@@ -1012,42 +1146,102 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const labelValue=(row:number,col:number)=>{const v=get(row,col);return v&&'value'in v?String(v.value):'';};
     const points=Math.min(200,chart.categories.rowCount),indices=Array.from({length:points},(_,i)=>i).filter(i=>!sheet.rows[chart.categories.row+i]?.hidden&&!filteredRows?.has(chart.categories.row+i));
     const names=indices.map(i=>labelValue(chart.categories.row+i,chart.categories.column));
-    const series=chart.series.filter(s=>!sheet.columns[s.values.column]?.hidden).map((s,i)=>({label:s.label?labelValue(s.label.row,s.label.column):columnLabel(s.values.column),values:indices.map(i=>{const v=get(s.values.row+i,s.values.column);return v?.kind==='number'?v.value:null;}),color:['#4679bc','#df8844','#60a276','#a56bb0','#d4aa38','#4c9da7','#bb6064','#71859c'][i%8]!}));
-    const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 560 280');svg.setAttribute('width','100%');svg.setAttribute('height','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label',t(chart.kind==='column'?'sheetChartColumn':chart.kind==='line'?'sheetChartLine':'sheetChartPie'));box.append(svg);
-    const n=(tag:string,attrs:Record<string,string|number>,text?:string)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;svg.append(e);return e;};
-    const label=(x:number,y:number,text:string,anchor='start')=>n('text',{x,y,fill:'#334155','font-size':11,'text-anchor':anchor},text.slice(0,45));
-    const vals=series.flatMap(s=>s.values.filter((v):v is number=>v!==null));
-    if(!vals.length||chart.kind==='pie'&&(vals.some(v=>v<0)||!vals.some(v=>v>0))){label(280,140,t('sheetChartNoData'),'middle');return box;}
-    if(chart.categories.rowCount>points)label(10,15,t('sheetChartLimited'));
-    if(chart.kind==='pie'){
+    const xNumbers=indices.map(i=>{const v=get(chart.categories.row+i,chart.categories.column);return v?.kind==='number'?v.value:null;});
+    const series=chart.series.map((s,i)=>({i,label:s.label?labelValue(s.label.row,s.label.column):columnLabel(s.values.column),values:indices.map(i=>{const v=get(s.values.row+i,s.values.column);return v?.kind==='number'?v.value:null;}),color:s.color?'#'+s.color:chartPalette[i%chartPalette.length]!,line:chart.kind==='line'||chart.kind==='combo'&&i>=chart.comboColumnCount!,secondary:chart.kind==='combo'&&!!chart.secondaryAxis&&i>=chart.comboColumnCount!})).filter(s=>!sheet.columns[chart.series[s.i]!.values.column]?.hidden);
+    const svg=document.createElementNS(svgNS,'svg');svg.setAttribute('viewBox','0 0 560 280');svg.setAttribute('width','100%');svg.setAttribute('height','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label',chart.title??t(chartKinds[chart.kind]));box.append(svg);
+    const n=(tag:string,attrs:Record<string,string|number>,text?:string,parent:SVGElement=svg)=>{const e=document.createElementNS(svgNS,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;parent.append(e);return e;};
+    const label=(x:number,y:number,text:string,anchor='start',attrs:Record<string,string|number>={})=>n('text',{x,y,fill:'#334155','font-size':11,'text-anchor':anchor,...attrs},text.slice(0,55));
+    const fmt=(v:number)=>Number.isFinite(v)?String(Number(v.toPrecision(5))):'';
+    const circular=chart.kind==='pie'||chart.kind==='doughnut',vals=series.flatMap(s=>s.values.filter((v):v is number=>v!==null)),legend=chart.legend??'right';
+    if(chart.title)label(280,21,chart.title,'middle',{'font-size':15,'font-weight':600,'data-chart-title':'true'});
+    if(!vals.length||circular&&(vals.some(v=>v<0)||!vals.some(v=>v>0))||chart.kind==='scatter'&&!xNumbers.some(v=>v!==null)){label(280,140,t('sheetChartNoData'),'middle');return box;}
+    if(chart.categories.rowCount>points)label(8,chart.title?35:15,t('sheetChartLimited'));
+    const titleTop=chart.title?42:18;
+    const top=titleTop+(legend==='top'?26:0),bottom=244-(legend==='bottom'?26:0)-(chart.xAxis?.title?16:0);
+    const left=66+(legend==='left'?110:0)+(chart.yAxis?.title?10:0),right=535-(legend==='right'?110:0)-(chart.secondaryAxis?54:0);
+    const w=Math.max(80,right-left),h=Math.max(65,bottom-top);
+    const legendItems=circular?names.map((name,i)=>({label:name||String(i+1),color:chartPalette[i%chartPalette.length]!})):series;
+    if(legend!=='none'){
+      const vertical=legend==='right'||legend==='left',items=legendItems.slice(0,vertical?Math.min(12,Math.floor(h/16)):4);
+      for(const [i,item]of items.entries()){
+        const x=vertical?(legend==='left'?10:450):25+i*135,y=vertical?top+13+i*16:legend==='top'?titleTop+14:271;
+        n('rect',{x,y:y-9,width:9,height:9,fill:item.color,'data-chart-legend':'true'});label(x+14,y,item.label.slice(0,vertical?14:18));
+      }
+    }
+    if(circular){
       const s=series[0]!;const total=s.values.reduce<number>((sum,v)=>sum+(v??0),0);
       if(!Number.isFinite(total)||total<=0){label(280,140,t('sheetChartNoData'),'middle');return box;}
+      const cx=left+w/2,cy=top+h/2,r=Math.max(20,Math.min(w,h)*.46);
+      const inner=chart.kind==='doughnut'?r*(chart.holeSize??50)/100:0;
       let angle=-Math.PI/2;
       for(const [i,v]of s.values.entries()){
-        if(!v)continue;const delta=v/total*2*Math.PI,end=angle+delta,color=['#4679bc','#df8844','#60a276','#a56bb0','#d4aa38','#4c9da7','#bb6064','#71859c'][i%8]!;
-        if(delta>=2*Math.PI-1e-10)n('circle',{cx:180,cy:140,r:108,fill:color});
-        else n('path',{d:'M 180 140 L '+(180+108*Math.cos(angle))+' '+(140+108*Math.sin(angle))+' A 108 108 0 '+(delta>Math.PI?1:0)+' 1 '+(180+108*Math.cos(end))+' '+(140+108*Math.sin(end))+' Z',fill:color,stroke:'#fff','stroke-width':1});
-        if(i<11){n('rect',{x:315,y:30+i*20,width:10,height:10,fill:color});label(331,39+i*20,(names[i]||String(i+1))+' '+(v/total*100).toFixed(1)+'%');}
+        if(!v)continue;const delta=v/total*2*Math.PI,end=angle+delta,color=chartPalette[i%chartPalette.length]!,x=(a:number,radius:number)=>cx+radius*Math.cos(a),y=(a:number,radius:number)=>cy+radius*Math.sin(a);
+        if(delta>=2*Math.PI-1e-10)n('circle',{cx,cy,r,fill:color});
+        else {
+          const outer='M '+x(angle,r)+' '+y(angle,r)+' A '+r+' '+r+' 0 '+(delta>Math.PI?1:0)+' 1 '+x(end,r)+' '+y(end,r);
+          const close=inner?' L '+x(end,inner)+' '+y(end,inner)+' A '+inner+' '+inner+' 0 '+(delta>Math.PI?1:0)+' 0 '+x(angle,inner)+' '+y(angle,inner)+' Z':' L '+cx+' '+cy+' Z';
+          n('path',{d:outer+close,fill:color,stroke:'#fff','stroke-width':1,'data-chart-point':i});
+        }
+        if(chart.dataLabels&&s.values.length<=24){const a=angle+delta/2,rad=inner?(inner+r)/2:r*.68;label(x(a,rad),y(a,rad)+4,fmt(v),'middle',{'data-chart-value-label':'true',fill:'#152331'});}
         angle=end;
       }
-    }else{
-      const left=64,right=535,top=30,bottom=220,w=right-left,h=bottom-top;
-      // Normalize first, so opposite large finite inputs do not overflow.
-      const scale=Math.max(1,...vals.map(Math.abs)),lo=Math.min(0,...vals.map(v=>v/scale)),hi=Math.max(0,...vals.map(v=>v/scale)),span=hi-lo||1,y=(v:number)=>bottom-(v/scale-lo)/span*h;
-      const baseline=y(0),step=w/Math.max(1,names.length);
-      for(let i=0;i<=4;i++){const yy=top+h*i/4;n('line',{x1:left,y1:yy,x2:right,y2:yy,stroke:'#e5e7eb'});const number=(hi-(hi-lo)*i/4)*scale;label(left-6,yy+4,Number.isFinite(number)?String(Number(number.toPrecision(4))):'','end');}
-      n('line',{x1:left,y1:baseline,x2:right,y2:baseline,stroke:'#526174'});
-      const stride=Math.max(1,Math.ceil(names.length/8));
-      for(const [i,name]of names.entries())if(i%stride===0)label(left+(i+.5)*step,240,name||String(i+1),'middle');
-      for(const [j,s]of series.entries()){
-        if(chart.kind==='column'){
-          const width=Math.max(.4,step*.72/series.length);
-          for(const [i,v]of s.values.entries())if(v!==null)n('rect',{x:left+i*step+step*.14+j*width,y:Math.min(baseline,y(v)),width,height:Math.max(.5,Math.abs(y(v)-baseline)),fill:s.color});
-        }else{
-          let path='',started=false;for(const [i,v]of s.values.entries()){if(v===null){started=false;continue;}path+=(started?' L ':' M ')+(left+(i+.5)*step)+' '+y(v);started=true;}n('path',{d:path,stroke:s.color,'stroke-width':2,fill:'none'});
-          if(s.values.filter(v=>v!==null).length===1){const i=s.values.findIndex(v=>v!==null);n('circle',{cx:left+(i+.5)*step,cy:y(s.values[i]!),r:3,fill:s.color});}
+      if(inner&&s.values.filter(v=>v!==null&&v>0).length===1)n('circle',{cx,cy,r:inner,fill:'#fff','data-chart-hole':'true'});
+      if(inner)svg.setAttribute('data-chart-hole-size',String(chart.holeSize??50));
+      return box;
+    }
+    const axisScale=(numbers:number[],settings:DeepReadonly<SheetChartAxis>|undefined,zero=true)=>{
+      const norm=Math.max(1,...numbers.map(Math.abs),Math.abs(settings?.minimum??0),Math.abs(settings?.maximum??0)),scaled=numbers.map(v=>v/norm);
+      let lo=settings?.minimum!==undefined?settings.minimum/norm:Math.min(...scaled,...zero?[0]:[]),hi=settings?.maximum!==undefined?settings.maximum/norm:Math.max(...scaled,...zero?[0]:[]);
+      if(!Number.isFinite(lo))lo=0;if(!Number.isFinite(hi))hi=1;if(hi<=lo){if(settings?.maximum!==undefined&&settings.minimum===undefined)lo=hi-1;else hi=lo+1;}
+      const ratio=(v:number)=>(v/norm-lo)/(hi-lo),clamp=(v:number)=>Math.max(0,Math.min(1,ratio(v)));
+      const ticks:number[]=[];
+      if(settings?.majorUnit!==undefined){
+        const unit=settings.majorUnit/norm,first=Math.ceil(lo/unit)*unit;
+        if(Number.isFinite(first)&&unit>0&&(hi-lo)/unit<=20)for(let a=first,j=0;a<=hi+unit*1e-8&&j<21;a+=unit,j++)ticks.push(a*norm);
+      }
+      if(!ticks.length)for(let i=0;i<=4;i++)ticks.push((lo+(hi-lo)*i/4)*norm);
+      return {ratio,clamp,ticks};
+    };
+    const primary=axisScale(series.filter(s=>!s.secondary).flatMap(s=>s.values.filter((v):v is number=>v!==null)),chart.yAxis);
+    const secondaryScale=chart.secondaryAxis?axisScale(series.filter(s=>s.secondary).flatMap(s=>s.values.filter((v):v is number=>v!==null)),chart.secondaryAxis):undefined;
+    const horizontal=chart.kind==='bar',scatter=chart.kind==='scatter',xs=scatter?axisScale(xNumbers.filter((v):v is number=>v!==null),chart.xAxis,false):undefined;
+    const y=(v:number,scale=primary)=>top+h*(1-scale.clamp(v)),vx=(v:number)=>left+w*primary.clamp(v);
+    for(const value of primary.ticks){
+      if(horizontal){const xx=vx(value);n('line',{x1:xx,y1:top,x2:xx,y2:bottom,stroke:'#e5e7eb'});label(xx,bottom+14,fmt(value),'middle');}
+      else{const yy=y(value);n('line',{x1:left,y1:yy,x2:left+w,y2:yy,stroke:'#e5e7eb'});label(left-6,yy+4,fmt(value),'end');}
+    }
+    if(secondaryScale){for(const v of secondaryScale.ticks)label(left+w+6,y(v,secondaryScale)+4,fmt(v));n('line',{x1:left+w,y1:top,x2:left+w,y2:bottom,stroke:'#64748b','data-chart-secondary-axis':'true'});}
+    if(chart.yAxis?.title)label(horizontal?left+w/2:12,horizontal?bottom+29:top+h/2,chart.yAxis.title,'middle',horizontal?{}:{transform:'rotate(-90 12 '+(top+h/2)+')'});
+    if(chart.xAxis?.title)label(horizontal?12:left+w/2,horizontal?top+h/2:bottom+29,chart.xAxis.title,'middle',horizontal?{transform:'rotate(-90 12 '+(top+h/2)+')'}:{});
+    if(chart.secondaryAxis?.title)label(552,top+h/2,chart.secondaryAxis.title,'middle',{transform:'rotate(90 552 '+(top+h/2)+')'});
+    if(horizontal)n('line',{x1:vx(0),y1:top,x2:vx(0),y2:bottom,stroke:'#526174'});
+    else n('line',{x1:left,y1:y(0),x2:left+w,y2:y(0),stroke:'#526174'});
+    const step=(horizontal?h:w)/Math.max(1,names.length),stride=Math.max(1,Math.ceil(names.length/8));
+    if(xs){for(const v of xs.ticks){const x=left+w*xs.clamp(v);label(x,bottom+14,fmt(v),'middle');}}
+    else for(const [i,name]of names.entries())if(i%stride===0)label(horizontal?left-6:left+(i+.5)*step,horizontal?top+(i+.5)*step+4:bottom+14,name||String(i+1),horizontal?'end':'middle');
+    // Clip all data geometry to the plot area; axis labels are outside.
+    const clipId='sheet-chart-clip-'+index,defs=n('defs',{}),clip=n('clipPath',{id:clipId},undefined,defs);n('rect',{x:left,y:top,width:w,height:h},undefined,clip);
+    const group=n('g',{'clip-path':'url(#'+clipId+')'});
+    const barSeries=series.filter(s=>!s.line),barWidth=Math.max(.3,step*.72/Math.max(1,barSeries.length));
+    for(const s of series){
+      const scale=s.secondary&&secondaryScale?secondaryScale:primary,base=y(0,scale),isBar=chart.kind==='column'||horizontal||chart.kind==='combo'&&!s.line;
+      if(isBar){
+        const j=barSeries.indexOf(s);
+        for(const [i,v]of s.values.entries())if(v!==null){
+          if(horizontal){const zero=vx(0),x=vx(v),yy=top+i*step+step*.14+j*barWidth;n('rect',{x:Math.min(zero,x),y:yy,width:Math.max(.4,Math.abs(x-zero)),height:barWidth,fill:s.color,'data-chart-point':i},undefined,group);if(chart.dataLabels&&names.length<=24)label(x,yy+barWidth/2+3,fmt(v),v>=0?'end':'start',{'data-chart-value-label':'true'});}
+          else{const xx=left+i*step+step*.14+j*barWidth,yy=y(v,scale);n('rect',{x:xx,y:Math.min(base,yy),width:barWidth,height:Math.max(.4,Math.abs(yy-base)),fill:s.color,'data-chart-point':i},undefined,group);if(chart.dataLabels&&names.length<=24)label(xx+barWidth/2,yy-4,fmt(v),'middle',{'data-chart-value-label':'true'});}
         }
-        if(j<4){n('rect',{x:left+j*115,y:260,width:9,height:9,fill:s.color});label(left+14+j*115,269,s.label.slice(0,18));}
+      }else if(scatter&&xs){
+        for(const [i,v]of s.values.entries()){const x=xNumbers[i];if(v===null||x===null||x===undefined||xs.ratio(x)<0||xs.ratio(x)>1||scale.ratio(v)<0||scale.ratio(v)>1)continue;const xx=left+w*xs.clamp(x),yy=y(v,scale);n('circle',{cx:xx,cy:yy,r:3.4,fill:s.color,'data-chart-point':i},undefined,group);if(chart.dataLabels&&names.length<=24)label(xx,yy-6,fmt(v),'middle',{'data-chart-value-label':'true'});}
+      }else{
+        const segments:{x:number;y:number;v:number}[][]=[];let current:{x:number;y:number;v:number}[]=[];
+        for(const [i,v]of s.values.entries()){if(v===null){if(current.length)segments.push(current);current=[];continue;}current.push({x:left+(i+.5)*step,y:y(v,scale),v});}if(current.length)segments.push(current);
+        for(const segment of segments){const d=segment.map((p,i)=>(i?'L ':'M ')+p.x+' '+p.y).join(' ');
+          if(chart.kind==='area'&&segment.length>1)n('path',{d:d+' L '+segment.at(-1)!.x+' '+base+' L '+segment[0]!.x+' '+base+' Z',fill:s.color,'fill-opacity':.5,stroke:s.color,'stroke-width':1.5,'data-chart-area':'true'},undefined,group);
+          else n('path',{d,stroke:s.color,'stroke-width':2,fill:'none','data-chart-line':'true'},undefined,group);
+          if(segment.length===1)n('circle',{cx:segment[0]!.x,cy:segment[0]!.y,r:3,fill:s.color},undefined,group);
+          if(chart.dataLabels&&names.length<=24)for(const p of segment)label(p.x,p.y-6,fmt(p.v),'middle',{'data-chart-value-label':'true'});
+        }
       }
     }
     return box;
@@ -1107,6 +1301,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.scrollTop = state2.scrollLeft = 0;
     changed(addSheet(host.snapshot(), name, id));
   });
+  if(model.protection)add.disabled=true;
   sheetTabs.append(add);
   bottom.append(sheetTabs);
   root2.append(bottom);
@@ -1201,6 +1396,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   const cellSource = () => {
     const spill=currentSpill(),sourceRow=spill?.anchor.row??state2.row,sourceColumn=spill?.anchor.column??state2.column;
+    if(isHiddenFormula(sheet,sourceRow,sourceColumn))return '';
     const value = sheet.cells[`${sourceRow}:${sourceColumn}`]?.value;
     if (!value || value.kind === "blank") return "";
     if (value.kind === "string") return "'" + value.value;
@@ -1261,7 +1457,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   state2.flush = flush;
   function beginEdit(initial?:string):void {
-    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)||pivotOwns(sheet,state2.row,state2.column)) return;
+    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)||pivotOwns(sheet,state2.row,state2.column)||!canEditProtectedCell(sheet,state2.row,state2.column)||isHiddenFormula(sheet,state2.row,state2.column)) return;
     try{assertSpillAnchor();}catch(error){host.error(error);return;}
     suggestedSum=undefined;
     editing = true;
@@ -1372,7 +1568,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         const a=chart.anchor,x=screenX(a.column,scrollLeft)-scrollLeft+a.offsetX/9525,y=screenY(a.row,scrollTop)-scrollTop+a.offsetY/9525,w=a.width/9525,h=a.height/9525;
         let node=chartNodes.get(i);
         if(x+w<=0||y+h<=0||x>=width||y>=height){if(node){node.remove();chartNodes.delete(i);}continue;}
-        if(!node){node=chartElement(chart,state2.calculatedRevision);chartNodes.set(i,node);chartLayer.append(node);}
+        if(!node){node=chartElement(chart,state2.calculatedRevision,i);chartNodes.set(i,node);chartLayer.append(node);}
         Object.assign(node.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
       }
     }
@@ -1477,7 +1673,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
 
       const marked=!!spill&&!!selectedSpill&&spill.anchor.row===selectedSpill.anchor.row&&spill.anchor.column===selectedSpill.anchor.column;
       current.classList.toggle('sheet-spill-top',marked&&spill!.rowOffset===0);current.classList.toggle('sheet-spill-bottom',marked&&spill!.rowOffset===spill!.rows-1);current.classList.toggle('sheet-spill-left',marked&&spill!.columnOffset===0);current.classList.toggle('sheet-spill-right',marked&&spill!.columnOffset===spill!.columns-1);
-      const ownedPivot=pivotOwns(sheet,row,column);current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild||ownedPivot));
+      const ownedPivot=pivotOwns(sheet,row,column),locked=!canEditProtectedCell(sheet,row,column);current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild||ownedPivot||locked));current.classList.toggle('sheet-protected-cell',locked);
       current.classList.toggle('sheet-pivot-cell',ownedPivot);current.classList.toggle('sheet-pivot-heading',ownedPivot&&!!sheet.pivot&&(row<sheet.pivot.output.row+(sheet.pivot.filterField!==undefined?2:0)+(sheet.pivot.columnField!==undefined?2:1)||row===sheet.pivot.output.row+sheet.pivot.output.rowCount-1));
       if(spill)current.dataset.spillAnchor=cellLabel(spill.anchor.row,spill.anchor.column);else delete current.dataset.spillAnchor;
       if(current.style.left!==left)current.style.left=left;
@@ -1494,7 +1690,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         if(isOpaque){text=result?.value?formatCellValue(result.value,"General",formatOptions):"…";current.title=t("sheetUnsupported");current.dataset.calculationState="unsupported";}
         else if(needsFormula&&!result){text="…";current.title=t("sheetFormulaPending");current.dataset.calculationState="stale";}
         else{
-          text=formatCell(cell,result,formatOptions);
+          text=isHiddenFormula(sheet,row,column)&&!result?.value?'':formatCell(cell,result,formatOptions);
           if(result){current.dataset.calculationState=currentRevision===snapshot.revision?result.state:"stale";
             if(currentRevision!==snapshot.revision)current.title=t("sheetStale");
             else if(result.state!=="valid")current.title=t(result.state==="unsupported"?"sheetUnsupported":result.state==="stale"?"sheetStale":"sheetCalcError");
@@ -1553,11 +1749,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(!addressDirty&&address.value!==displayedRange)address.value=displayedRange;
     if(!argumentSessionActive&&!formulaDirty&&!editing){const source=cellSource();if(formula.value!==source)formula.value=source;}
     const spillChild=!!selectedSpill&&(!!selectedSpill.rowOffset||!!selectedSpill.columnOffset);
-    const pivotSelected=pivotOwns(sheet,state2.row,state2.column);
-    formula.readOnly=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
-    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;
+    const pivotSelected=pivotOwns(sheet,state2.row,state2.column),lockedSelection=!canEditProtectedCell(sheet,state2.row,state2.column),hiddenSource=isHiddenFormula(sheet,selectedSpill?.anchor.row??state2.row,selectedSpill?.anchor.column??state2.column);
+    formula.readOnly=!!host.readOnly||spillChild||pivotSelected||lockedSelection||hiddenSource||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
+    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||pivotSelected||lockedSelection||hiddenSource||argumentSessionActive;
     const validation=validationAt(sheet,state2.row,state2.column);
-    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!pivotSelected&&!argumentSessionActive);
+    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!pivotSelected&&!lockedSelection&&!hiddenSource&&!argumentSessionActive);
     validationPrompt.hidden=!(validation?.showInputMessage&&(validation.promptTitle||validation.prompt));
     if(!validationPrompt.hidden){const message=[validation?.promptTitle,validation?.prompt].filter(Boolean).join(' — ');if(validationPrompt.textContent!==message)validationPrompt.textContent=message;}
     const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
@@ -1902,7 +2098,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         const result=state2.calculation?.get(calculationKey(sid,r,c));return value?.kind==='formula'||result?.spill?state2.calculatedRevision===snapshot.revision?result??{state:'stale'}:{state:'stale'}:{state:'valid',value:value??{kind:'blank'}};
       } } });
       event.clipboardData!.setData("text/plain", values);
-      if(filterResult||partialSpill(range))copied=undefined;
+      if(filterResult||partialSpill(range)||hiddenFormulas)copied=undefined;
       else{
         const nonce = crypto.randomUUID();
         copied = { nonce, documentId: model.documentId, contentId: snapshot.contentId, sheetId: sheet.id, range };
@@ -2002,6 +2198,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'sheetNameManager',rows:[pick('sheet-name-manager')]},
       {label:'sheetAuditTitle',rows:[pick('sheet-audit-precedents','sheet-audit-dependents','sheet-audit-clear'),pick('sheet-audit-errors','sheet-audit-evaluate')]}
     ]},
+    {id:'review',label:'sheetProtectionReview',groups:[{label:'sheetProtectionReview',rows:[pick('sheet-cell-protection'),pick('sheet-protect','sheet-workbook-protect')]}]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}
     ]}

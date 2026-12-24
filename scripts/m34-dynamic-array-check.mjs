@@ -195,6 +195,64 @@ export async function verifyM34DynamicArrays(page){
  await openPivot();await page.locator('#sheet-pivot-filter').selectOption('3');await page.locator('#sheet-pivot-filter-value').selectOption('0');await page.locator('#sheet-pivot-aggregate').selectOption('average');await savePivot();
  await go('D7');await values({A1:'Year',B1:'2025',D7:'20'});
  await (await revealControl(page,'#sheet-pivot-refresh')).click();await go('D7');await values({D7:'20'});
+ // M43: actual advanced chart authoring and grid overlays, using the literal
+ // pivot source sheet (not the pivot-owned report).
+ await selectSheet(sourceSheet);
+ const chartDialog=page.locator('#sheet-chart-dialog');
+ const openChart=async(range,kind,anchor,title)=>{
+  await go(range);await (await revealControl(page,'#sheet-chart-open')).click();await chartDialog.waitFor({state:'visible'});
+  await page.locator('#sheet-chart-type').selectOption(kind);await page.locator('#sheet-chart-anchor').fill(anchor);
+  await page.locator('#sheet-chart-title').fill(title);
+ };
+ const addChart=async()=>{await page.locator('#sheet-chart-add').click();await chartDialog.waitFor({state:'hidden'});};
+ const overlay=kind=>page.locator('.sheets-chart[data-chart-type="'+kind+'"]');
+ await openChart('B1:D6','combo','H1','Revenue and year');
+ await page.locator('#sheet-chart-secondary').check();
+ await page.locator('#sheet-chart-y-title').fill('Revenue');
+ await page.locator('#sheet-chart-secondary-title').fill('Year');
+ await page.locator('#sheet-chart-y-min').fill('0');await page.locator('#sheet-chart-y-max').fill('100');
+ await page.locator('#sheet-chart-secondary-min').fill('2020');await page.locator('#sheet-chart-secondary-max').fill('2030');
+ await page.locator('#sheet-chart-legend').selectOption('bottom');await page.locator('#sheet-chart-labels').check();
+ await page.locator('#sheet-chart-series-color-0').fill('#0066cc');
+ await addChart();await go('H1');await overlay('combo').waitFor();
+ assert.equal(await overlay('combo').locator('[data-chart-title]').textContent(),'Revenue and year');
+ assert.ok(await overlay('combo').locator('[data-chart-secondary-axis]').count());
+ assert.ok(await overlay('combo').locator('[data-chart-line]').count());assert.ok(await overlay('combo').locator('[data-chart-value-label]').count());
+ await overlay('combo').dblclick({position:{x:20,y:20}});await chartDialog.waitFor({state:'visible'});
+ await page.locator('#sheet-chart-title').fill('Revenue comparison');await page.locator('#sheet-chart-width').fill('600');
+ await page.locator('#sheet-chart-change-kind').click();await chartDialog.waitFor({state:'hidden'});
+ await go('H1');await overlay('combo').waitFor();assert.equal(await overlay('combo').locator('[data-chart-title]').textContent(),'Revenue comparison');
+ await openChart('B1:C6','bar','H16','Horizontal');await addChart();await go('H16');await overlay('bar').waitFor();assert.ok(await overlay('bar').locator('rect[data-chart-point]').count());
+ await openChart('B1:C6','area','H31','Area');await addChart();await go('H31');await overlay('area').waitFor();assert.ok(await overlay('area').locator('[data-chart-area]').count());
+ await openChart('B1:C6','doughnut','H46','Share');await page.locator('#sheet-chart-hole-size').fill('65');await addChart();await go('H46');await overlay('doughnut').waitFor();
+ assert.equal(await overlay('doughnut').locator('svg').getAttribute('data-chart-hole-size'),'65');
+ await openChart('C1:D6','scatter','H61','XY');await page.locator('#sheet-chart-x-min').fill('0');await page.locator('#sheet-chart-x-max').fill('100');await addChart();await go('H61');await overlay('scatter').waitFor();assert.ok(await overlay('scatter').locator('circle[data-chart-point]').count()>=5);
+ // M44: real transaction authority, cell locks, hidden formulas and password dialogs.
+ await page.locator('#sheet-add').click();
+ const protectedSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await type('A1','10');await type('B1','=A1*2');await type('C1','3');await go('A1');
+ const cellProtection=page.locator('#sheet-cell-protection-dialog');
+ await (await revealControl(page,'#sheet-cell-protection')).click();await cellProtection.waitFor({state:'visible'});
+ await page.locator('#sheet-protection-locked').uncheck();await page.locator('#sheet-cell-protection-apply').click();await cellProtection.waitFor({state:'detached'});
+ await go('B1');await (await revealControl(page,'#sheet-cell-protection')).click();await cellProtection.waitFor({state:'visible'});
+ await page.locator('#sheet-protection-hidden').check();await page.locator('#sheet-cell-protection-apply').click();await cellProtection.waitFor({state:'detached'});
+ const protection=page.locator('#sheet-protection-dialog');
+ const openProtection=async id=>{await (await revealControl(page,id)).click();await protection.waitFor({state:'visible'});};
+ const applyProtection=async()=>{await page.locator('#sheet-protection-apply').click();await protection.waitFor({state:'detached'});};
+ const protectSheet=async()=>{await openProtection('#sheet-protect');await page.locator('#sheet-protection-password').fill('abc');await page.locator('#sheet-protection-confirm').fill('abc');
+  await page.locator('#sheet-protection-range-name').fill('Input');await page.locator('#sheet-protection-range').fill('A2:B2');await page.locator('#sheet-protection-range-add').click();await applyProtection();};
+ await protectSheet();await go('B1');await values({B1:'20'});assert.equal(await formula.inputValue(),'');assert.equal(await formula.evaluate(e=>e.readOnly),true);
+ assert.equal(await page.locator('[data-address="B1"]').getAttribute('aria-readonly'),'true');
+ await go('A1');assert.equal(await formula.evaluate(e=>e.readOnly),false);await type('A1','25');await values({A1:'25',B1:'50'});
+ await go('A2');await type('A2','7');await values({A2:'7'});
+ await go('A1');await scroll.evaluate(node=>{const data=new DataTransfer();data.setData('text/plain','99\t999');node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+ await values({A1:'25',B1:'50'});
+ await openProtection('#sheet-protect');await page.locator('#sheet-protection-password').fill('wrong');await page.locator('#sheet-protection-apply').click();assert.equal(await protection.isVisible(),true);
+ await page.locator('#sheet-protection-password').fill('abc');await applyProtection();await go('B1');assert.equal(await formula.inputValue(),'=A1*2');await protectSheet();
+ await openProtection('#sheet-workbook-protect');await page.locator('#sheet-protection-password').fill('xyz');await page.locator('#sheet-protection-confirm').fill('xyz');await applyProtection();
+ assert.equal(await page.locator('#sheet-add').isDisabled(),true);
+ await openProtection('#sheet-workbook-protect');await page.locator('#sheet-protection-password').fill('xyz');await applyProtection();assert.equal(await page.locator('#sheet-add').isEnabled(),true);
+ await openProtection('#sheet-workbook-protect');await page.locator('#sheet-protection-password').fill('xyz');await page.locator('#sheet-protection-confirm').fill('xyz');await applyProtection();
  await selectSheet(originalSheet);
 
 
@@ -207,9 +265,27 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ const protectedSheet=document.sheets.find(s=>s.protection?.passwordHash==='CC1A');
+ assert.ok(protectedSheet,'Saved workbook retains protected worksheet');
+ assert.ok(document.protection?.passwordHash);
+ assert.deepEqual(protectedSheet.cells['1:1'].protection,{locked:false});
+ assert.deepEqual(protectedSheet.cells['1:2'].protection,{hidden:true});
+ assert.deepEqual(protectedSheet.cells['1:1'].value,{kind:'number',value:25});
+ assert.deepEqual(protectedSheet.cells['2:1'].value,{kind:'number',value:7});
+ assert.equal(protectedSheet.cells['1:2'].value.source,'=A1*2');
+ assert.equal(protectedSheet.protection.editableRanges[0].name,'Input');
+
  const report=document.sheets.find(s=>s.pivot?.name==='PivotTable1');
  assert.ok(report,'Native saved file must retain its PivotTable definition');
  assert.equal(report.pivot.aggregate,'average');assert.equal(report.pivot.filterField,3);assert.deepEqual(report.pivot.filterValue,{kind:'number',value:2025});
+ const source=document.sheets.find(s=>s.id===report.pivot.sourceSheetId);
+ assert.deepEqual(source.charts?.map(c=>c.kind),['combo','bar','area','doughnut','scatter']);
+ assert.equal(source.charts[0].title,'Revenue comparison');assert.equal(source.charts[0].anchor.width,600*9525);
+ assert.deepEqual(source.charts[0].secondaryAxis,{title:'Year',minimum:2020,maximum:2030});
+ assert.equal(source.charts[0].series[0].color,'0066CC');
+ assert.equal(source.charts[0].dataLabels,true);
+ assert.equal(source.charts[3].holeSize,65);assert.equal(source.charts[4].xAxis.maximum,100);
+
  assert.deepEqual(report.cells['7:4']?.value,{kind:'number',value:20});
  assert.equal(sheet.conditionalRules?.length,7);
  assert.deepEqual(sheet.conditionalRules?.map(r=>r.type),['colorScale','dataBar','iconSet','duplicateValues','uniqueValues','expression','top10']);
