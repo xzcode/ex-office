@@ -644,3 +644,9 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-advanced-preview{max-height:220px;overflow:auto;margin:10px 0}
 .sheet-advanced-preview table{border-collapse:collapse;width:100%;font-size:12px}
 .sheet-advanced-preview td{border:1px solid var(--line);padding:5px 8px;min-width:52px;max-width:180px;overflow-wrap:anywhere}
+
+/* M46 page setup uses the same page projection as native PDF output. */
+.sheet-print-dialog{width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+.sheet-print-preview{overflow:auto;max-height:540px;padding:8px;background:var(--surface-raised)}
+.sheet-print-preview:empty{display:none}
+.sheet-print-dialog label[hidden]{display:none}

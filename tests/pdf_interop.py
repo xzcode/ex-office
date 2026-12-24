@@ -66,6 +66,20 @@ def verify(output: Path):
             assert re.search(r'3\.\s*List alpha',text) and re.search(r'4\.\s*List beta',text), text
         assert any(len(page.images) for page in reader.pages), f'{kind}: embedded images absent'
         evidence[kind] = {'pages': len(reader.pages), 'pageSizesPt': [[float(page.mediabox.width),float(page.mediabox.height)] for page in reader.pages], 'fontCount': len(rows), 'allFontsEmbeddedWithUnicode': True, 'pagesWithImages': sum(bool(len(page.images)) for page in reader.pages)}
+    if 'sheets' in expected:
+        reader=PdfReader(output/'sheets.pdf')
+        assert len(reader.pages)==2
+        for page,size in zip(reader.pages,expected['sheets']['pageSizes']):
+            assert abs(float(page.mediabox.width)-size['width']*.75)<1
+            assert abs(float(page.mediabox.height)-size['height']*.75)<1
+        pages=[normalized(p.extract_text()) for p in reader.pages]
+        assert all('Title 中文' in t and 'Sales Report Sales' in t for t in pages),pages
+        assert 'Page 1 / 2' in pages[0] and 'Page 2 / 2' in pages[1],pages
+        assert 'Record 3' in pages[0] and 'Record 4' in pages[1] and 'Record 4' not in pages[0],pages
+        assert '14' in pages[1],pages
+        fonts=subprocess.check_output(['pdffonts',str(output/'sheets.pdf')]).decode('utf-8')
+        assert all(re.search(r'\s+yes\s+(?:yes|no)\s+yes\s+\d+\s+\d+\s*$',row) for row in fonts.splitlines()[2:] if row.strip()),fonts
+        evidence['sheets']={'pages':2,'repeatTitles':True,'formulaValue':14,'allFontsEmbeddedWithUnicode':True}
     (output/'independent-result.json').write_text(json.dumps(evidence,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(evidence,ensure_ascii=False,indent=2))
 

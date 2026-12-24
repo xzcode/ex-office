@@ -47,6 +47,14 @@ const smoke = {
   async open(bytes: number[]) { if (state) disposePdfViewState(state); state = createPdfViewState(new Uint8Array(bytes)); const host = root(); host.style.height = '95vh'; const view = pdfWorkspace({ t: (key, args) => message('en-US', key, args), error: e => errors.push(String(e)), isCurrent: () => true, print: () => {} }, state); host.append(view); },
   async password(bytes: number[]) { try { const r = await PdfReader.open(new Uint8Array(bytes), { assetBaseUrl: new URL('./pdf-assets/', location.href).href }); await r.destroy(); return 'accepted'; } catch (e) { return e instanceof Error ? e.message : String(e); } },
   async blockedFont() { const doc = writer(); doc.defaultTextStyle.fontFamily = 'Unreviewed Commercial Font'; try { await prepareDocumentPdfOutput(new DocumentSession(doc).snapshot(), root()); return false; } catch (e) { return e instanceof Error ? e.message : String(e); } },
+  async sheetsPrint(){
+    const d=createDocument('sheets','pdf-sheets-print','Print report'),sh=d.sheets[0]!;sh.name='Sales';d.defaultTextStyle={fontFamily:'Noto Sans',fontSize:127000};
+    sh.print={paper:'a4',orientation:'landscape',area:{row:1,column:1,rowCount:6,columnCount:2},repeatRows:{first:1,last:1},rowBreaks:[4],gridLines:true,header:'Sales Report &A',footer:'Page &P / &N'};
+    sh.cells['1:1']={value:{kind:'string',value:'Title 中文'},style:{bold:true,fill:{kind:'rgba',red:221,green:235,blue:247,alpha:255}}};
+    sh.cells['1:2']={value:{kind:'string',value:'Amount'},style:{bold:true}};
+    for(let i=2;i<=6;i++){sh.cells[i+':1']={value:{kind:'string',value:'Record '+i}};sh.cells[i+':2']={value:i===6?{kind:'formula',source:'=SUM(B2:B5)'}:{kind:'number',value:i}};}
+    return prepareDocumentPdfOutput(new DocumentSession(d).snapshot(),root());
+  },
   async sheetsBlocked() { try { await prepareDocumentPdfOutput(new DocumentSession(createDocument('sheets', 'pdf-sheets')).snapshot(), root()); return false; } catch (e) { return e instanceof Error ? e.message : String(e); } },
   async printPdf(bytes: number[]) { return prepareExistingPdfPrint(new Uint8Array(bytes), root()); },
   detach() { state?.detach?.(); },

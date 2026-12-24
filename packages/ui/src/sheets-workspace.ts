@@ -1,3 +1,4 @@
+import {sheetsPrintDialog} from './sheets-print-dialog.js';
 import {advancedDataDialog,advancedDataKeys,type AdvancedDataMode} from './sheets-advanced-data-dialog.js';
 import {installFormulaAssistance,type FormulaArgumentSession} from './formula-assistance-ui.js';
 import {createFormulaPreview} from './sheets-formula-preview.js';
@@ -660,6 +661,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const controls2 = make("details", "", "sheets-advanced");
   controls2.append(make("summary", t("sheetManage")));
   const management = make("div", "", "sheets-formatbar");
+  management.append(button('sheetPrintSetup','sheet-print-open',()=>{
+   const dialog=sheetsPrintDialog({snapshot:host.snapshot,current:host.isCurrent,t,apply:changed},sheet.id,selectionRange());root2.append(dialog);dialog.showModal();
+  },!!host.readOnly||host.format==='xls'||!!sheet.protection));
+
   const hiddenFormulas=hasHiddenFormulas(model);
   if(hiddenFormulas){state2.find=undefined;delete state2.auditTrace;}
   function openCellProtection(){
@@ -2211,6 +2216,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'sheetNameManager',rows:[pick('sheet-name-manager')]},
       {label:'sheetAuditTitle',rows:[pick('sheet-audit-precedents','sheet-audit-dependents','sheet-audit-clear'),pick('sheet-audit-errors','sheet-audit-evaluate')]}
     ]},
+    {id:'pageLayout',label:'sheetPrintLayout',groups:[{label:'sheetPrintSetup',rows:[pick('sheet-print-open')]}]},
     {id:'review',label:'sheetProtectionReview',groups:[{label:'sheetProtectionReview',rows:[pick('sheet-cell-protection'),pick('sheet-protect','sheet-workbook-protect')]}]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}

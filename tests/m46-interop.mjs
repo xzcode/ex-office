@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {DocumentSession} from '@office-ex/core';
+import {openSheetsXlsx,saveSheetsXlsx,openOpc} from '@office-ex/ooxml';
+import {inspectForEditor} from '@office-ex/format-service';
+import {changeSheetPrintSettings,setCells,layoutSheetsPrint} from '@office-ex/sheets';
+const dir=process.argv[2],bytes=new Uint8Array(await readFile(join(dir,'external.xlsx'))),o=openSheetsXlsx(bytes,'m46-external'),d=o.document,p=d.sheets[0].print;
+assert.equal((await inspectForEditor(bytes,'external.xlsx','m46-external')).report.readOnly,false);
+assert.equal(p.paper,'a4');assert.equal(p.orientation,'landscape');assert.deepEqual(p.fit,{width:1,height:0});
+assert.deepEqual(p.area,{row:1,column:1,rowCount:8,columnCount:3});assert.deepEqual(p.repeatRows,{first:1,last:1});assert.deepEqual(p.repeatColumns,{first:1,last:1});assert.equal(p.header,'Report &A');assert.equal(p.footer,'&P / &N');
+assert.deepEqual(saveSheetsXlsx(bytes,d),bytes);
+const session=new DocumentSession(d);assert.ok(layoutSheetsPrint(session.snapshot()).pages.length);
+session.execute(setCells(session.snapshot(),'sheet-1',[{row:2,column:2,cell:{value:{kind:'number',value:99}}}]));
+const edited=saveSheetsXlsx(bytes,session.snapshot().document);await writeFile(join(dir,'edited.xlsx'),edited);
+assert.deepEqual(openOpc(edited).parts.get('xl/styles.xml'),openOpc(bytes).parts.get('xl/styles.xml'));
+assert.deepEqual(openOpc(edited).parts.get('xl/workbook.xml'),openOpc(bytes).parts.get('xl/workbook.xml'));
+const next={...p,paper:'letter',orientation:'portrait',scale:80,rowBreaks:[5],columnBreaks:[3],footer:'Page &P of &N'};delete next.fit;
+session.execute(changeSheetPrintSettings(session.snapshot(),'sheet-1',next));
+const changed=saveSheetsXlsx(edited,session.snapshot().document);await writeFile(join(dir,'changed.xlsx'),changed);
+assert.deepEqual(openSheetsXlsx(changed,'m46-external').document.sheets[0].print,next);
+const manual=new Uint8Array(await readFile(join(dir,'manual.xlsx'))),independent=openSheetsXlsx(manual,'m46-manual');
+assert.deepEqual(independent.document.sheets[0].print.rowBreaks,[5]);assert.deepEqual(independent.document.sheets[0].print.columnBreaks,[3]);
+const bad=new Uint8Array(await readFile(join(dir,'unsupported.xlsx')));
+assert.equal((await inspectForEditor(bad,'unsupported.xlsx','m46-bad')).report.readOnly,true);

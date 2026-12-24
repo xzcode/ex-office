@@ -163,7 +163,17 @@ export interface SheetPivot {
 export interface SheetEditRange {name:string;range:SheetRange}
 export interface SheetProtection {passwordHash?:string;editableRanges?:SheetEditRange[];objectsUnprotected?:true;scenariosUnprotected?:true}
 export interface WorkbookProtection {passwordHash?:string}
+export interface SheetPrintSettings {
+ paper?:'a4'|'a3'|'letter'|'legal';orientation?:'portrait'|'landscape';
+ margins?:{left:number;right:number;top:number;bottom:number;header:number;footer:number};
+ area?:SheetRange;repeatRows?:{first:number;last:number};repeatColumns?:{first:number;last:number};
+ scale?:number;fit?:{width:number;height:number};
+ rowBreaks?:number[];columnBreaks?:number[];
+ gridLines?:true;headings?:true;horizontalCentered?:true;verticalCentered?:true;
+ order?:'overThenDown';header?:string;footer?:string;
+}
 export interface Sheet {
+ print?:SheetPrintSettings;
   protection?:SheetProtection;
   id: string; name: string; cells: Record<string, Cell>;
   rows: Record<string, { height?: number; hidden?: boolean }>;
@@ -750,8 +760,23 @@ export function validateDocument(value: unknown): OfficeDocument {
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
-      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables','pivot','protection']); id(sheet.id); text(sheet.name, 31, false);
+      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables','pivot','protection','print']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}
+      if(sheet.print!==undefined){
+        const p=object(sheet.print,['paper','orientation','margins','area','repeatRows','repeatColumns','scale','fit','rowBreaks','columnBreaks','gridLines','headings','horizontalCentered','verticalCentered','order','header','footer']);
+        assert(Object.keys(p).length>0,'invalid','Empty print settings');
+        if(p.paper!==undefined)assert(['a4','a3','letter','legal'].includes(String(p.paper)),'invalid','Invalid print paper');
+        if(p.orientation!==undefined)assert(['portrait','landscape'].includes(String(p.orientation)),'invalid','Invalid print orientation');
+        if(p.margins!==undefined){const m=object(p.margins,['left','right','top','bottom','header','footer']);for(const k of ['left','right','top','bottom','header','footer'])integer(m[k],0,914400*100);}
+        if(p.area!==undefined){const r=object(p.area,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1);integer(r.columnCount,1);assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);}
+        for(const [key,max] of [['repeatRows',1048576],['repeatColumns',16384]] as const)if(p[key]!==undefined){const t=object(p[key],['first','last']);integer(t.first,1,max);integer(t.last,t.first,max);}
+        if(p.scale!==undefined)integer(p.scale,10,400);
+        if(p.fit!==undefined){const f=object(p.fit,['width','height']);integer(f.width,0,100);integer(f.height,0,100);assert((f.width||f.height)&&p.scale===undefined&&!p.rowBreaks&&!p.columnBreaks,'invalid','Fit mode cannot combine with manual breaks or scale');}
+        for(const [key,max]of [['rowBreaks',1048576],['columnBreaks',16384]] as const)if(p[key]!==undefined){const b=list(p[key],1);assert(b.length<=128,'limit','Print break budget');let previous=1;for(const v of b){integer(v,previous+1,max);previous=v;}}
+        for(const k of ['gridLines','headings','horizontalCentered','verticalCentered'])if(p[k]!==undefined)assert(p[k]===true,'invalid','Invalid print flag');
+        if(p.order!==undefined)assert(p.order==='overThenDown','invalid','Invalid print order');
+        for(const k of ['header','footer'])if(p[k]!==undefined){text(p[k],255,false);assert(!/[\x00-\x1f\ufffe\uffff]/.test(p[k] as string)&&! /&(?:[^PNAF]|$)/.test((p[k] as string).replace(/&&/g,'')),'invalid','Unsupported header/footer field');}
+      }
       if(sheet.defaultGeometry!==undefined){const g=object(sheet.defaultGeometry,['rowHeight','columnWidth']);integer(g.rowHeight,1,409*12700);if(g.columnWidth!==undefined)integer(g.columnWidth,1,255*9525*7);}
       assert(!/[\[\]:*?/\\\x00-\x1f]/.test(sheet.name) && !sheet.name.startsWith("'") && !sheet.name.endsWith("'"), 'invalid', 'Invalid sheet name');
       const name = sheet.name.toLowerCase(); assert(!names.has(name), 'invalid', 'Duplicate sheet name'); names.add(name);

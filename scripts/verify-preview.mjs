@@ -1,3 +1,4 @@
+import {verifyM46Print} from './m46-print-check.mjs';
 import {verifyM34DynamicArrays,verifySavedM34DynamicArrays} from './m34-dynamic-array-check.mjs';
 import {verifyM32FunctionArguments,verifySavedM32FunctionArguments} from './m32-function-arguments-check.mjs';
 import {verifyM31Formulas,verifySavedM31Formulas} from './smoke-m31-formulas.mjs';
@@ -136,6 +137,18 @@ try{
   record('Packaged create, native save, parse and reopen '+format.toUpperCase());
  }
  await verifyM14Pdf(page,app,work);record('Deferred local PDF engine and isolated native export verified');
+ await page.locator('#new-xlsx').click();await page.waitForSelector('#sheets-scroll [role=gridcell]');
+ const sheetsPdf=join(work,'m46-native.pdf');await verifyM46Print(page,app,sheetsPdf);
+ await page.waitForFunction(()=>!document.querySelector('#export-pdf')?.disabled);
+ await app.evaluate(({dialog},file)=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},sheetsPdf);
+ await page.locator('.tab[aria-selected=true] .tab-close').click();await page.waitForFunction(()=>!document.querySelector('.tab[aria-selected=true]'));
+ await page.locator('#open').click();await page.waitForSelector('#pdf-workspace[data-loaded=true]',{timeout:30000});
+ assert.equal(await page.locator('#pdf-workspace').getAttribute('data-pages'),'2');
+ await page.locator('#pdf-search').fill('Record 4');await page.locator('#pdf-find').click();await page.waitForSelector('.pdf-match-current',{timeout:30000});
+ assert.equal(await page.locator('#pdf-workspace').getAttribute('data-page'),'2');
+ await page.locator('.tab[aria-selected=true] .tab-close').click();await page.waitForFunction(()=>!document.querySelector('.tab[aria-selected=true]'));
+ record('M46 page setup, repeating title, manual break and two-page native Sheets PDF export/reopen verified');
+
  const blocked=await page.evaluate(async()=>{try{await fetch('https://example.invalid/office-ex-preview-check');return false;}catch{return true;}});
  assert.equal(blocked,true);assert.deepEqual(errors,[]);record('Packaged renderer blocks external requests and reports no page errors');
  let timer;try{await Promise.race([app.close(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Packaged Quit timeout')),20000);})]);}finally{clearTimeout(timer);}app=undefined;

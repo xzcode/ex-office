@@ -1,3 +1,4 @@
+import {verifyM46Print} from './m46-print-check.mjs';
 import {verifyM34DynamicArrays,verifySavedM34DynamicArrays} from './m34-dynamic-array-check.mjs';
 import {verifyM32FunctionArguments,verifySavedM32FunctionArguments} from './m32-function-arguments-check.mjs';
 import {verifyM31Formulas,verifySavedM31Formulas} from './smoke-m31-formulas.mjs';
@@ -102,6 +103,7 @@ try{
  assert.equal(await page.title(),'Budget test.xlsx — EX XLS');
  const count=sheets.windows().length;await secondary(sheetEditor,fixture);await new Promise(r=>setTimeout(r,500));assert.equal(sheets.windows().length,count);
  console.log('PASS same-editor second launch and duplicate file handling');
+ await verifyM46Print(page,sheets,join(work,'m46-print.pdf'));console.log('PASS M46 actual page setup, repeating titles, manual pagination preview and native PDF export');
  if(installed){
   const suite=await apps.get('suite').firstWindow(),opening=sheets.waitForEvent('window',{timeout:30000});
   await suite.locator('#new-xlsx').click();const created=await opening;

@@ -5,7 +5,7 @@
  */
 import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
-import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellProtection,type SheetProtection,type WorkbookProtection, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type NumericConditionalRule,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
+import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellProtection,type SheetProtection,type WorkbookProtection, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type NumericConditionalRule,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type SheetPrintSettings,type DeepReadonly } from '@office-ex/core';
 import { formulaToXlsx, formulaFromXlsx, columnName, columnNumber, parseFormula, formulaIsSupported, validateDefinedNameProfile, validateConditionalProfile, validateDataValidationProfile, validatePivotProfile, visibleDefinedNames, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, takeInspectedWorksheet, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
@@ -153,6 +153,74 @@ function createTableGraph(worksheet:string,tables:readonly DeepReadonly<SheetTab
 function filterHidden(document:WorkbookSnapshot,sheet:WorkbookSnapshot['sheets'][number]):Set<number>{
  return sheet.autoFilter?filterDataRows({document,revision:0,contentId:''},sheet.id,sheet.autoFilter).hidden:new Set();
 }
+const printQuote=(name:string)=>"'"+name.replace(/'/g,"''")+"'!";
+const printRef=(name:string,r:DeepReadonly<SheetRange>)=>printQuote(name)+'$'+columnName(r.column)+'$'+r.row+':$'+columnName(r.column+r.columnCount-1)+'$'+(r.row+r.rowCount-1);
+function printDefinedNames(document:WorkbookSnapshot):string{
+ return document.sheets.map((sh,i)=>{
+  const p=sh.print;if(!p)return '';
+  const entry=(name:string,ref:string)=>'<definedName name="_xlnm.'+name+'" localSheetId="'+i+'">'+esc(ref)+'</definedName>';
+  const titles=[p.repeatRows?printQuote(sh.name)+'$'+p.repeatRows.first+':$'+p.repeatRows.last:'',p.repeatColumns?printQuote(sh.name)+'$'+columnName(p.repeatColumns.first)+':$'+columnName(p.repeatColumns.last):''].filter(Boolean);
+  return (p.area?entry('Print_Area',printRef(sh.name,p.area)):'')+(titles.length?entry('Print_Titles',titles.join(',')):'');
+ }).join('');
+}
+const PRINT_IDS={letter:'1',legal:'5',a3:'8',a4:'9'} as const;
+function printXml(p:DeepReadonly<SheetPrintSettings>|undefined):{properties:string;body:string}{
+ if(!p)return {properties:'',body:''};
+ const properties=p.fit?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'';
+ const flags=[['gridLines',p.gridLines],['headings',p.headings],['horizontalCentered',p.horizontalCentered],['verticalCentered',p.verticalCentered]].filter(([,v])=>v);
+ const opts=flags.length?'<printOptions '+flags.map(([k])=>k+'="1"').join(' ')+'/>':'';
+ const margins=p.margins?'<pageMargins '+['left','right','top','bottom','header','footer'].map(k=>k+'="'+p.margins![k as keyof typeof p.margins]/914400+'"').join(' ')+'/>':'';
+ const setup=[p.paper?'paperSize="'+PRINT_IDS[p.paper]+'"':'',p.orientation?'orientation="'+p.orientation+'"':'',p.scale!==undefined?'scale="'+p.scale+'"':'',p.fit?'fitToWidth="'+p.fit.width+'" fitToHeight="'+p.fit.height+'"':'',p.order?'pageOrder="'+p.order+'"':''].filter(Boolean);
+ const page=setup.length?'<pageSetup '+setup.join(' ')+'/>':'';
+ const hf=p.header||p.footer?'<headerFooter>'+(p.header?'<oddHeader>'+esc('&C'+p.header)+'</oddHeader>':'')+(p.footer?'<oddFooter>'+esc('&C'+p.footer)+'</oddFooter>':'')+'</headerFooter>':'';
+ const breaks=(name:string,items:readonly number[]|undefined,max:number)=>items?.length?'<'+name+' count="'+items.length+'" manualBreakCount="'+items.length+'">'+items.map(n=>'<brk id="'+(n-1)+'" min="0" max="'+max+'" man="1"/>').join('')+'</'+name+'>':'';
+ return {properties,body:opts+margins+page+hf+breaks('rowBreaks',p.rowBreaks,16383)+breaks('colBreaks',p.columnBreaks,1048575)};
+}
+function readPrintSettings(elements:Element[]):SheetPrintSettings|undefined{
+ const out:SheetPrintSettings={};
+ const properties=one(elements,'sheetPr',false),setupPr=properties?one(childElements(properties),'pageSetUpPr',false):undefined,fit=setupPr&&flag(get(setupPr,'fitToPage'));
+ const opts=one(elements,'printOptions',false);
+ if(opts){plain(opts,['horizontalCentered','verticalCentered','headings','gridLines','gridLinesSet']);for(const k of ['horizontalCentered','verticalCentered','headings','gridLines'] as const)if(flag(get(opts,k)))out[k]=true;}
+ const m=one(elements,'pageMargins',false);if(m){const v=(k:string)=>Math.round(decimal(get(m,k),0,100)*914400);out.margins={left:v('left'),right:v('right'),top:v('top'),bottom:v('bottom'),header:v('header'),footer:v('footer')};}
+ const setup=one(elements,'pageSetup',false);
+ if(setup){
+  plain(setup,['paperSize','scale','orientation','fitToWidth','fitToHeight','pageOrder','useFirstPageNumber','firstPageNumber','blackAndWhite','draft','cellComments','errors','horizontalDpi','verticalDpi','copies']);
+  requireProfile(!flag(get(setup,'useFirstPageNumber'))&&(get(setup,'firstPageNumber')??'1')==='1'&&!flag(get(setup,'blackAndWhite'))&&!flag(get(setup,'draft'))&&(get(setup,'cellComments')??'none')==='none'&&(get(setup,'errors')??'displayed')==='displayed'&&(get(setup,'copies')??'1')==='1','Unsupported print setup attributes');
+  for(const key of ['horizontalDpi','verticalDpi'])if(get(setup,key)!==undefined)integer(get(setup,key),1,9600);
+  const paper=get(setup,'paperSize');if(paper!==undefined){const k=Object.entries(PRINT_IDS).find(([,n])=>n===paper)?.[0];requireProfile(k,'Unsupported print paper size');out.paper=k as SheetPrintSettings['paper'];}
+  const orientation=get(setup,'orientation');if(orientation&&orientation!=='default'){requireProfile(orientation==='portrait'||orientation==='landscape','Unsupported print orientation');out.orientation=orientation;}
+  const order=get(setup,'pageOrder');if(order){requireProfile(order==='downThenOver'||order==='overThenDown','Unsupported print page order');if(order==='overThenDown')out.order=order;}
+  if(fit){out.fit={width:integer(get(setup,'fitToWidth')??'1',0,100),height:integer(get(setup,'fitToHeight')??'1',0,100)};}
+  else{if(get(setup,'scale')!==undefined)out.scale=integer(get(setup,'scale'),10,400);requireProfile(get(setup,'fitToWidth')===undefined&&get(setup,'fitToHeight')===undefined,'Inactive fit settings outside print profile');}
+ }else requireProfile(!fit,'Missing fit page setup');
+ const hf=one(elements,'headerFooter',false);
+ if(hf){attrs(hf,['differentOddEven','differentFirst','scaleWithDoc','alignWithMargins']);requireProfile(!flag(get(hf,'differentOddEven'))&&!flag(get(hf,'differentFirst'))&&flag(get(hf,'scaleWithDoc'),true)&&flag(get(hf,'alignWithMargins'),true),'Unsupported header/footer variants');const children=nodes(hf,['oddHeader','oddFooter','evenHeader','evenFooter','firstHeader','firstFooter']);for(const tag of ['evenHeader','evenFooter','firstHeader','firstFooter']){const e=one(children,tag,false);if(e)requireProfile(!leaf(e),'Nonempty unsupported header/footer variant');}
+  for(const [tag,key]of [['oddHeader','header'],['oddFooter','footer']] as const){const e=one(children,tag,false);if(e){const v=leaf(e);if(v){requireProfile(v.startsWith('&C')&&!/&(?:[^&PNAF]|$)/.test(v.slice(2).replace(/&&/g,'')),'Only simple centered headers/footers are supported');if(v.length>2)out[key]=v.slice(2);}}}
+ }
+ for(const [tag,key,max,limit]of [['rowBreaks','rowBreaks',16383,1048576],['colBreaks','columnBreaks',1048575,16384]] as const){
+  const e=one(elements,tag,false);if(!e)continue;attrs(e,['count','manualBreakCount']);const b=nodes(e,['brk']);
+  requireProfile(integer(get(e,'count')??String(b.length),0,128)===b.length&&integer(get(e,'manualBreakCount')??String(b.length),0,128)===b.length,'Nonmanual or mismatched print breaks');
+  const values=b.map(n=>{plain(n,['id','min','max','man','pt']);requireProfile(flag(get(n,'man'))&&!flag(get(n,'pt'))&&integer(get(n,'min')??'0',0,max)===0&&integer(get(n,'max')??String(max),0,max)===max,'Partial or automatic page break outside profile');return integer(get(n,'id'),1,limit-1)+1;}).sort((a,b)=>a-b);
+  if(values.length)out[key]=values;
+ }
+ return Object.keys(out).length?out:undefined;
+}
+function readPrintName(e:Element,sh:Sheet):void{
+ const name=get(e,'name'),value=leaf(e,['name','localSheetId','hidden']);
+ requireProfile(!flag(get(e,'hidden')),'Hidden print name outside profile');
+ const p=sh.print??(sh.print={}),prefix=printQuote(sh.name),raw=sh.name+'!';
+ const bare=(v:string)=>{if(v.startsWith(prefix))return v.slice(prefix.length);requireProfile(/^[A-Za-z0-9_.]+$/.test(sh.name)&&v.startsWith(raw),'Print name references another worksheet');return v.slice(raw.length);};
+ if(name==='_xlnm.Print_Area'){
+  requireProfile(!p.area,'Duplicate print area');const r=bare(value);requireProfile(/^\$[A-Z]{1,3}\$\d+(?::\$[A-Z]{1,3}\$\d+)?$/.test(r),'Only a single rectangular print area is supported');
+  const v=r.replace(/\$/g,'');p.area=v.includes(':')?range(v):range(v+':'+v);
+ }else{
+  requireProfile(!p.repeatRows&&!p.repeatColumns,'Duplicate print titles');
+  // Commas within quoted worksheet names must not split the reference.
+  const refs=value.match(/(?:'(?:[^']|'')*'|[^!,]+)!\$[^,]+/g)??[];
+  requireProfile(refs.length>=1&&refs.length<=2&&refs.join(',')===value,'Unsupported print titles');
+  for(const ref of refs){const r=bare(ref);let m=/^\$(\d+):\$(\d+)$/.exec(r);if(m){requireProfile(!p.repeatRows,'Duplicate repeated rows');p.repeatRows={first:integer(m[1],1,1048576),last:integer(m[2],1,1048576)};}else{m=/^\$([A-Z]{1,3}):\$([A-Z]{1,3})$/.exec(r);requireProfile(m&&!p.repeatColumns,'Unsupported repeated columns');p.repeatColumns={first:columnNumber(m[1]!),last:columnNumber(m[2]!)};}}
+ }
+}
 function filterNames(document:WorkbookSnapshot):string{
  const filters=document.sheets.map((s,i)=>s.autoFilter&&s.autoFilter.tableId===undefined?'<definedName name="_xlnm._FilterDatabase" localSheetId="'+i+'" hidden="1">'+esc(filterDbRef(s.name,s.autoFilter.range))+'</definedName>':'').join('');
  const named=(document.definedNames??[]).map(d=>{
@@ -160,7 +228,7 @@ function filterNames(document:WorkbookSnapshot):string{
   requireProfile(index===undefined||index>=0,'Unknown defined name scope');
   return '<definedName name="'+esc(d.name)+'"'+(index===undefined?'':' localSheetId="'+index+'"')+(d.comment===undefined?'':' comment="'+esc(d.comment)+'"')+'>'+esc(formulaToXlsx(d.source).slice(1))+'</definedName>';
  }).join('');
- const defs=filters+named;
+ const defs=filters+named+printDefinedNames(document);
  return defs?'<definedNames>'+defs+'</definedNames>':'';
 
 }
@@ -567,7 +635,8 @@ export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:Read
     }
     for(const t of [...graph.types,...tableGraph.types])types.push('<Override PartName="/'+t.path+'" ContentType="'+t.type+'"/>');
     const filter=sheet.autoFilter&&sheet.autoFilter.tableId===undefined?autoFilterXml(sheet.autoFilter):'';
-    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+sheetProtectionXml(sheet.protection)+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId)).join('')+validationsXml(sheet.dataValidations??[])+graph.drawing+tableGraph.tableParts+'</worksheet>');
+    const print=printXml(sheet.print);
+    put(path,DECL+'<worksheet xmlns="'+NS+'">'+print.properties+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+sheetProtectionXml(sheet.protection)+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId)).join('')+validationsXml(sheet.dataValidations??[])+print.body+graph.drawing+tableGraph.tableParts+'</worksheet>');
   }
   if(hasDynamicArrays){parts['xl/metadata.xml']=writeDynamicArrayMetadata();rels.push('<Relationship Id="rIdDynamicArrays" Type="'+DYNAMIC_ARRAY_METADATA_REL+'" Target="metadata.xml"/>');types.push('<Override PartName="/xl/metadata.xml" ContentType="'+DYNAMIC_ARRAY_METADATA_TYPE+'"/>');}
   rels.push('<Relationship Id="rIdStyles" Type="'+REL+'/styles" Target="styles.xml"/>');
@@ -610,7 +679,9 @@ function sheetTitleMetadata(element:Element,names?:readonly string[],book?:Workb
  requireProfile(labels.every(t=>t.length>0&&t.length<=320)&&new Set(labels.map(t=>t.toLowerCase())).size===labels.length,'Invalid named-range title');
  if(book)for(const label of labels){
   const split=label.lastIndexOf('!'),name=split<0?label:label.slice(split+1),scope=split<0?undefined:label.slice(0,split).replace(/^'|'$/g,'').replace(/''/g,"'");
-  requireProfile((book.definedNames??[]).some(d=>d.name.toLowerCase()===name.toLowerCase()&&(scope===undefined?!d.sheetId:!!d.sheetId&&book.sheets.some(sh=>sh.name.toLowerCase()===scope.toLowerCase()))),'Named-range title does not match a workbook name');
+  const printSheet=scope===undefined?undefined:book.sheets.find(sh=>sh.name.toLowerCase()===scope.toLowerCase());
+  const builtin=name.replace(/^_xlnm\./i,'').toLowerCase(),printName=builtin==='print_area'?!!printSheet?.print?.area:builtin==='print_titles'?!!(printSheet?.print?.repeatRows||printSheet?.print?.repeatColumns):false;
+  requireProfile(printName||(book.definedNames??[]).some(d=>d.name.toLowerCase()===name.toLowerCase()&&(scope===undefined?!d.sheetId:!!d.sheetId&&book.sheets.some(sh=>sh.id===d.sheetId&&sh.name.toLowerCase()===scope.toLowerCase()))),'Named-range title does not match a workbook name');
  }
  return {count,vector:v,titles:items.slice(0,n),...(extra?{named:{heading:h,labelPair:pair[2]!,countPair:pair[3]!,count:extra,titles:items.slice(n)}}:{})};
 }
@@ -640,7 +711,7 @@ function verifySelection(e:Element):void{
 }
 function verifyWorksheetAux(elements:Element[]):Sheet['defaultGeometry']|undefined{
  const dim=one(elements,'dimension',false);if(dim){plain(dim,['ref']);const ref=get(dim,'ref');if(ref?.includes(':'))range(ref);else coordinate(ref);}
- const properties=one(elements,'sheetPr',false);if(properties){attrs(properties,[]);for(const n of nodes(properties,['outlinePr','pageSetUpPr'])){if(n.localName==='outlinePr'){plain(n,['summaryBelow','summaryRight','showOutlineSymbols','applyStyles']);requireProfile(flag(get(n,'summaryBelow'),true)&&flag(get(n,'summaryRight'),true)&&flag(get(n,'showOutlineSymbols'),true)&&!flag(get(n,'applyStyles')),'Nonstandard worksheet outline');}else{plain(n,['autoPageBreaks','fitToPage']);requireProfile(flag(get(n,'autoPageBreaks'),true)&&!flag(get(n,'fitToPage')),'Unsupported page setup mode');}}}
+ const properties=one(elements,'sheetPr',false);if(properties){attrs(properties,[]);for(const n of nodes(properties,['outlinePr','pageSetUpPr'])){if(n.localName==='outlinePr'){plain(n,['summaryBelow','summaryRight','showOutlineSymbols','applyStyles']);requireProfile(flag(get(n,'summaryBelow'),true)&&flag(get(n,'summaryRight'),true)&&flag(get(n,'showOutlineSymbols'),true)&&!flag(get(n,'applyStyles')),'Nonstandard worksheet outline');}else{plain(n,['autoPageBreaks','fitToPage']);requireProfile(flag(get(n,'autoPageBreaks'),true),'Unsupported page setup mode');}}}
  let geometry:Sheet['defaultGeometry'];
  const format=one(elements,'sheetFormatPr',false);if(format){
   plain(format,['baseColWidth','defaultRowHeight','defaultColWidth','customHeight','zeroHeight','thickTop','thickBottom','outlineLevelRow','outlineLevelCol']);
@@ -685,7 +756,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
    const named:NonNullable<SheetsDocument['definedNames']>=[];
    for(const e of nodes(defined,['definedName'])){
     const name=get(e,'name');requireProfile(name,'Missing defined name');
-    if(name==='_xlnm._FilterDatabase')continue;
+    if(name==='_xlnm._FilterDatabase'||name==='_xlnm.Print_Area'||name==='_xlnm.Print_Titles')continue;
     const value=leaf(e,['name','localSheetId','hidden','comment']);requireProfile(!flag(get(e,'hidden')),'Hidden name outside profile');
     const scope=get(e,'localSheetId'),comment=get(e,'comment');
     named.push({name,source:formulaFromXlsx('='+value),...(scope===undefined?{}:{sheetId:'sheet-'+(integer(scope,0,defs.length-1)+1)}),...(comment===undefined?{}:{comment})});
@@ -711,13 +782,13 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     sheetParts.push({id:sheet.id,path:rel.targetPart,relId:rel.id,numericId:sheetNo});
     const inspected=takeInspectedWorksheet(opc,rel.targetPart,options);
     const top=inspected?inspected.documentElement:root(opc.parts.get(rel.targetPart)!,'worksheet',options);
-    requireProfile(top?.namespaceURI===NS&&top.localName==='worksheet','Unexpected XML root');attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
+    requireProfile(top?.namespaceURI===NS&&top.localName==='worksheet','Unexpected XML root');attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
     requireProfile(!(drawing&&tables),'Combined drawing/table dependency graph outside profile');
     const sheetProtection=readSheetProtection(elements);if(sheetProtection)sheet.protection=sheetProtection;
     if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}
     else if(tables){const graph=readTableGraph(opc,rel.targetPart,tables,options,expected);sheet.tables=graph.tables;if(graph.filter)sheet.autoFilter=graph.filter;tableGraphs.set(sheet.id,graph);}
     else requireProfile((opc.relationships.get(rel.targetPart)??[]).every(r=>r.type===REL+'/pivotTable'&&r.mode==='Internal'&&r.targetPart&&!r.fragment),'Unexpected worksheet relationship');
-    if(filter){requireProfile(!sheet.autoFilter,'Multiple active filters outside profile');sheet.autoFilter=readAutoFilter(filter);}const rules=readConditionalRules(elements,imported.dxfs,imported.context);if(rules.length)sheet.conditionalRules=rules;const validations=readValidations(elements);if(validations.length)sheet.dataValidations=validations;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
+    if(filter){requireProfile(!sheet.autoFilter,'Multiple active filters outside profile');sheet.autoFilter=readAutoFilter(filter);}const rules=readConditionalRules(elements,imported.dxfs,imported.context);if(rules.length)sheet.conditionalRules=rules;const validations=readValidations(elements);if(validations.length)sheet.dataValidations=validations;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;const print=readPrintSettings(elements);if(print)sheet.print=print;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
     const views=one(elements,'sheetViews',false);if(views){attrs(views,[]);const view=one(nodes(views,['sheetView']),'sheetView')!;attrs(view,['workbookViewId','rightToLeft','showGridLines','tabSelected','zoomScale','zoomScaleNormal','zoomScaleSheetLayoutView','zoomScalePageLayoutView','topLeftCell','showZeros','showOutlineSymbols','showRowColHeaders','view']);requireProfile((get(view,'view')??'normal')==='normal'&&flag(get(view,'showZeros'),true)&&flag(get(view,'showOutlineSymbols'),true)&&flag(get(view,'showRowColHeaders'),true),'Unsupported worksheet view mode');if(get(view,'topLeftCell'))coordinate(get(view,'topLeftCell'));requireProfile(get(view,'workbookViewId')==='0','Unsupported workbook view');sheet.view={};if(get(view,'rightToLeft')!==undefined)sheet.view.rightToLeft=flag(get(view,'rightToLeft'));if(get(view,'showGridLines')!==undefined)sheet.view.showGridLines=flag(get(view,'showGridLines'));const viewNodes=nodes(view,['pane','selection']);for(const sel of viewNodes.filter(x=>x.localName==='selection'))verifySelection(sel);const pane=one(viewNodes,'pane',false);if(pane){plain(pane,['xSplit','ySplit','topLeftCell','activePane','state']);requireProfile(get(pane,'state')==='frozen','Unsupported split pane');const fc=integer(get(pane,'xSplit')??'0',0,16383),fr=integer(get(pane,'ySplit')??'0',0,1048575);requireProfile(fr||fc,'Empty frozen pane');requireProfile(get(pane,'topLeftCell')===address(fr+1,fc+1),'Noncanonical frozen pane origin');requireProfile(get(pane,'activePane')===(fr&&fc?'bottomRight':fr?'bottomLeft':'topRight'),'Unexpected active pane');sheet.view.frozenRows=fr;sheet.view.frozenColumns=fc;}if(!Object.keys(sheet.view).length)delete sheet.view;}
     const cols=one(elements,'cols',false);if(cols){attrs(cols,[]);for(const e of nodes(cols,['col'])){plain(e,['min','max','width','customWidth','hidden']);const start=integer(get(e,'min'),1,16384),end=integer(get(e,'max'),start,16384);const width=get(e,'width'),hidden=get(e,'hidden'),numericWidth=width===undefined?undefined:decimal(width,0,255);requireProfile(numericWidth!==0||flag(hidden),'Zero-width visible column outside profile');for(let col=start;col<=end;col++){requireProfile(!sheet.columns[col],'Overlapping column metadata');sheet.columns[col]={...(numericWidth!==undefined&&numericWidth>0?{width:Math.round(numericWidth*9525*7)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};}}}
     const data=one(elements,'sheetData')!;attrs(data,[]);const rowSeen=new Set<number>();for(const row of nodes(data,['row'])){attrs(row,['r','ht','customHeight','hidden','spans']);if(get(row,'spans'))requireProfile(/^\d+:\d+$/.test(get(row,'spans')!),'Invalid row spans');const r=integer(get(row,'r'),1,1048576);requireProfile(!rowSeen.has(r),'Duplicate row');rowSeen.add(r);const ht=get(row,'ht'),hidden=get(row,'hidden');if(ht!==undefined||hidden!==undefined)sheet.rows[r]={...(ht!==undefined?{height:Math.round(decimal(ht,.00001,409)*12700)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};
@@ -752,6 +823,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   if(defined){
    const seen=new Set<number>();
    for(const e of nodes(defined,['definedName'])){
+    if(get(e,'name')==='_xlnm.Print_Area'||get(e,'name')==='_xlnm.Print_Titles'){const index=integer(get(e,'localSheetId'),0,document.sheets.length-1);readPrintName(e,document.sheets[index]!);continue;}
     if(get(e,'name')!=='_xlnm._FilterDatabase')continue;
     const value=leaf(e,['name','localSheetId','hidden']),index=integer(get(e,'localSheetId'),0,document.sheets.length-1),sheet=document.sheets[index]!;
     requireProfile(get(e,'name')==='_xlnm._FilterDatabase'&&flag(get(e,'hidden'))&&!seen.has(index)&&sheet.autoFilter&&sheet.autoFilter.tableId===undefined,'Named formula or unsupported defined name');
@@ -765,7 +837,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   const chartOwners=new Set([...chartGraphs.values(),...tableGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
   requireProfile(opc.parts.size===expected.size&&[...opc.parts.keys()].every(p=>expected.has(p))&&[...opc.relationships.keys()].every(p=>p===''||p===main||chartOwners.has(p)||[...pivotGraphs.values()].some(g=>g.owners.includes(p))),'Unknown package parts/dependencies');
   for(const path of metadataPaths)if(opc.contentTypes.get(path)==='application/vnd.openxmlformats-officedocument.extended-properties+xml')sheetTitleMetadata(parseXml(opc.parts.get(path)!,options).documentElement!,document.sheets.map(s=>s.name),document);
-  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,dynamicMetadataPath,dynamicArrays,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,pivotGraphs,conversionBlocked:!!(document.protection||document.sheets.some(s=>s.protection||Object.values(s.cells).some(c=>c.protection))||pivotGraphs.size||document.definedNames?.length||dynamicArrays.size||chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter||s.dataValidations?.length)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
+  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,dynamicMetadataPath,dynamicArrays,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,pivotGraphs,conversionBlocked:!!(document.protection||document.sheets.some(s=>s.protection||Object.values(s.cells).some(c=>c.protection))||pivotGraphs.size||document.definedNames?.length||dynamicArrays.size||chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter||s.dataValidations?.length||s.print)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
 }
 /** Append only newly required styles; original style ids never move. */
 function mergeSourceStyles(source:SheetsXlsxSource,generated:SheetsXlsxSource):{mapping:number[];dxfMapping:number[];bytes?:Uint8Array}{
@@ -870,7 +942,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  }
  const mapRules=(root:Element)=>{for(const group of childElements(root).filter(e=>e.localName==='conditionalFormatting'))for(const rule of childElements(group))if(get(rule,'dxfId')!==undefined)rule.setAttribute('dxfId',String(dxfs[integer(get(rule,'dxfId'),0,dxfs.length-1)]!));};
  if(!oldDoc){mapRules(next);return xmlBytes(nextDoc);}
- const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts'];
+ const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks','drawing','tableParts'];
  const replace=(name:string,value:Element|undefined)=>{
   const existing=one(childElements(top),name,false);
   if(!value){if(existing)top.removeChild(existing);return;}
@@ -888,10 +960,18 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  if(!same(old?.merges,fresh.merges))replace('mergeCells',one(childElements(next),'mergeCells',false));
  if(!same(old?.conditionalRules,fresh.conditionalRules)){
   for(const group of childElements(top).filter(e=>e.localName==='conditionalFormatting'))top.removeChild(group);
-  mapRules(next);const later=childElements(top).find(e=>['dataValidations','pageMargins','drawing','tableParts'].includes(e.localName??''));
+  mapRules(next);const later=childElements(top).find(e=>['dataValidations','printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks','drawing','tableParts'].includes(e.localName??''));
   for(const group of childElements(next).filter(e=>e.localName==='conditionalFormatting'))top.insertBefore(doc.importNode(group,true),later??null);
  }
  if(!same(old?.dataValidations,fresh.dataValidations))replace('dataValidations',one(childElements(next),'dataValidations',false));
+ if(!same(old?.print,fresh.print)){
+  for(const name of ['printOptions','pageMargins','pageSetup','headerFooter','rowBreaks','colBreaks'])replace(name,one(childElements(next),name,false));
+  const priorPr=one(childElements(top),'sheetPr',false),freshPr=one(childElements(next),'sheetPr',false);
+  const priorSetup=priorPr?one(childElements(priorPr),'pageSetUpPr',false):undefined,newSetup=freshPr?one(childElements(freshPr),'pageSetUpPr',false):undefined;
+  if(priorPr){if(priorSetup)priorPr.removeChild(priorSetup);if(newSetup)priorPr.appendChild(doc.importNode(newSetup,true));if(!childElements(priorPr).length)priorPr.parentNode!.removeChild(priorPr);}
+  else if(freshPr)replace('sheetPr',freshPr);
+ }
+
  if(!same(old?.view,fresh.view)){
   const view=one(childElements(top),'sheetViews',false),newView=one(childElements(next),'sheetViews',false);
   if(view&&newView){
@@ -1031,12 +1111,13 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
  // Cell-only edits preserve app.xml byte-for-byte. Structural edits update
  // only the already admitted sheet-title count and title vector.
  const oldNames=original.document.sheets.map(s=>s.name),newNames=model.sheets.map(s=>s.name);
- if(!same(oldNames,newNames)||!same(original.document.definedNames,model.definedNames))for(const path of native.metadataPaths){
+ if(!same(oldNames,newNames)||!same(original.document.definedNames,model.definedNames)||printDefinedNames(original.document)!==printDefinedNames(model))for(const path of native.metadataPaths){
   if(opc.contentTypes.get(path)!=='application/vnd.openxmlformats-officedocument.extended-properties+xml')continue;
   const doc=parseXml(parts.get(path)!),metadata=sheetTitleMetadata(doc.documentElement!,oldNames,original.document);if(!metadata)continue;
   const named=metadata.named,labels=named?(model.definedNames??[]).filter(d=>{
    const ast=parseFormula(d.source);return ast.kind==='reference'||ast.kind==='range';
   }).map(d=>d.sheetId?model.sheets.find(sh=>sh.id===d.sheetId)!.name+'!'+d.name:d.name):[];
+  if(named)for(const sh of model.sheets){if(sh.print?.area)labels.push(sh.name+'!Print_Area');if(sh.print?.repeatRows||sh.print?.repeatColumns)labels.push(sh.name+'!Print_Titles');}
   metadata.count.textContent=String(newNames.length);metadata.vector.setAttribute('size',String(newNames.length+labels.length));
   const exemplar=metadata.titles[0]!;
   for(const item of [...metadata.titles,...(named?.titles??[])])metadata.vector.removeChild(item);
