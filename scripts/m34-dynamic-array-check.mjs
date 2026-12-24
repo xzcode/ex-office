@@ -227,6 +227,29 @@ export async function verifyM34DynamicArrays(page){
  await openChart('B1:C6','doughnut','H46','Share');await page.locator('#sheet-chart-hole-size').fill('65');await addChart();await go('H46');await overlay('doughnut').waitFor();
  assert.equal(await overlay('doughnut').locator('svg').getAttribute('data-chart-hole-size'),'65');
  await openChart('C1:D6','scatter','H61','XY');await page.locator('#sheet-chart-x-min').fill('0');await page.locator('#sheet-chart-x-max').fill('100');await addChart();await go('H61');await overlay('scatter').waitFor();assert.ok(await overlay('scatter').locator('circle[data-chart-point]').count()>=5);
+ // M45: all seven advanced data tools, real preview/apply transactions.
+ await page.locator('#sheet-add').click();
+ const advancedSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ const putBlock=async(addr,text)=>{await go(addr);await scroll.evaluate((node,text)=>{const data=new DataTransfer();data.setData('text/plain',text);node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},text);};
+ const advanced=page.locator('#sheet-advanced-data-dialog');
+ const openAdvanced=async(addr,mode)=>{await go(addr);await page.waitForFunction(()=>{const root=document.querySelector('#sheets-workspace');return root?.dataset.calculating==='false'&&Number(root.dataset.calculatedRevision)>=0;});await (await revealControl(page,'#sheet-advanced-'+mode+'-open')).click();await advanced.waitFor({state:'visible'});};
+ const applyAdvanced=async()=>{
+   await page.locator('#sheet-advanced-preview-button').click();
+   const status=await page.locator('#sheet-advanced-status').textContent();
+   assert.equal(await page.locator('#sheet-advanced-apply').isEnabled(),true,status);
+   assert.ok(await advanced.locator('.sheet-advanced-preview table td').count()>0);
+   await page.locator('#sheet-advanced-apply').click();await advanced.waitFor({state:'detached'});
+ };
+ await type('A1',"'001,East");await type('A2',"'002,West");await openAdvanced('A1:A2','split');await applyAdvanced();await go('A1');await values({A1:'001',B1:'East',A2:'002',B2:'West'});
+ await page.locator('#undo').click();await go('A1');await values({A1:'001,East',B1:''});await page.locator('#redo').click();await go('A1');await values({A1:'001',B1:'East'});
+ await putBlock('A4','ID\tName\na\tFirst\nA\tDuplicate\nb\tOther');await openAdvanced('A4:B7','duplicates');await page.locator('#sheet-advanced-keys').fill('A');await applyAdvanced();await go('A4');await values({A5:'a',B5:'First',A6:'b',B6:'Other',A7:''});
+ await type('A9',"'  A    B ");await openAdvanced('A9','clean');await applyAdvanced();await go('A9');await values({A9:'A B'});
+ await putBlock('A11','Alice Smith\tAlice\nBob Jones\tBob\nCarol White');await openAdvanced('A11:A13','flash');await applyAdvanced();await go('A13');await values({B13:'Carol'});
+ await putBlock('A15','Name\tAmount\n10\t20\nName\tAmount\n30\t40');await openAdvanced('A15:B16','consolidate');
+ await page.locator('#sheet-advanced-source-sheet-1').selectOption(advancedSheet);await page.locator('#sheet-advanced-source-range-1').fill('A17:B18');await page.locator('#sheet-advanced-header-row').check();await page.locator('#sheet-advanced-destination').fill('D15');await applyAdvanced();await go('D16');await values({D16:'40',E16:'60'});
+ await putBlock('A21','2\t3\t=A21*B21');await go('C21');await values({C21:'6'});
+ await openAdvanced('C21','goal');await page.locator('#sheet-advanced-input').fill('A21');await page.locator('#sheet-advanced-wanted').fill('30');await page.locator('#sheet-advanced-upper').fill('20');await applyAdvanced();await go('C21');await values({A21:'10',B21:'3',C21:'30'});
+ await openAdvanced('C21','simulate');await page.locator('#sheet-advanced-input').fill('A21');await page.locator('#sheet-advanced-values').fill('2,4');await page.locator('#sheet-advanced-two-inputs').check();await page.locator('#sheet-advanced-second').fill('B21');await page.locator('#sheet-advanced-second-values').fill('3,5');await page.locator('#sheet-advanced-destination').fill('A23');await applyAdvanced();await go('C25');await values({C25:'20',A21:'10',B21:'3',C21:'30'});
  // M44: real transaction authority, cell locks, hidden formulas and password dialogs.
  await page.locator('#sheet-add').click();
  const protectedSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
@@ -265,6 +288,18 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ const advanced=document.sheets.find(s=>s.cells['21:3']?.value.source==='=A21*B21');
+ assert.ok(advanced,'Saved workbook retains advanced data outputs');
+ assert.deepEqual(advanced.cells['1:1'].value,{kind:'string',value:'001'});
+ assert.deepEqual(advanced.cells['1:2'].value,{kind:'string',value:'East'});
+ assert.deepEqual(advanced.cells['6:2'].value,{kind:'string',value:'Other'});
+ assert.equal(advanced.cells['7:1'],undefined);
+ assert.deepEqual(advanced.cells['9:1'].value,{kind:'string',value:'A B'});
+ assert.deepEqual(advanced.cells['13:2'].value,{kind:'string',value:'Carol'});
+ assert.deepEqual(advanced.cells['16:5'].value,{kind:'number',value:60});
+ assert.deepEqual(advanced.cells['21:1'].value,{kind:'number',value:10});
+ assert.deepEqual(advanced.cells['25:3'].value,{kind:'number',value:20});
+
  const protectedSheet=document.sheets.find(s=>s.protection?.passwordHash==='CC1A');
  assert.ok(protectedSheet,'Saved workbook retains protected worksheet');
  assert.ok(document.protection?.passwordHash);

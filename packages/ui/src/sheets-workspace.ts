@@ -1,3 +1,4 @@
+import {advancedDataDialog,advancedDataKeys,type AdvancedDataMode} from './sheets-advanced-data-dialog.js';
 import {installFormulaAssistance,type FormulaArgumentSession} from './formula-assistance-ui.js';
 import {createFormulaPreview} from './sheets-formula-preview.js';
 import {blockedSpillEdit} from './sheets-spill-edits.js';
@@ -292,6 +293,17 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(filterResult)throw new OfficeError('unsupported',t('dataClearFirst'));
     changed(removeDataTable(host.snapshot(),sheet.id,table.id));
   }
+  function openAdvancedData(mode:AdvancedDataMode){
+    const snap=host.snapshot();if(snap.document.kind!=='sheets')return;
+    const checkSource=(area:{sheetId:string;range:CellRange})=>{
+      if(state2.calculatedRevision!==snap.revision&&snap.document.kind==='sheets'&&snap.document.sheets.some(s=>Object.values(s.cells).some(c=>c.value.kind==='formula')))throw new OfficeError('unsupported',t('sheetFormulaPending'));
+      for(const value of state2.calculation?.values()??[])if(value.spill?.anchor.sheetId===area.sheetId){
+        const a=value.spill.anchor,r=area.range;if(a.row<r.row+r.rowCount&&r.row<a.row+value.spill.rows&&a.column<r.column+r.columnCount&&r.column<a.column+value.spill.columns)throw new OfficeError('unsupported',t('formulaSpillReadOnly',{address:cellLabel(a.row,a.column)}));
+      }
+    };
+    const dialog=advancedDataDialog({snapshot:host.snapshot,current:host.isCurrent,t,apply:changed,checkSource},sheet.id,selectionRange(),mode);root2.append(dialog);dialog.showModal();
+  }
+  for(const mode of Object.keys(advancedDataKeys) as AdvancedDataMode[])toolbar.append(button(advancedDataKeys[mode],'sheet-advanced-'+mode+'-open',()=>openAdvancedData(mode),!!host.readOnly||!!filterResult));
   toolbar.append(button('dataRegion','sheet-data-region',()=>{
     const range=dataRange();
     state2.navigate?.(range.row,range.column,range.row+range.rowCount-1,range.column+range.columnCount-1,true);
@@ -2190,7 +2202,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
       {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]},
       {label:'sheetValidation',rows:[pick('sheet-validation-open')]},
-      {label:'sheetPivot',rows:[pick('sheet-pivot-open'),pick('sheet-pivot-refresh','sheet-pivot-remove')]}
+      {label:'sheetPivot',rows:[pick('sheet-pivot-open'),pick('sheet-pivot-refresh','sheet-pivot-remove')]},
+      {label:'sheetAdvancedData',rows:[pick('sheet-advanced-split-open','sheet-advanced-duplicates-open'),pick('sheet-advanced-clean-open','sheet-advanced-flash-open'),pick('sheet-advanced-consolidate-open'),pick('sheet-advanced-goal-open','sheet-advanced-simulate-open')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},
