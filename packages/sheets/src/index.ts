@@ -21,3 +21,5 @@ export * from './date-functions.js';
 export * from './defined-names.js';
 
 export * from './formula-audit.js';
+
+export * from './data-validation.js';

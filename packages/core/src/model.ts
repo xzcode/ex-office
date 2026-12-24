@@ -114,6 +114,15 @@ export interface SheetTable {id:number;name:string;range:SheetRange;columns:{id:
 export type ConditionalOperator='equal'|'notEqual'|'lessThan'|'lessThanOrEqual'|'greaterThan'|'greaterThanOrEqual'|'between'|'notBetween';
 export interface ConditionalCellStyle {fill?:Color;color?:Color;bold?:boolean;italic?:boolean;underline?:boolean}
 export interface SheetConditionalRule {ranges:SheetRange[];priority:number;operator:ConditionalOperator;values:number[];style:ConditionalCellStyle;stopIfTrue?:boolean}
+export type SheetValidationType='whole'|'decimal'|'list'|'date'|'time'|'textLength'|'custom';
+/** Canonical formula sources are stored with the leading equals sign. */
+export interface SheetValidationRule {
+ ranges:SheetRange[];type:SheetValidationType;operator?:ConditionalOperator;
+ formula1:string;formula2?:string;allowBlank:boolean;showDropdown:boolean;
+ showInputMessage:boolean;showErrorMessage:boolean;errorStyle:'stop'|'warning'|'information';
+ promptTitle?:string;prompt?:string;errorTitle?:string;error?:string;
+}
+
 export interface SheetChartSeries {label?:{row:number;column:number};values:SheetRange}
 export interface SheetChart {kind:'column'|'line'|'pie';anchor:{row:number;column:number;offsetX:number;offsetY:number;width:number;height:number};categories:SheetRange;series:SheetChartSeries[]}
 export interface Sheet {
@@ -124,6 +133,7 @@ export interface Sheet {
   view?: SheetView;
   defaultGeometry?:{rowHeight:number;columnWidth?:number};
   conditionalRules?:SheetConditionalRule[];
+  dataValidations?:SheetValidationRule[];
   charts?:SheetChart[];
   autoFilter?:SheetAutoFilter;
   tables?:SheetTable[];
@@ -257,6 +267,32 @@ function integer(value: unknown, min = -Number.MAX_SAFE_INTEGER, max = Number.MA
   assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max, 'invalid', 'Invalid integer model value');
 }
 function bool(value: unknown): void { assert(typeof value === 'boolean', 'invalid', 'Invalid boolean model value'); }
+export function validateSheetValidationRules(value:unknown):void{
+ if(value===undefined)return;
+ const rules=list(value,1);assert(rules.length<=256,'limit','Data validation rule budget exceeded');
+ const regions:SheetRange[]=[];
+ for(const raw of rules){
+  const d=object(raw,['ranges','type','operator','formula1','formula2','allowBlank','showDropdown','showInputMessage','showErrorMessage','errorStyle','promptTitle','prompt','errorTitle','error']);
+  assert(['whole','decimal','list','date','time','textLength','custom'].includes(String(d.type)),'invalid','Unknown validation type');
+  const comparison=d.type!=='list'&&d.type!=='custom';
+  const two=d.operator==='between'||d.operator==='notBetween';
+  assert(comparison?['equal','notEqual','lessThan','lessThanOrEqual','greaterThan','greaterThanOrEqual','between','notBetween'].includes(String(d.operator)):d.operator===undefined,'invalid','Invalid validation operator');
+  text(d.formula1,8192,false);assert(d.formula1.startsWith('=')&&d.formula1.length>1,'invalid','Missing validation formula');
+  if(two){text(d.formula2,8192,false);assert(d.formula2.startsWith('=')&&d.formula2.length>1,'invalid','Missing upper validation formula');}
+  else assert(d.formula2===undefined,'invalid','Unexpected second validation formula');
+  for(const k of ['allowBlank','showDropdown','showInputMessage','showErrorMessage'])bool(d[k]);
+  assert(d.type==='list'||!d.showDropdown,'invalid','Dropdown requires list validation');
+  assert(['stop','warning','information'].includes(String(d.errorStyle)),'invalid','Invalid validation error style');
+  for(const [key,max]of [['promptTitle',32],['errorTitle',32],['prompt',255],['error',255]] as const)if(d[key]!==undefined){text(d[key],max);assert(!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(d[key] as string),'invalid','Invalid validation message');}
+  const ranges=list(d.ranges,1);assert(ranges.length<=128&&regions.length+ranges.length<=1024,'limit','Validation range budget exceeded');
+  for(const item of ranges){
+   const r=object(item,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1);integer(r.columnCount,1);assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);
+   const range=r as unknown as SheetRange;
+   assert(!regions.some(p=>p.row<range.row+range.rowCount&&range.row<p.row+p.rowCount&&p.column<range.column+range.columnCount&&range.column<p.column+p.columnCount),'unsupported','Overlapping validation ranges outside profile');
+   regions.push(range);
+  }
+ }
+}
 function optionalId(value: unknown, known: Record<string, unknown>): void { if (value !== undefined) { assertId(value); assert(Object.hasOwn(known, value), 'invalid', 'Missing model reference'); } }
 
 export function validateColor(value: unknown): asserts value is Color {
@@ -627,7 +663,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
-      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','charts','autoFilter','tables']); id(sheet.id); text(sheet.name, 31, false);
+      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}
       if(sheet.defaultGeometry!==undefined){const g=object(sheet.defaultGeometry,['rowHeight','columnWidth']);integer(g.rowHeight,1,409*12700);if(g.columnWidth!==undefined)integer(g.columnWidth,1,255*9525*7);}
       assert(!/[\[\]:*?/\\\x00-\x1f]/.test(sheet.name) && !sheet.name.startsWith("'") && !sheet.name.endsWith("'"), 'invalid', 'Invalid sheet name');
@@ -660,6 +696,7 @@ export function validateDocument(value: unknown): OfficeDocument {
           for(const raw of series){const s=object(raw,['label','values']),values=chartRange(s.values);assert(values.rowCount===categories.rowCount,'invalid','Chart range length mismatch');if(s.label!==undefined){const l=object(s.label,['row','column']);integer(l.row,1,1048576);integer(l.column,1,16384);}}
         }
       }
+      validateSheetValidationRules(sheet.dataValidations);
       if(sheet.conditionalRules!==undefined){
         const rules=list(sheet.conditionalRules,1);assert(rules.length<=256,'limit','Conditional rule budget exceeded');
         const priorities=new Set<number>();let previous=0;

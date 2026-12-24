@@ -119,6 +119,45 @@ export async function verifyM34DynamicArrays(page){
  const row=await revealControl(page,'#sheet-insert-rows');await row.click();
  await go('AA20');await values({AA20:'4',AB20:'12',AC20:'#DIV/0!'});
  await page.locator('#undo').click();await go('AB19');await values({AA19:'4',AB19:'12',AC19:'#DIV/0!'});
+ // M40: actual rule authoring, dropdown, input hints, stop/warning/info alerts.
+ const validation=page.locator('#sheet-validation-dialog');
+ const openValidation=async()=>{await (await revealControl(page,'#sheet-validation-open')).click();await validation.waitFor({state:'visible'});};
+ const saveValidation=async()=>{await page.locator('#sheet-validation-apply').click();await validation.waitFor({state:'detached'});};
+ await go('AA21:AA22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('list');
+ await page.locator('#sheet-validation-formula1').fill('Red,Blue');
+ await page.locator('#sheet-validation-prompt-title').fill('Color');
+ await page.locator('#sheet-validation-prompt').fill('Pick a color');
+ await page.locator('#sheet-validation-error').fill('Choose Red or Blue');
+ await saveValidation();
+ await go('AA21');assert.match(await page.locator('#sheet-validation-prompt-display').textContent(),/Pick a color/);
+ await page.locator('#sheet-validation-dropdown-open').click();await page.locator('#sheet-validation-choices').waitFor({state:'visible'});
+ await page.locator('#sheet-validation-options').selectOption('1');await page.locator('#sheet-validation-choice-apply').click();
+ await page.locator('#sheet-validation-choices').waitFor({state:'detached'});await values({AA21:'Blue'});
+ await go('AA21');await formula.fill('Green');await formula.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Choose Red or Blue'));
+ await values({AA21:'Blue'});await formula.press('Escape');
+ await go('AB21:AB22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('whole');await page.locator('#sheet-validation-operator').selectOption('between');
+ await page.locator('#sheet-validation-formula1').fill('1');await page.locator('#sheet-validation-formula2').fill('10');await saveValidation();
+ await type('AB21','7');await values({AB21:'7'});
+ await go('AB21');await formula.fill('7.5');await formula.press('Enter');await values({AB21:'7'});await formula.press('Escape');
+ await go('AC21:AC22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('custom');await page.locator('#sheet-validation-formula1').fill('=AC21>0');await saveValidation();
+ await type('AC22','5');await values({AC22:'5'});
+ await go('AC22');await formula.fill('-3');await formula.press('Enter');await values({AC22:'5'});await formula.press('Escape');
+ // Warning and information do not bypass Stop, and require explicit approval.
+ await go('AD21');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('whole');await page.locator('#sheet-validation-operator').selectOption('greaterThanOrEqual');await page.locator('#sheet-validation-formula1').fill('10');await page.locator('#sheet-validation-error-style').selectOption('warning');await saveValidation();
+ await go('AD21');await formula.fill('5');
+ const alert=page.locator('#sheet-validation-alert-dialog');
+ await formula.press('Enter');await alert.waitFor({state:'visible'});await values({AD21:''});
+ await page.locator('#sheet-validation-alert-cancel').click();await alert.waitFor({state:'detached'});await values({AD21:''});await formula.press('Escape');
+ await go('AD21');await formula.fill('5');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AD21:'5'});
+ await go('AE21');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('list');await page.locator('#sheet-validation-formula1').fill('Yes,No');await page.locator('#sheet-validation-error-style').selectOption('information');await saveValidation();
+ await go('AE21');await formula.fill('Maybe');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AE21:'Maybe'});
+
 
 
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
@@ -127,6 +166,18 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ assert.equal(sheet.dataValidations?.length,5);
+ assert.equal(sheet.dataValidations?.[0]?.formula1,'="Red,Blue"');
+ assert.equal(sheet.dataValidations?.[0]?.prompt,'Pick a color');
+ assert.equal(sheet.dataValidations?.[2]?.formula1,'=AC21>0');
+ assert.equal(sheet.dataValidations?.[3]?.errorStyle,'warning');
+ assert.equal(sheet.dataValidations?.[4]?.errorStyle,'information');
+ assert.deepEqual(sheet.cells['21:27']?.value,{kind:'string',value:'Blue'});
+ assert.deepEqual(sheet.cells['21:28']?.value,{kind:'number',value:7});
+ assert.deepEqual(sheet.cells['22:29']?.value,{kind:'number',value:5});
+ assert.deepEqual(sheet.cells['21:30']?.value,{kind:'number',value:5});
+ assert.deepEqual(sheet.cells['21:31']?.value,{kind:'string',value:'Maybe'});
+
  assert.ok(document.definedNames?.some(d=>d.name==='M38Numbers'&&d.source.includes('$AA$1:$AA$2')));
  assert.deepEqual(document.definedNames?.find(d=>d.name==='M38TripleRenamed'),{name:'M38TripleRenamed',source:'=LAMBDA(x,x*3)',comment:'Reusable triple'});
  for(const [key,source] of Object.entries({

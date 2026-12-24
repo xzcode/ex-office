@@ -1,7 +1,7 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
-import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
-import { parseFormula, serializeFormula, columnName, formulaIsSupported, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
+import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetValidationRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { parseFormula, serializeFormula, columnName, formulaIsSupported, walkFormula, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
 import {visibleDefinedNames,validateDefinedNameProfile,assertNameScopePreserved} from './defined-names.js';
@@ -106,6 +106,15 @@ function transform(ast:FormulaNode, ref:(r:FormulaReference)=>FormulaNode, range
   if (ast.kind === "array") return {...ast,rows:ast.rows.map(row=>row.map(value=>transform(value,ref,range)))};
   return ast;
 }
+function rewriteValidationRules(document:WorkbookSnapshot,sheet:SheetSnapshot,apply:(ast:FormulaNode)=>FormulaNode):SheetValidationRule[]|undefined{
+ return sheet.dataValidations?.map(rule=>{
+  const rewriteSource=(source:string)=>{
+   const ast=checkedAst(source,visibleDefinedNames(document,sheet.id)),next=apply(ast);
+   return JSON.stringify(ast)===JSON.stringify(next)?source:serializeFormula(next);
+  };
+  return {...cloneData(rule),formula1:rewriteSource(rule.formula1),...(rule.formula2?{formula2:rewriteSource(rule.formula2)}:{})} as SheetValidationRule;
+ });
+}
 function rewrite(document:WorkbookSnapshot,apply:(ast:FormulaNode,sheet:SheetSnapshot)=>FormulaNode,sheets:readonly SheetSnapshot[]=document.sheets):Sheet[] {
   return sheets.map((sheet) => {
     const cells:Record<string,Cell> = {};
@@ -116,7 +125,8 @@ function rewrite(document:WorkbookSnapshot,apply:(ast:FormulaNode,sheet:SheetSna
         cells[key] = { ...cloneData(cell), value: { kind: "formula", source: same ? cell.value.source : serializeFormula(after) } };
       } else cells[key] = cloneData(cell);
     }
-    return { ...cloneData(sheet), cells } as Sheet;
+    const validations=rewriteValidationRules(document,sheet,ast=>apply(ast,sheet));
+    return { ...cloneData(sheet), cells,...(validations?{dataValidations:validations}:{}) } as Sheet;
   });
 }
 /** Transform each definition in its own scope, with no implicit caller sheet.
@@ -165,6 +175,7 @@ export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:str
   const ast=checkedAst(c.value.source,visibleDefinedNames(d,source.id)),next=transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r);
   if(JSON.stringify(ast)!==JSON.stringify(next))copy.cells[key]={...c,value:{kind:'formula',source:serializeFormula(next)}};
  }
+ const validations=rewriteValidationRules(d,source,ast=>transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r));if(validations)copy.dataValidations=validations;
  const tables=d.sheets.flatMap(s=>s.tables??[]),ids=new Set(tables.map(t=>t.id)),names=new Set(tables.map(t=>t.name.toLowerCase())),remap=new Map<number,number>();let nextId=1;
  for(const table of copy.tables??[]){
   while(ids.has(nextId))nextId++;assert(nextId<=2147483647,'limit','Table ID exhausted');
@@ -214,6 +225,17 @@ function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start
   assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");
   const refers = (ref:FormulaReference, scopeId:string) => ref.sheet === void 0 ? scopeId === sheetId : ref.sheet.toLowerCase() === target.name.toLowerCase();
+  // A relative validation expression is anchored to the first target. Moving
+  // an arbitrary slice of its input/target rectangle may need rule splitting;
+  // do not invent a uniform relocation for that unverified case.
+  for(const sh of book(snapshot).sheets)for(const rule of sh.dataValidations??[])for(const source of [rule.formula1,rule.formula2]){
+    if(!source)continue;
+    walkFormula(parseFormula(source),n=>{
+      if(n.kind==='reference'&&refers(n,sh.id))assert(dimension==='row'?n.rowAbsolute:n.columnAbsolute,'unsupported','Relative data validation requires explicit rebasing before structural edits');
+      if(n.kind==='range'&&refers(n.start,sh.id)&&!(n.axis==='columns'&&axis==='rows'||n.axis==='rows'&&axis==='columns'))
+        assert([n.start,n.end].every(r=>dimension==='row'?r.rowAbsolute:r.columnAbsolute),'unsupported','Relative data validation requires explicit rebasing before structural edits');
+    });
+  }
   const apply=(ast:FormulaNode,scopeId:string)=>transform(ast, (r) => {
     if (!refers(r, scopeId)) return r;
     const value = r[dimension];
@@ -283,6 +305,18 @@ function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start
       return ranges.length?[{...rule,ranges}]:[];
     });
     if(!sheet.conditionalRules.length)delete sheet.conditionalRules;
+  }
+  if(sheet.dataValidations){
+    sheet.dataValidations=sheet.dataValidations.flatMap(rule=>{
+      const ranges=rule.ranges.flatMap(r=>{
+        const bounds=shiftInterval(r[dimension],r[dimension]+r[size]-1,start,count,removing);
+        if(!bounds)return [];
+        assert(bounds[1]<=maximum,'unsupported','Insertion would discard validation range');
+        return [{...r,[dimension]:bounds[0],[size]:bounds[1]-bounds[0]+1}];
+      });
+      return ranges.length?[{...rule,ranges}]:[];
+    });
+    if(!sheet.dataValidations.length)delete sheet.dataValidations;
   }
   if (sheet.view) {
     const field = axis === "rows" ? "frozenRows" : "frozenColumns", value = sheet.view[field];

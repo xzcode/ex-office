@@ -5,8 +5,8 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
+import { changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -708,6 +708,68 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     button('sheetAuditClear','sheet-audit-clear',()=>{delete state2.auditTrace;paint();},false)
   );
 
+  const validationTypes={whole:'sheetValidationWhole',decimal:'sheetValidationDecimal',list:'sheetValidationList',date:'sheetValidationDate',time:'sheetValidationTime',textLength:'sheetValidationLength',custom:'sheetValidationCustom'} as const;
+  function openValidation(){
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const currentSheet=before.document.sheets.find(s=>s.id===sheet.id)!;
+    const rules=currentSheet.dataValidations??[],dialog=make('dialog');dialog.id='sheet-validation-dialog';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t('sheetValidation'));heading.id='sheet-validation-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const list=make('select');list.id='sheet-validation-rules';list.size=4;
+    const rangeText=(ranges:readonly CellRange[])=>ranges.map(r=>cellLabel(r.row,r.column)+(r.rowCount===1&&r.columnCount===1?'':':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1))).join(', ');
+    for(const [i,rule]of rules.entries()){const o=make('option',t(validationTypes[rule.type])+' · '+rangeText(rule.ranges));o.value=String(i);list.append(o);}
+    let index:number|undefined,ranges:CellRange[]=[selectionRange()];
+    const rangeDisplay=make('span',rangeText(ranges));rangeDisplay.id='sheet-validation-range';
+    const kind=make('select');kind.id='sheet-validation-type';
+    for(const [value,key]of Object.entries(validationTypes)){const o=make('option',t(key));o.value=value;kind.append(o);}
+    const op=make('select');op.id='sheet-validation-operator';
+    for(const [value,symbol]of [['between','…'],['notBetween','¬ …'],['equal','='],['notEqual','≠'],['greaterThan','>'],['greaterThanOrEqual','≥'],['lessThan','<'],['lessThanOrEqual','≤']] as const){const o=make('option',symbol);o.value=value;op.append(o);}
+    const field=(id:string,max=8192)=>{const n=make('input');n.id='sheet-validation-'+id;n.maxLength=max;n.spellcheck=false;return n;};
+    const a=field('formula1'),b=field('formula2'),promptTitle=field('prompt-title',32),prompt=field('prompt',255),errorTitle=field('error-title',32),error=field('error',255);
+    const checkbox=(id:string)=>{const n=make('input');n.type='checkbox';n.id='sheet-validation-'+id;return n;};
+    const allow=checkbox('allow-blank'),dropdown=checkbox('dropdown'),inputMessage=checkbox('input-message'),errorMessage=checkbox('error-message');
+    const style=make('select');style.id='sheet-validation-error-style';
+    for(const [value,key]of [['stop','sheetValidationStop'],['warning','sheetValidationWarning'],['information','sheetValidationInformation']] as const){const o=make('option',t(key));o.value=value;style.append(o);}
+    const opLabel=label('sheetConditionalOperator',op),aLabel=label('sheetValidationFormula1',a),bLabel=label('sheetValidationFormula2',b),dropLabel=label('sheetValidationDropdown',dropdown);
+    const hint=make('p','','muted');hint.id='sheet-validation-hint';
+    const refresh=()=>{
+      const comparison=kind.value!=='list'&&kind.value!=='custom';
+      opLabel.hidden=!comparison;bLabel.hidden=!comparison||!['between','notBetween'].includes(op.value);dropLabel.hidden=kind.value!=='list';
+      hint.textContent=t(kind.value==='list'?'sheetValidationListHint':kind.value==='custom'?'sheetValidationCustomHint':'sheetValidationFormulaHint');
+    };
+    kind.onchange=refresh;op.onchange=refresh;
+    const current=()=>{const snap=host.snapshot();if(!host.isCurrent()||snap.revision!==before.revision)throw new OfficeError('conflict','Worksheet changed');return snap;};
+    const reset=()=>{
+      index=undefined;list.selectedIndex=-1;ranges=[selectionRange()];rangeDisplay.textContent=rangeText(ranges);
+      kind.value='list';op.value='between';a.value='';b.value='';allow.checked=true;dropdown.checked=true;inputMessage.checked=true;errorMessage.checked=true;style.value='stop';
+      promptTitle.value=prompt.value=errorTitle.value=error.value='';remove.disabled=true;refresh();a.focus();
+    };
+    const load=(i:number)=>{
+      const rule=rules[i];if(!rule)return;index=i;ranges=rule.ranges.map(r=>({...r}));rangeDisplay.textContent=rangeText(ranges);
+      kind.value=rule.type;op.value=rule.operator??'between';a.value=rule.formula1;b.value=rule.formula2??'';
+      allow.checked=rule.allowBlank;dropdown.checked=rule.showDropdown;inputMessage.checked=rule.showInputMessage;errorMessage.checked=rule.showErrorMessage;style.value=rule.errorStyle;
+      promptTitle.value=rule.promptTitle??'';prompt.value=rule.prompt??'';errorTitle.value=rule.errorTitle??'';error.value=rule.error??'';remove.disabled=false;refresh();
+    };
+    const source=(value:string,type:SheetValidationType)=>{
+      const v=value.trim();if(v.startsWith('='))return v;
+      if(type==='list')return '="'+v.replaceAll('"','""')+'"';
+      if(type==='date'&&/^\d{4}-\d{2}-\d{2}$/.test(v)){const [year,month,day]=v.split('-').map(Number);return '='+dateToSerial(year!,month!,day!,model.dateSystem);}
+      if(type==='time'&&/^\d{1,2}:\d{2}(?::\d{2})?$/.test(v)){const [h,m,s=0]=v.split(':').map(Number);if(h!>23||m!>59||s>59)throw new OfficeError('invalid','Invalid time');return '='+((h!*3600+m!*60+s)/86400);}
+      return '='+v;
+    };
+    const remove=button('sheetNameDelete','sheet-validation-delete',()=>{if(index!==undefined&&changed(changeValidationRule(current(),sheet.id,index,undefined)))dialog.close();},true);
+    const apply=button('dataApply','sheet-validation-apply',()=>{
+      const type=kind.value as SheetValidationType,comparison=type!=='list'&&type!=='custom';
+      const rule:SheetValidationRule={ranges,type,...comparison?{operator:op.value as ConditionalOperator}:{},formula1:source(a.value,type),...bLabel.hidden?{}:{formula2:source(b.value,type)},allowBlank:allow.checked,showDropdown:type==='list'&&dropdown.checked,showInputMessage:inputMessage.checked,showErrorMessage:errorMessage.checked,errorStyle:style.value as SheetValidationRule['errorStyle'],...(promptTitle.value?{promptTitle:promptTitle.value}:{}),...(prompt.value?{prompt:prompt.value}:{}),...(errorTitle.value?{errorTitle:errorTitle.value}:{}),...(error.value?{error:error.value}:{})};
+      if(changed(changeValidationRule(current(),sheet.id,index,rule)))dialog.close();
+    });
+    list.onchange=()=>load(Number(list.value));
+    const actions=make('div','','sheet-audit-actions');actions.append(button('sheetNameNew','sheet-validation-new',reset,false),remove,button('cancel','sheet-validation-close',()=>dialog.close(),false),apply);
+    dialog.append(heading,label('sheetValidationRules',list),label('sheetAddress',rangeDisplay),label('sheetValidationType',kind),opLabel,aLabel,bLabel,hint,label('sheetValidationAllowBlank',allow),dropLabel,label('sheetValidationInputMessage',inputMessage),label('sheetValidationTitle',promptTitle),label('sheetValidationPrompt',prompt),label('sheetValidationErrorMessage',errorMessage),label('sheetValidationErrorStyle',style),label('sheetValidationTitle',errorTitle),label('sheetValidationError',error),actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    const active=rules.findIndex(r=>r.ranges.some(x=>contains2(x,state2.row,state2.column)));
+    if(active>=0){list.value=String(active);load(active);list.focus();}else reset();
+  }
+  management.append(button('sheetValidation','sheet-validation-open',openValidation,!!host.readOnly||host.format==='xls'));
   const updateView = (patch:SheetView) => {
     const snap = host.snapshot();
     if (snap.document.kind !== "sheets") return;
@@ -731,8 +793,28 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   formula.readOnly = Boolean(host.readOnly);
   const insertFunction=make("button", "\u0192x", "sheets-fx");
   insertFunction.type="button";insertFunction.id="sheets-insert-function";insertFunction.title=t("formulaInsertFunction");insertFunction.setAttribute("aria-label",t("formulaInsertFunction"));insertFunction.disabled=Boolean(host.readOnly);
-  bar.append(address, insertFunction, formula);
+  const dropdownButton=button('sheetValidationChoose','sheet-validation-dropdown-open',()=>{
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    assertSpillAnchor();const row=state2.row,column=state2.column;
+    const choices=validationListChoices(before.document,sheet.id,row,column,()=>performance.now()),dialog=make('dialog');dialog.id='sheet-validation-choices';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t('sheetValidationChoose'));dialog.append(heading);
+    const choicesList=make('select');choicesList.id='sheet-validation-options';choicesList.size=Math.min(10,Math.max(2,choices.length));choicesList.setAttribute('aria-label',t('sheetValidationChoose'));
+    for(const [i,v]of choices.entries()){const o=make('option',formatCellValue(v,'General',{locale:host.locale(),dateSystem:model.dateSystem}));o.value=String(i);choicesList.append(o);}
+    const applyChoice=()=>{
+      if(host.snapshot().revision!==before.revision||!host.isCurrent())throw new OfficeError('conflict','Validation list changed');
+      const value=choices[Number(choicesList.value)];if(!value)return;
+      const old=sheet.cells[row+':'+column],{richText,...rest}=old??{value:{kind:'blank' as const}};
+      if(changed(setCells(before,sheet.id,[{row,column,cell:{...rest,value}}])))dialog.close();
+    };
+    const apply=button('dataApply','sheet-validation-choice-apply',applyChoice,!choices.length);
+    choicesList.ondblclick=()=>guard(applyChoice);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-validation-choice-cancel',()=>dialog.close(),false),apply);
+    dialog.append(choicesList,actions);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();if(choices.length)choicesList.selectedIndex=0;
+  });
+  dropdownButton.hidden=true;dropdownButton.title=t('sheetValidationChoose');
+  bar.append(address, insertFunction, formula,dropdownButton);
   root2.append(bar);
+  const validationPrompt=make('div','','sheet-validation-prompt');validationPrompt.id='sheet-validation-prompt-display';validationPrompt.hidden=true;validationPrompt.setAttribute('role','status');root2.append(validationPrompt);
   const scroll = make("div", "", "sheets-scroll");
   scroll.id = "sheets-scroll";
   scroll.dataset.rtl = String(Boolean(sheet.view?.rightToLeft));
@@ -992,9 +1074,12 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     try {
       assertSpillAnchor();
       if(filteredRows?.has(state2.row))throw new OfficeError('unsupported',t('dataClearFirst'));
-      const old = sheet.cells[`${state2.row}:${state2.column}`], isDate = Boolean(old?.numberFormat && /[ymd]/i.test(old.numberFormat) && /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
+      const old=sheet.cells[state2.row+':'+state2.column],rule=validationAt(sheet,state2.row,state2.column);
+      const isDate=Boolean((rule?.type==='date'||old?.numberFormat&&/[ymd]/i.test(old.numberFormat))&&/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
+      const time=rule?.type==='time'?/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim()):null;
       const unchanged = value === cellSource();
-      const cell = unchanged ? void 0 : cellFromInput(value, { ...options(), ...isDate ? { type: "date" } : {} }, old);
+      let cell=unchanged?undefined:cellFromInput(value,{...options(),...isDate?{type:'date'}:{}},old);
+      if(cell&&time){const h=Number(time[1]),m=Number(time[2]),sec=Number(time[3]??0);if(h>23||m>59||sec>59)throw new OfficeError('invalid','Invalid time');const {richText,...rest}=old??{value:{kind:'blank' as const}};cell={...rest,value:{kind:'number',value:(h*3600+m*60+sec)/86400},numberFormat:sec?'h:mm:ss':'h:mm'};}
       if (cell && !executeCommand(setCells(host.snapshot(), sheet.id, [{ row: state2.row, column: state2.column, cell }]))) return false;
       editing = false;
       formulaDirty = false;
@@ -1305,6 +1390,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const spillChild=!!selectedSpill&&(!!selectedSpill.rowOffset||!!selectedSpill.columnOffset);
     formula.readOnly=!!host.readOnly||spillChild||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
     formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||argumentSessionActive;
+    const validation=validationAt(sheet,state2.row,state2.column);
+    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!argumentSessionActive);
+    validationPrompt.hidden=!(validation?.showInputMessage&&(validation.promptTitle||validation.prompt));
+    if(!validationPrompt.hidden){const message=[validation?.promptTitle,validation?.prompt].filter(Boolean).join(' — ');if(validationPrompt.textContent!==message)validationPrompt.textContent=message;}
     const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
     if(tableStatus){const table=activeTable();tableStatus.textContent=table?t('dataTableLabel')+' · '+table.name:'';tableStatus.hidden=!table;}
     const selectionKey = state2.row + ":" + state2.column;
@@ -1737,7 +1826,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     ]},
     {id:'data',label:'ribbonData',groups:[
       {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
-      {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]}
+      {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]},
+      {label:'sheetValidation',rows:[pick('sheet-validation-open')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},

@@ -603,3 +603,15 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-audit-final{font-weight:700;overflow-wrap:anywhere}
 .sheets-cell.sheet-audit-precedent{outline:2px solid #3279d4;outline-offset:-2px}
 .sheets-cell.sheet-audit-dependent{outline:2px dashed #b47316;outline-offset:-2px}
+
+/* M40 native worksheet validation controls. */
+.sheet-validation-dialog{width:min(680px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto}
+.sheet-validation-dialog label{display:grid;grid-template-columns:minmax(120px,0.9fr) minmax(0,2fr);gap:10px;align-items:center;margin:5px 0}
+.sheet-validation-dialog label[hidden]{display:none}
+.sheet-validation-dialog label>input:not([type=checkbox]),.sheet-validation-dialog label>select{width:100%;min-width:0}
+.sheet-validation-dialog label>input[type=checkbox]{justify-self:start}
+#sheet-validation-options{width:100%;max-height:40vh;overflow:auto}
+.sheet-validation-prompt{padding:5px 10px;background:var(--accent-soft);border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;flex:none}
+.sheet-validation-prompt[hidden],#sheet-validation-dropdown-open[hidden]{display:none}
+
+.sheet-validation-alert{width:min(480px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;overflow-wrap:anywhere}.sheet-validation-alert p{white-space:pre-wrap}

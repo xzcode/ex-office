@@ -1,3 +1,4 @@
+import {validateCellEditCommand} from '@office-ex/sheets';
 import { OfficeError, asFailure, EMU_PER_CSS_PIXEL, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_BRANDS, officeEditorKind, officeEditorName, type DocumentKind, type Result } from '@office-ex/contracts';
 import { DocumentSession, createDocument, validateDocument, isDocumentLanguageTag, type ImageResource, type DocumentCommand, type SaveTicket, type OfficeDocument } from '@office-ex/core';
 import { writerWorkspace, type WriterViewState } from './writer-workspace.js';
@@ -212,7 +213,42 @@ function home():void{
  }
  // File drop remains available across the entire app, without a giant drop card.
 }
-function execute(tab:Tab,command:DocumentCommand,rerender=true):boolean{try{tab.session!.execute(command);message('');if(rerender)render();else chrome();run(syncTabs);return true;}catch(error){errorMessage(error);return false;}}
+function execute(tab:Tab,command:DocumentCommand,rerender=true,validationApproved=false):boolean{
+ try{
+  const snapshot=tab.session!.snapshot(),issues=validateCellEditCommand(snapshot,command,()=>performance.now());
+  if(issues.length){
+   const blocked=issues.find(i=>i.reason==='uncomputed'||i.rule.errorStyle==='stop'),issue=blocked??issues[0]!;
+   const detail=(issue.rule.errorTitle?issue.rule.errorTitle+' — ':'')+(issue.reason==='uncomputed'?t('sheetValidationUnavailable'):issue.rule.error||t('sheetValidationInvalid'));
+   if(blocked){message(detail,true);return false;}
+   const alert=t(issue.rule.errorStyle==='warning'?'sheetValidationWarning':'sheetValidationInformation')+' — '+detail+(issues.length>1?' ('+issues.length+')':'');
+   if(!validationApproved){
+    // The original edit is not applied until the user explicitly accepts the
+    // exact revision-bound command. The modal uses the app's own UI, including
+    // on sandboxed/headless Electron; no native JS dialog or bridge is needed.
+    if(document.getElementById('sheet-validation-alert-dialog'))return false;
+    const dialog=document.createElement('dialog');dialog.id='sheet-validation-alert-dialog';dialog.className='sheet-validation-alert';
+    const heading=text('h2',t(issue.rule.errorStyle==='warning'?'sheetValidationWarning':'sheetValidationInformation'));heading.id='sheet-validation-alert-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const previous=document.activeElement as HTMLElement|null;
+    let closed=false;
+    const close=()=>{if(closed)return false;closed=true;if(dialog.open)dialog.close();dialog.remove();return true;};
+    const cancel=()=>{if(!close())return;message(detail,true);if(previous?.isConnected)previous.focus();};
+    const reject=button(t('cancel'),cancel);reject.id='sheet-validation-alert-cancel';
+    const accept=button(t('dataApply'),()=>{
+      if(!close())return;
+      if(current()!==tab||!tab.session||tab.session.revision!==snapshot.revision){errorMessage(new OfficeError('conflict','Validation confirmation is stale'));return;}
+      if(tab.sheetsState)tab.sheetsState.calculatedRevision=undefined;
+      if(execute(tab,command,true,true))queueMicrotask(()=>{if(current()===tab)document.querySelector<HTMLElement>('#sheets-scroll')?.focus();});
+    });accept.id='sheet-validation-alert-accept';
+    const actions=text('div','','sheet-audit-actions');actions.append(reject,accept);
+    dialog.append(heading,text('p',alert),text('p',t('sheetValidationProceed')),actions);
+    dialog.addEventListener('cancel',event=>{event.preventDefault();cancel();});
+    document.body.append(dialog);dialog.showModal();reject.focus();
+    return false;
+   }
+  }
+  tab.session!.execute(command);message('');if(rerender)render();else chrome();run(syncTabs);return true;
+ }catch(error){errorMessage(error);return false;}
+}
 function activateEditableCopy(tab:Tab):void{
  const copy=tab.inspection?.editableCopy;if(!copy||tab.session?.dirty)return;
  if(copy.document.documentId!==tab.id)throw new OfficeError('invalid','Invalid editable-copy identity');
