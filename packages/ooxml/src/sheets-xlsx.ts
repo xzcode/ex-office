@@ -5,7 +5,7 @@
  */
 import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
-import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type NumericConditionalRule,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
+import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellProtection,type SheetProtection,type WorkbookProtection, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type NumericConditionalRule,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
 import { formulaToXlsx, formulaFromXlsx, columnName, columnNumber, parseFormula, formulaIsSupported, validateDefinedNameProfile, validateConditionalProfile, validateDataValidationProfile, validatePivotProfile, visibleDefinedNames, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, takeInspectedWorksheet, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
@@ -405,6 +405,35 @@ function readValidations(elements:Element[]):SheetValidationRule[]{
  requireProfile(rules.length<=256&&(get(group,'count')===undefined||integer(get(group,'count'),0,256)===rules.length),'Invalid validation count');
  return rules;
 }
+const prohibitedSheetActions=['formatCells','formatRows','formatColumns','insertColumns','insertRows','insertHyperlinks','deleteColumns','deleteRows','sort','autoFilter','pivotTables'];
+function protectionHash(value:string|undefined):string|undefined{
+ if(value===undefined)return undefined;requireProfile(/^[0-9A-Fa-f]{1,4}$/.test(value),'Unsupported protection verifier');return value.toUpperCase().padStart(4,'0');
+}
+function workbookProtectionXml(p:DeepReadonly<WorkbookProtection>|undefined):string{
+ return p?'<workbookProtection lockStructure="1"'+(p.passwordHash?' workbookPassword="'+p.passwordHash+'"':'')+'/>':'';
+}
+function readWorkbookProtection(e:Element):WorkbookProtection|undefined{
+ plain(e,['lockStructure','lockWindows','lockRevision','workbookPassword']);
+ requireProfile(!flag(get(e,'lockWindows'))&&!flag(get(e,'lockRevision')),'Window/revision protection outside profile');
+ if(!flag(get(e,'lockStructure'))){requireProfile(get(e,'workbookPassword')===undefined,'Inactive password protection');return undefined;}
+ const hash=protectionHash(get(e,'workbookPassword'));return hash?{passwordHash:hash}:{};
+}
+function sheetProtectionXml(p:DeepReadonly<SheetProtection>|undefined):string{
+ if(!p)return '';
+ const protection='<sheetProtection sheet="1" objects="'+Number(!p.objectsUnprotected)+'" scenarios="'+Number(!p.scenariosUnprotected)+'"'+(p.passwordHash?' password="'+p.passwordHash+'"':'')+prohibitedSheetActions.map(k=>' '+k+'="1"').join('')+' selectLockedCells="0" selectUnlockedCells="0"/>';
+ return protection+(p.editableRanges?.length?'<protectedRanges>'+p.editableRanges.map(r=>'<protectedRange name="'+esc(r.name)+'" sqref="'+arrayRef(r.range)+'"/>').join('')+'</protectedRanges>':'');
+}
+function readSheetProtection(elements:Element[]):SheetProtection|undefined{
+ const p=one(elements,'sheetProtection',false),ranges=one(elements,'protectedRanges',false);
+ if(!p){requireProfile(!ranges,'Edit ranges without sheet protection');return undefined;}
+ plain(p,['sheet','objects','scenarios','password','selectLockedCells','selectUnlockedCells',...prohibitedSheetActions]);
+ requireProfile(flag(get(p,'sheet'))&&!flag(get(p,'selectLockedCells'))&&!flag(get(p,'selectUnlockedCells')),'Inactive or selection-restricted sheet protection outside profile');
+ for(const k of prohibitedSheetActions)requireProfile(flag(get(p,k),true),'Custom worksheet protection permission outside profile');
+ const hash=protectionHash(get(p,'password')),out:SheetProtection={...hash?{passwordHash:hash}:{},...!flag(get(p,'objects'))?{objectsUnprotected:true}:{},...!flag(get(p,'scenarios'))?{scenariosUnprotected:true}:{}};
+ if(ranges){attrs(ranges,[]);const entries=nodes(ranges,['protectedRange']);requireProfile(entries.length>0&&entries.length<=128,'Unsupported protected-range count');
+  out.editableRanges=entries.map(e=>{plain(e,['name','sqref']);const name=get(e,'name'),sqref=get(e,'sqref');requireProfile(name&&sqref&&!/\s/.test(sqref),'Unsupported edit-range address or name');return {name,range:arrayRange(sqref)};});}
+ return out;
+}
 function styleWriter(document:WorkbookSnapshot){
   styleCheck(document.defaultTextStyle,true);requireProfile(Object.keys(document.resources).length===0&&Object.keys(document.styles).length===0,'Named styles or resources outside profile');
   const defaultFont={fontFamily:'Arial',fontSize:139700,...document.defaultTextStyle};const fonts=[fontXml(defaultFont)],fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'],borders=['<border><left/><right/><top/><bottom/><diagonal/></border>'];
@@ -412,7 +441,7 @@ function styleWriter(document:WorkbookSnapshot){
   const ids=new Map<string,number>(),dxfs:string[]=[];
   const dxfId=(s:Readonly<ConditionalCellStyle>)=>dedup(dxfs,dxfXml(s));
   const dedup=(a:string[],v:string)=>{let i=a.indexOf(v);if(i<0){i=a.length;a.push(v);}return i;};
-  const makeXf=(cell:Pick<Cell,'style'|'numberFormat'>,parent:number|undefined)=>{
+  const makeXf=(cell:Pick<Cell,'style'|'numberFormat'|'protection'>,parent:number|undefined)=>{
     const direct=cell.style??{};styleCheck(direct);
     const format=cell.numberFormat??'General';
     let numId=Number(Object.keys(builtins).find(k=>builtins[Number(k)]===format));
@@ -423,7 +452,8 @@ function styleWriter(document:WorkbookSnapshot){
     const horizontal=direct.alignment?({start:'left',center:'center',end:'right',justify:'justify'} as const)[direct.alignment]:undefined;
     const vertical=direct.verticalAlignment;
     const alignment=(horizontal||vertical||direct.wrapText!==undefined)?'<alignment'+(horizontal?' horizontal="'+horizontal+'"':'')+(vertical?' vertical="'+vertical+'"':'')+(direct.wrapText!==undefined?' wrapText="'+Number(direct.wrapText)+'"':'')+'/>':'';
-    return '<xf numFmtId="'+numId+'" fontId="'+fi+'" fillId="'+fill+'" borderId="'+border+'"'+(parent===undefined?'':' xfId="'+parent+'" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"')+(alignment?(parent===undefined?'':' applyAlignment="1"')+'>'+alignment+'</xf>':'/>');
+    const protection=cell.protection?'<protection locked="'+Number(cell.protection.locked!==false)+'" hidden="'+Number(cell.protection.hidden===true)+'"/>':'';
+    return '<xf numFmtId="'+numId+'" fontId="'+fi+'" fillId="'+fill+'" borderId="'+border+'"'+(parent===undefined?'':' xfId="'+parent+'" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"')+(alignment&&parent!==undefined?' applyAlignment="1"':'')+(protection?' applyProtection="1"':'')+(alignment||protection?'>'+alignment+protection+'</xf>':'/>');
   };
   for(const definition of document.namedCellStyles??[]){
     // Named alignment inheritance requires explicit semantics in the model.
@@ -433,7 +463,7 @@ function styleWriter(document:WorkbookSnapshot){
   const styleId=(cell:WorkbookSnapshot['sheets'][number]['cells'][string])=>{
     requireProfile(!cell.styleId,'Generic named cell style outside profile');
     const parent=cell.namedStyle?namedNames.indexOf(cell.namedStyle):0;requireProfile(parent>=0,'Unknown named cell style');
-    if(parent===0&&!Object.keys(cell.style??{}).length&&(cell.numberFormat??'General')==='General')return 0;
+    if(parent===0&&!cell.protection&&!Object.keys(cell.style??{}).length&&(cell.numberFormat??'General')==='General')return 0;
     const xf=makeXf(cell,parent);
     let id=ids.get(xf);if(id===undefined){id=xfs.length;xfs.push(xf);ids.set(xf,id);}requireProfile(xfs.length<=64000&&formats.size<=1000,'Style budget exceeded');return id;
   };
@@ -441,7 +471,7 @@ function styleWriter(document:WorkbookSnapshot){
     '<fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="'+parentXfs.length+'">'+parentXfs.join('')+'</cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="'+namedNames.length+'">'+namedNames.map((name,i)=>'<cellStyle name="'+esc(name)+'" xfId="'+i+'"'+(i===0?' builtinId="0"':'')+'/>').join('')+'</cellStyles>'+(dxfs.length?'<dxfs count="'+dxfs.length+'">'+dxfs.join('')+'</dxfs>':'')+'</styleSheet>';
   return {styleId,dxfId,xml};
 }
-interface ImportedStyle {style?:CellStyle;numberFormat?:string;namedStyle?:string}
+interface ImportedStyle {style?:CellStyle;numberFormat?:string;namedStyle?:string;protection?:CellProtection}
 function readStyles(bytes:Uint8Array,options:ContainerOptions,theme:ColorContext={}):{font:TextStyle;styles:ImportedStyle[];dxfs:ConditionalCellStyle[];named:SheetNamedStyle[];namedIds:Map<string,number>;context:ColorContext}{
   const top=root(bytes,'styleSheet',options);attrs(top,[]);const items=nodes(top,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors']);
   const counted=(name:string,child:string,required=true)=>{const e=one(items,name,required);if(!e)return [];attrs(e,['count']);const list=nodes(e,[child]);requireProfile(integer(get(e,'count'),0,64000)===list.length,'Style count mismatch');return list;};
@@ -485,12 +515,15 @@ function readStyles(bytes:Uint8Array,options:ContainerOptions,theme:ColorContext
   const styles=counted('cellXfs','xf').map((e,i)=>{attrs(e,['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','pivotButton','quotePrefix','applyProtection']);
     const numId=integer(get(e,'numFmtId'),0,65535),fi=integer(get(e,'fontId'),0,fonts.length-1),fill=integer(get(e,'fillId'),0,fills.length-1),border=integer(get(e,'borderId'),0,borders.length-1);
     const parent=integer(get(e,'xfId')??'0',0,parents.length-1);requireProfile(formats.has(numId),'Unsupported cell number format');
-    requireProfile(!flag(get(e,'pivotButton'))&&!flag(get(e,'quotePrefix'))&&!flag(get(e,'applyProtection')),'Unsupported pivot, quote or protection flag');
+    requireProfile(!flag(get(e,'pivotButton'))&&!flag(get(e,'quotePrefix')),'Unsupported pivot or quote flag');
     for(const key of ['applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment'])if(get(e,key)!==undefined)requireProfile(flag(get(e,key)),'Disabled style property unsupported');
     const style:CellStyle={};if(fi!==0&&!same(fonts[fi],fonts[0]))Object.assign(style,fonts[fi]);if(fills[fill])style.fill=fills[fill];if(borders[border])Object.assign(style,borders[border]);
-    const a=one(nodes(e,['alignment']),'alignment',false);if(a){plain(a,['horizontal','vertical','wrapText','textRotation','indent','relativeIndent','shrinkToFit','justifyLastLine','readingOrder']);requireProfile((get(a,'textRotation')??'0')==='0'&&(get(a,'indent')??'0')==='0'&&(get(a,'relativeIndent')??'0')==='0'&&!flag(get(a,'shrinkToFit'))&&!flag(get(a,'justifyLastLine'))&&(get(a,'readingOrder')??'0')==='0','Unsupported active alignment');const h=get(a,'horizontal'),v=get(a,'vertical');if(h&&h!=='general'){requireProfile(['left','center','right','justify'].includes(h),'Unsupported horizontal alignment');style.alignment=({left:'start',right:'end',center:'center',justify:'justify'} as const)[h as 'left'|'right'|'center'|'justify'];}if(v){requireProfile(['top','center','bottom'].includes(v),'Unsupported vertical alignment');style.verticalAlignment=v as CellStyle['verticalAlignment'];}if(get(a,'wrapText')!==undefined)style.wrapText=flag(get(a,'wrapText'));}
-    if(i===0)requireProfile(parent===0&&fi===0&&fill===0&&border===0&&numId===0&&!a,'Nondefault base cell style');
-    return {...(Object.keys(style).length?{style}:{}),...(numId?{numberFormat:formats.get(numId)!}:{}),...(parent?{namedStyle:byParent.get(parent)!}:{})};});
+    const xfChildren=nodes(e,['alignment','protection']),a=one(xfChildren,'alignment',false);if(a){plain(a,['horizontal','vertical','wrapText','textRotation','indent','relativeIndent','shrinkToFit','justifyLastLine','readingOrder']);requireProfile((get(a,'textRotation')??'0')==='0'&&(get(a,'indent')??'0')==='0'&&(get(a,'relativeIndent')??'0')==='0'&&!flag(get(a,'shrinkToFit'))&&!flag(get(a,'justifyLastLine'))&&(get(a,'readingOrder')??'0')==='0','Unsupported active alignment');const h=get(a,'horizontal'),v=get(a,'vertical');if(h&&h!=='general'){requireProfile(['left','center','right','justify'].includes(h),'Unsupported horizontal alignment');style.alignment=({left:'start',right:'end',center:'center',justify:'justify'} as const)[h as 'left'|'right'|'center'|'justify'];}if(v){requireProfile(['top','center','bottom'].includes(v),'Unsupported vertical alignment');style.verticalAlignment=v as CellStyle['verticalAlignment'];}if(get(a,'wrapText')!==undefined)style.wrapText=flag(get(a,'wrapText'));}
+    const p=one(xfChildren,'protection',false);let protection:CellProtection|undefined;
+    if(p){plain(p,['locked','hidden']);requireProfile(flag(get(e,'applyProtection'),true),'Disabled cell protection override');const state:CellProtection={...!flag(get(p,'locked'),true)?{locked:false}:{},...flag(get(p,'hidden'))?{hidden:true}:{}};if(Object.keys(state).length)protection=state;}
+    else requireProfile(!flag(get(e,'applyProtection')),'Missing cell protection override');
+    if(i===0)requireProfile(parent===0&&fi===0&&fill===0&&border===0&&numId===0&&!a&&!protection,'Nondefault base cell style');
+    return {...(Object.keys(style).length?{style}:{}),...(numId?{numberFormat:formats.get(numId)!}:{}),...(parent?{namedStyle:byParent.get(parent)!}:{}),...protection?{protection}:{}};});
   requireProfile(styles.length>0,'Missing cell styles');const dxfs=counted('dxfs','dxf',false).map(e=>readDxf(e,context));return {font:fonts[0],styles,dxfs,named:definitions,namedIds,context};
 }
 function scalarXml(v:CalculatedValue):{type:string;body:string}{switch(v.kind){case 'blank':return {type:'',body:''};case 'string':return {type:' t="inlineStr"',body:'<is><t xml:space="preserve">'+encodeText(v.value)+'</t></is>'};case 'number':return {type:'',body:'<v>'+v.value+'</v>'};case 'boolean':return {type:' t="b"',body:'<v>'+Number(v.value)+'</v>'};case 'error':return {type:' t="e"',body:'<v>'+esc(v.value)+'</v>'};}}
@@ -534,11 +567,11 @@ export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:Read
     }
     for(const t of [...graph.types,...tableGraph.types])types.push('<Override PartName="/'+t.path+'" ContentType="'+t.type+'"/>');
     const filter=sheet.autoFilter&&sheet.autoFilter.tableId===undefined?autoFilterXml(sheet.autoFilter):'';
-    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId)).join('')+validationsXml(sheet.dataValidations??[])+graph.drawing+tableGraph.tableParts+'</worksheet>');
+    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+sheetProtectionXml(sheet.protection)+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId)).join('')+validationsXml(sheet.dataValidations??[])+graph.drawing+tableGraph.tableParts+'</worksheet>');
   }
   if(hasDynamicArrays){parts['xl/metadata.xml']=writeDynamicArrayMetadata();rels.push('<Relationship Id="rIdDynamicArrays" Type="'+DYNAMIC_ARRAY_METADATA_REL+'" Target="metadata.xml"/>');types.push('<Override PartName="/xl/metadata.xml" ContentType="'+DYNAMIC_ARRAY_METADATA_TYPE+'"/>');}
   rels.push('<Relationship Id="rIdStyles" Type="'+REL+'/styles" Target="styles.xml"/>');
-  put('xl/styles.xml',style.xml());put('xl/workbook.xml',DECL+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><workbookPr date1904="'+Number(document.dateSystem==='1904')+'"/><sheets>'+sheets.join('')+'</sheets>'+filterNames(document)+'<calcPr fullCalcOnLoad="1"/>'+pivotCachesXml(pivotCaches)+'</workbook>');
+  put('xl/styles.xml',style.xml());put('xl/workbook.xml',DECL+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><workbookPr date1904="'+Number(document.dateSystem==='1904')+'"/>'+workbookProtectionXml(document.protection)+'<sheets>'+sheets.join('')+'</sheets>'+filterNames(document)+'<calcPr fullCalcOnLoad="1"/>'+pivotCachesXml(pivotCaches)+'</workbook>');
   put('xl/_rels/workbook.xml.rels',DECL+'<Relationships xmlns="'+PKG+'/relationships">'+rels.join('')+'</Relationships>');
   put('_rels/.rels',DECL+'<Relationships xmlns="'+PKG+'/relationships"><Relationship Id="rId1" Type="'+REL+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
   put('[Content_Types].xml',DECL+'<Types xmlns="'+PKG+'/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+CT+'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="'+CT+'styles+xml"/>'+types.join('')+'</Types>');
@@ -635,11 +668,11 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   if(dynamicMetadataPath)requireProfile(!(opc.relationships.get(dynamicMetadataPath)??[]).length,'Unexpected dynamic metadata dependencies');
   const wb=root(opc.parts.get(main)!,'workbook',options);attrs(wb,[]);const children=nodes(wb,['fileVersion','workbookPr','workbookProtection','bookViews','sheets','definedNames','calcPr','pivotCaches']);
   const fileVersion=one(children,'fileVersion',false);if(fileVersion)plain(fileVersion,['appName','lastEdited','lowestEdited','rupBuild']);
-  const protection=one(children,'workbookProtection',false);if(protection)plain(protection);
+  const protection=one(children,'workbookProtection',false),bookProtection=protection?readWorkbookProtection(protection):undefined;
   const defined=one(children,'definedNames',false);if(defined)attrs(defined,[]);
   const bookViews=one(children,'bookViews',false);if(bookViews){attrs(bookViews,[]);const view=one(nodes(bookViews,['workbookView']),'workbookView')!;plain(view,['visibility','minimized','showHorizontalScroll','showVerticalScroll','showSheetTabs','xWindow','yWindow','windowWidth','windowHeight','tabRatio','firstSheet','activeTab','autoFilterDateGrouping']);requireProfile((get(view,'visibility')??'visible')==='visible'&&!flag(get(view,'minimized'))&&flag(get(view,'showHorizontalScroll'),true)&&flag(get(view,'showVerticalScroll'),true)&&flag(get(view,'showSheetTabs'),true),'Hidden/minimized workbook view');for(const key of ['firstSheet','activeTab'])if(get(view,key)!==undefined)integer(get(view,key),0,127);}
 
-  const document=createDocument('sheets',documentId,title);const pr=one(children,'workbookPr',false);if(pr){plain(pr,['date1904','defaultThemeVersion','filterPrivacy','codeName']);requireProfile(!get(pr,'codeName'),'Macro workbook codeName');document.dateSystem=flag(get(pr,'date1904'))?'1904':'1900';}
+  const document=createDocument('sheets',documentId,title);if(bookProtection)document.protection=bookProtection;const pr=one(children,'workbookPr',false);if(pr){plain(pr,['date1904','defaultThemeVersion','filterPrivacy','codeName']);requireProfile(!get(pr,'codeName'),'Macro workbook codeName');document.dateSystem=flag(get(pr,'date1904'))?'1904':'1900';}
   const calc=one(children,'calcPr',false);if(calc){plain(calc,['fullCalcOnLoad','calcId','calcMode','forceFullCalc','calcOnSave','concurrentCalc','concurrentManualCount']);requireProfile((get(calc,'calcMode')??'auto')==='auto','Manual or partial calculation mode');if(get(calc,'fullCalcOnLoad')!==undefined)flag(get(calc,'fullCalcOnLoad'));}
   const styleRel=wrels.filter(r=>r.type===REL+'/styles');requireProfile(styleRel.length<=1,'Duplicate styles relationship');
   const themeRel=wrels.filter(r=>r.type===REL+'/theme');requireProfile(themeRel.length<=1,'Duplicate theme relationship');const theme=themeRel.length?readWorkbookTheme(opc.parts.get(themeRel[0]!.targetPart!)!,options):{};
@@ -678,8 +711,9 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     sheetParts.push({id:sheet.id,path:rel.targetPart,relId:rel.id,numericId:sheetNo});
     const inspected=takeInspectedWorksheet(opc,rel.targetPart,options);
     const top=inspected?inspected.documentElement:root(opc.parts.get(rel.targetPart)!,'worksheet',options);
-    requireProfile(top?.namespaceURI===NS&&top.localName==='worksheet','Unexpected XML root');attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
+    requireProfile(top?.namespaceURI===NS&&top.localName==='worksheet','Unexpected XML root');attrs(top,[]);const elements=nodes(top,['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts']);const drawing=one(elements,'drawing',false),tables=one(elements,'tableParts',false),filter=one(elements,'autoFilter',false);
     requireProfile(!(drawing&&tables),'Combined drawing/table dependency graph outside profile');
+    const sheetProtection=readSheetProtection(elements);if(sheetProtection)sheet.protection=sheetProtection;
     if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}
     else if(tables){const graph=readTableGraph(opc,rel.targetPart,tables,options,expected);sheet.tables=graph.tables;if(graph.filter)sheet.autoFilter=graph.filter;tableGraphs.set(sheet.id,graph);}
     else requireProfile((opc.relationships.get(rel.targetPart)??[]).every(r=>r.type===REL+'/pivotTable'&&r.mode==='Internal'&&r.targetPart&&!r.fragment),'Unexpected worksheet relationship');
@@ -731,7 +765,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
   const chartOwners=new Set([...chartGraphs.values(),...tableGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
   requireProfile(opc.parts.size===expected.size&&[...opc.parts.keys()].every(p=>expected.has(p))&&[...opc.relationships.keys()].every(p=>p===''||p===main||chartOwners.has(p)||[...pivotGraphs.values()].some(g=>g.owners.includes(p))),'Unknown package parts/dependencies');
   for(const path of metadataPaths)if(opc.contentTypes.get(path)==='application/vnd.openxmlformats-officedocument.extended-properties+xml')sheetTitleMetadata(parseXml(opc.parts.get(path)!,options).documentElement!,document.sheets.map(s=>s.name),document);
-  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,dynamicMetadataPath,dynamicArrays,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,pivotGraphs,conversionBlocked:!!(pivotGraphs.size||document.definedNames?.length||dynamicArrays.size||chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter||s.dataValidations?.length)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
+  return {document:validateDocument(document) as SheetsDocument,cachedValues,native:{opc,sheetParts,stylesPath:styleRel[0]?.targetPart??undefined,sharedPath:sst[0]?.targetPart??undefined,metadataPaths,dynamicMetadataPath,dynamicArrays,themePath:themeRel[0]?.targetPart??undefined,chartGraphs,tableGraphs,pivotGraphs,conversionBlocked:!!(document.protection||document.sheets.some(s=>s.protection||Object.values(s.cells).some(c=>c.protection))||pivotGraphs.size||document.definedNames?.length||dynamicArrays.size||chartGraphs.size||tableGraphs.size||document.sheets.some(s=>s.autoFilter||s.dataValidations?.length)||metadataPaths.length||themeRel.length||worksheetAuxiliary||one(children,'bookViews',false)||one(children,'fileVersion',false))}};
 }
 /** Append only newly required styles; original style ids never move. */
 function mergeSourceStyles(source:SheetsXlsxSource,generated:SheetsXlsxSource):{mapping:number[];dxfMapping:number[];bytes?:Uint8Array}{
@@ -796,7 +830,7 @@ function worksheetCells(top:Element):Map<string,Element>{
  for(const row of childElements(data))for(const cell of childElements(row)){const [r,c]=coordinate(get(cell,'r'));out.set(r+':'+c,cell);}
  return out;
 }
-function effectiveCellStyle(cell:Cell|undefined):unknown{return {style:cell?.style??{},numberFormat:cell?.numberFormat??'General',namedStyle:cell?.namedStyle};}
+function effectiveCellStyle(cell:Cell|undefined):unknown{return {style:cell?.style??{},numberFormat:cell?.numberFormat??'General',namedStyle:cell?.namedStyle,protection:cell?.protection};}
 function dimensionRef(sheet:Sheet,derivedKeys:Iterable<string>=[]):string{
  let r1=1048576,c1=16384,r2=1,c2=1,any=false;
  const take=(r:number,c:number)=>{any=true;r1=Math.min(r1,r);c1=Math.min(c1,c);r2=Math.max(r2,r);c2=Math.max(c2,c);};
@@ -836,7 +870,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  }
  const mapRules=(root:Element)=>{for(const group of childElements(root).filter(e=>e.localName==='conditionalFormatting'))for(const rule of childElements(group))if(get(rule,'dxfId')!==undefined)rule.setAttribute('dxfId',String(dxfs[integer(get(rule,'dxfId'),0,dxfs.length-1)]!));};
  if(!oldDoc){mapRules(next);return xmlBytes(nextDoc);}
- const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts'];
+ const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','sheetProtection','protectedRanges','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts'];
  const replace=(name:string,value:Element|undefined)=>{
   const existing=one(childElements(top),name,false);
   if(!value){if(existing)top.removeChild(existing);return;}
@@ -847,6 +881,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
  // Row metadata is entirely represented by the model except the source
  // optimization hint spans, which is intentionally regenerated/omitted.
  replace('sheetData',nextData);
+ if(!same(old?.protection,fresh.protection)){replace('sheetProtection',one(childElements(next),'sheetProtection',false));replace('protectedRanges',one(childElements(next),'protectedRanges',false));}
  if(!same(old?.autoFilter,fresh.autoFilter))replace('autoFilter',one(childElements(next),'autoFilter',false));
  if(!same(old?.defaultGeometry,fresh.defaultGeometry))replace('sheetFormatPr',one(childElements(next),'sheetFormatPr',false));
  if(!same(old?.columns,fresh.columns))replace('cols',one(childElements(next),'cols',false));
@@ -961,6 +996,12 @@ export function saveSheetsXlsx(bytes:Uint8Array,input:WorkbookSnapshot):Uint8Arr
   if(view)for(const key of ['activeTab','firstSheet']){
    const oldIndex=Number(get(view,key)??'0'),id=native.sheetParts[oldIndex]?.id,index=model.sheets.findIndex(s=>s.id===id);view.setAttribute(key,String(Math.max(0,index)));
   }
+ }
+ if(!same(original.document.protection,model.protection)){
+  const existing=one(childElements(top),'workbookProtection',false);if(existing)top.removeChild(existing);
+  const xml=workbookProtectionXml(model.protection);
+  if(xml){const parsed=parseXml(encoder.encode('<workbook xmlns="'+NS+'">'+xml+'</workbook>'));top.insertBefore(mainDoc.importNode(childElements(parsed.documentElement!)[0]!,true),one(childElements(top),'bookViews',false)??sheetList);}
+  mainChanged=true;
  }
  if(original.document.dateSystem!==model.dateSystem){
   let pr=one(childElements(top),'workbookPr',false);if(!pr){pr=mainDoc.createElementNS(NS,'workbookPr');top.insertBefore(pr,one(childElements(top),'workbookProtection',false)??one(childElements(top),'bookViews',false)??sheetList);}

@@ -105,7 +105,8 @@ export interface SheetRichRun {text:string;style?:SheetRichFont}
 export interface SheetNamedStyle {name:string;style?:CellStyle;numberFormat?:string}
 /** Cell values stay scalar for calculation; rich runs describe presentation.
  * Named style association is independent of materialized effective cell style. */
-export interface Cell { value: CellValue; styleId?: string; numberFormat?: string; style?: CellStyle; richText?:readonly SheetRichRun[];namedStyle?:string }
+export interface CellProtection {locked?:false;hidden?:true}
+export interface Cell { protection?:CellProtection; value: CellValue; styleId?: string; numberFormat?: string; style?: CellStyle; richText?:readonly SheetRichRun[];namedStyle?:string }
 export interface SheetRange {row:number;column:number;rowCount:number;columnCount:number}
 export type SheetFilterOperator='equal'|'contains'|'greater'|'less'|'blank'|'notBlank';
 export interface SheetFilterCriterion {column:number;operator:SheetFilterOperator;value:string}
@@ -159,7 +160,11 @@ export interface SheetPivot {
  caption:string;totalCaption:string;allCaption:string;blankCaption:string;
  output:SheetRange;
 }
+export interface SheetEditRange {name:string;range:SheetRange}
+export interface SheetProtection {passwordHash?:string;editableRanges?:SheetEditRange[];objectsUnprotected?:true;scenariosUnprotected?:true}
+export interface WorkbookProtection {passwordHash?:string}
 export interface Sheet {
+  protection?:SheetProtection;
   id: string; name: string; cells: Record<string, Cell>;
   rows: Record<string, { height?: number; hidden?: boolean }>;
   columns: Record<string, { width?: number; hidden?: boolean }>;
@@ -174,7 +179,7 @@ export interface Sheet {
   tables?:SheetTable[];
 }
 export interface SheetDefinedName {name:string;source:string;sheetId?:string;comment?:string}
-export interface SheetsDocument extends DocumentBase { kind: 'sheets'; dateSystem: '1900' | '1904'; sheets: Sheet[]; namedCellStyles?:SheetNamedStyle[]; definedNames?:SheetDefinedName[] }
+export interface SheetsDocument extends DocumentBase { kind: 'sheets'; dateSystem: '1900' | '1904'; sheets: Sheet[]; namedCellStyles?:SheetNamedStyle[]; definedNames?:SheetDefinedName[]; protection?:WorkbookProtection }
 
 export interface Geometry { x: number; y: number; width: number; height: number; rotation: number }
 export type SlidePreset = 'rect'|'ellipse'|'line'|'roundRect'|'triangle'|'diamond'|'parallelogram';
@@ -517,7 +522,7 @@ export function validateDocument(value: unknown): OfficeDocument {
   assert(isRecord(value), 'invalid', 'Expected document');
   if (value.schemaVersion !== 1) throw new OfficeError('unsupported', 'Unsupported document schema version');
   const fields = ['schemaVersion', 'documentId', 'title', 'resources', 'styles', 'defaultTextStyle', 'kind'];
-  const model = object(value, [...fields, ...(value.kind === 'writer' ? ['sections','defaultParagraphStyleId','numbering','pageStories','differentEvenOddPages'] : value.kind === 'sheets' ? ['dateSystem', 'sheets','namedCellStyles','definedNames'] : value.kind === 'slides' ? ['size', 'slides', 'theme'] : [])]);
+  const model = object(value, [...fields, ...(value.kind === 'writer' ? ['sections','defaultParagraphStyleId','numbering','pageStories','differentEvenOddPages'] : value.kind === 'sheets' ? ['dateSystem', 'sheets','namedCellStyles','definedNames','protection'] : value.kind === 'slides' ? ['size', 'slides', 'theme'] : [])]);
   assertId(model.documentId); text(model.title, 1024, false);
   const ids = new Set<string>();
   const id = (candidate: unknown): void => { assertId(candidate); assert(!ids.has(candidate), 'invalid', 'Duplicate stable node identifier'); ids.add(candidate); };
@@ -728,6 +733,9 @@ export function validateDocument(value: unknown): OfficeDocument {
     assert(openBookmarks.size===0,'invalid','Unmatched bookmark start');
   } else if (model.kind === 'sheets') {
     assert(model.dateSystem === '1900' || model.dateSystem === '1904', 'invalid', 'Invalid workbook date system');
+    const checkHash=(v:unknown)=>{if(v!==undefined)assert(typeof v==='string'&&/^[0-9A-F]{4}$/.test(v),'invalid','Invalid legacy protection verifier');};
+    if(model.protection!==undefined){const p=object(model.protection,['passwordHash']);checkHash(p.passwordHash);}
+
     const named=new Set<string>(),namedLower=new Set<string>(['normal']);
     if(model.namedCellStyles!==undefined){
       const definitions=list(model.namedCellStyles,1);assert(definitions.length<=128,'limit','Named cell style budget');
@@ -742,11 +750,21 @@ export function validateDocument(value: unknown): OfficeDocument {
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
-      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables','pivot']); id(sheet.id); text(sheet.name, 31, false);
+      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables','pivot','protection']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}
       if(sheet.defaultGeometry!==undefined){const g=object(sheet.defaultGeometry,['rowHeight','columnWidth']);integer(g.rowHeight,1,409*12700);if(g.columnWidth!==undefined)integer(g.columnWidth,1,255*9525*7);}
       assert(!/[\[\]:*?/\\\x00-\x1f]/.test(sheet.name) && !sheet.name.startsWith("'") && !sheet.name.endsWith("'"), 'invalid', 'Invalid sheet name');
       const name = sheet.name.toLowerCase(); assert(!names.has(name), 'invalid', 'Duplicate sheet name'); names.add(name);
+      if(sheet.protection!==undefined){
+        const p=object(sheet.protection,['passwordHash','editableRanges','objectsUnprotected','scenariosUnprotected']);checkHash(p.passwordHash);
+        for(const key of ['objectsUnprotected','scenariosUnprotected'])if(p[key]!==undefined)assert(p[key]===true,'invalid','Invalid protection flag');
+        if(p.editableRanges!==undefined){
+          const ranges=list(p.editableRanges,1);assert(ranges.length<=128,'limit','Protected edit range budget');const keys=new Set<string>();
+          for(const raw of ranges){const e=object(raw,['name','range']);text(e.name,255,false);assert(!/[\x00-\x1f\ufffe\uffff]/.test(e.name)&&!keys.has(e.name.toUpperCase()),'invalid','Invalid or duplicate edit range name');keys.add(e.name.toUpperCase());
+            const r=object(e.range,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1);integer(r.columnCount,1);assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);}
+        }
+      }
+
       assert(isRecord(sheet.cells), 'invalid', 'Invalid sparse cell map');
       for (const [key, item] of Object.entries(sheet.cells)) {
         const match = /^([1-9]\d*):([1-9]\d*)$/.exec(key); assert(match, 'invalid', 'Invalid cell key'); assertCellAddress(Number(match[1]), Number(match[2]));
@@ -955,7 +973,8 @@ export function validateDocument(value: unknown): OfficeDocument {
 }
 
 export function validateCell(value: unknown, styles: Record<string, unknown> = {}): asserts value is Cell {
-  const cell = object(value, ['value', 'styleId', 'numberFormat', 'style','richText','namedStyle']); optionalId(cell.styleId, styles);
+  const cell = object(value, ['value', 'styleId', 'numberFormat', 'style','richText','namedStyle','protection']); optionalId(cell.styleId, styles);
+  if(cell.protection!==undefined){const p=object(cell.protection,['locked','hidden']);assert(Object.keys(p).length>0&&(p.locked===undefined||p.locked===false)&&(p.hidden===undefined||p.hidden===true),'invalid','Invalid cell protection');}
   if(cell.style!==undefined){assert(isRecord(cell.style),'invalid','Invalid cell style');const {fill,border,borderEdges,diagonalBorder,verticalAlignment,wrapText,...font}=cell.style;validateTextStyle(font);writerRunDecoration(font,false);if(fill!==undefined)validateColor(fill);if(border!==undefined){const edge=object(border,['color','width']);validateColor(edge.color);integer(edge.width,1,12700*12);}if(borderEdges!==undefined){
       assert(border===undefined,'invalid','Conflicting uniform and per-edge cell borders');
       const edges=object(borderEdges,['left','right','top','bottom']);assert(Object.keys(edges).length>0,'invalid','Empty cell edge set');

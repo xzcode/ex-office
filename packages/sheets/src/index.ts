@@ -27,3 +27,5 @@ export * from './data-validation.js';
 export * from './conditional-formatting.js';
 
 export * from './pivot-tables.js';
+
+export * from './protection.js';

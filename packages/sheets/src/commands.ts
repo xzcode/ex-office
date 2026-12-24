@@ -1,6 +1,6 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
-import { patchCommand, cloneData, assertPlainData, validateCell, previewModelPatch, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type ConditionalRuleInput, type SheetValidationRule, type SheetChart, type SheetChartOptions, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { patchCommand, isHiddenFormula, cloneData, assertPlainData, validateCell, previewModelPatch, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type ConditionalRuleInput, type SheetValidationRule, type SheetChart, type SheetChartOptions, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, columnName, formulaIsSupported, walkFormula, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
@@ -669,7 +669,7 @@ export function exportTsv(document2:WorkbookSnapshot, sheetId:string, range:Cell
     const cells = [];
     for (let c = range.column; c < range.column + range.columnCount; c++) {
       const cell = sheet.cells[cellKey(r, c)];
-      const text2 = cell?.value.kind === "formula" && options.formulas ? cell.value.source : formatCell(cell, options.calculation?.get(sheetId, r, c), { dateSystem: document2.dateSystem });
+      const text2 = isHiddenFormula(sheet,r,c)&&options.calculation?.get(sheetId,r,c)?.state!=='valid' ? '' : cell?.value.kind === "formula" && options.formulas && !isHiddenFormula(sheet,r,c) ? cell.value.source : formatCell(cell, options.calculation?.get(sheetId, r, c), { dateSystem: document2.dateSystem });
       cells.push(quote(text2));
     }
     rows.push(cells.join("	"));

@@ -5,8 +5,8 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type SheetChartAxis,type SheetChartOptions,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
-import { createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, updateSheetChart, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand,canEditProtectedCell,isHiddenFormula,hasHiddenFormulas,type SheetEditRange, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type SheetChartAxis,type SheetChartOptions,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
+import { setCellProtection,protectWorksheet,protectWorkbook,unprotect, createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, updateSheetChart, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -232,6 +232,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const toolbar = make("div", "", "sheets-formatbar");
   toolbar.setAttribute("aria-label", t("sheetFormatting"));
   function openFind(){
+    if(hasHiddenFormulas(model))throw new OfficeError('unsupported',t('sheetProtectionHiddenTools'));
     if(host.composing()||state2.dataDialog)return;
     const state=state2.find??={open:false,query:'',replacement:'',scope:'sheet',sheetId:sheet.id,matchCase:false,wholeCell:false,searched:false,page:0};
     if(state.open)return;
@@ -647,6 +648,57 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const controls2 = make("details", "", "sheets-advanced");
   controls2.append(make("summary", t("sheetManage")));
   const management = make("div", "", "sheets-formatbar");
+  const hiddenFormulas=hasHiddenFormulas(model);
+  if(hiddenFormulas){state2.find=undefined;delete state2.auditTrace;}
+  function openCellProtection(){
+    const before=host.snapshot(),dialog=make('dialog');dialog.id='sheet-cell-protection-dialog';dialog.className='sheet-validation-dialog';
+    const locked=make('input'),hidden=make('input');locked.type=hidden.type='checkbox';locked.id='sheet-protection-locked';hidden.id='sheet-protection-hidden';
+    const active=sheet.cells[state2.row+':'+state2.column]?.protection;locked.checked=active?.locked!==false;hidden.checked=active?.hidden===true;
+    const range=selectionRange(),heading=make('h2',t('sheetCellProtection'));
+    const apply=button('dataApply','sheet-cell-protection-apply',()=>{if(changed(setCellProtection(before,sheet.id,range,locked.checked,hidden.checked)))dialog.close();},false);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-cell-protection-close',()=>dialog.close(),false),apply);
+    dialog.append(heading,label('sheetProtectionLocked',locked),label('sheetProtectionHidden',hidden),make('p',t('sheetProtectionNote'),'muted'),actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+  }
+  function openProtection(scope:'sheet'|'workbook'){
+    const before=host.snapshot(),protectedNow=scope==='sheet'?!!sheet.protection:!!model.protection;
+    const dialog=make('dialog');dialog.id='sheet-protection-dialog';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t(scope==='sheet'?(protectedNow?'sheetUnprotect':'sheetProtect'):(protectedNow?'sheetWorkbookUnprotect':'sheetWorkbookProtect')));
+    const pass=make('input');pass.id='sheet-protection-password';pass.type='password';pass.maxLength=15;pass.autocomplete='off';
+    const confirm=make('input');confirm.id='sheet-protection-confirm';confirm.type='password';confirm.maxLength=15;confirm.autocomplete='off';
+    const ranges:SheetEditRange[]=[],list=make('select');list.id='sheet-protection-ranges';list.size=4;
+    const rangeName=make('input');rangeName.id='sheet-protection-range-name';rangeName.maxLength=255;rangeName.value='Range1';
+    const rangeInput=make('input');rangeInput.id='sheet-protection-range';rangeInput.value=rangeAddress();
+    const textRange=(r:CellRange)=>cellLabel(r.row,r.column)+':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1);
+    const refresh=()=>{list.replaceChildren();for(const [i,r]of ranges.entries()){const o=make('option',r.name+' · '+textRange(r.range));o.value=String(i);list.append(o);}};
+    const addRange=()=>{
+      const m=/^\$?([A-Za-z]{1,3})\$?([1-9]\d*)(?::\$?([A-Za-z]{1,3})\$?([1-9]\d*))?$/.exec(rangeInput.value.trim());
+      if(!m||!rangeName.value.trim())throw new OfficeError('invalid',t('sheetInputInvalid'));
+      const col=(s:string)=>[...s.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0),r=Number(m[2]),c=col(m[1]!),rr=Number(m[4]??m[2]),cc=col(m[3]??m[1]!);
+      const range={row:r,column:c,rowCount:rr-r+1,columnCount:cc-c+1};assertCellRange(range);
+      if(ranges.some(x=>x.name.toUpperCase()===rangeName.value.trim().toUpperCase())||ranges.length>=128)throw new OfficeError('invalid',t('sheetInputInvalid'));
+      ranges.push({name:rangeName.value.trim(),range});refresh();rangeName.value='Range'+(ranges.length+1);
+    };
+    dialog.append(heading,make('p',t('sheetProtectionNote'),'muted'),label('sheetProtectionPassword',pass));
+    if(!protectedNow){
+      dialog.append(label('sheetProtectionConfirm',confirm));
+      if(scope==='sheet'){
+        const group=make('fieldset');group.append(make('legend',t('sheetProtectionRanges')),label('sheetProtectionRanges',list),label('sheetNameIdentifier',rangeName),label('sheetAddress',rangeInput),button('sheetNameNew','sheet-protection-range-add',addRange,false),button('sheetNameDelete','sheet-protection-range-remove',()=>{if(list.selectedIndex>=0){ranges.splice(list.selectedIndex,1);refresh();}},false));dialog.append(group);
+      }
+    }
+    const apply=button('dataApply','sheet-protection-apply',()=>{
+      if(host.snapshot().revision!==before.revision||!host.isCurrent())throw new OfficeError('conflict','Workbook changed');
+      if(!protectedNow&&pass.value!==confirm.value)throw new OfficeError('invalid',t('sheetProtectionMismatch'));
+      const cmd=protectedNow?unprotect(before,scope==='sheet'?{kind:'sheet',sheetId:sheet.id}:{kind:'workbook'},pass.value):scope==='sheet'?protectWorksheet(before,sheet.id,pass.value,ranges):protectWorkbook(before,pass.value);
+      if(changed(cmd)){pass.value=confirm.value='';dialog.close();}
+    },false);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-protection-close',()=>dialog.close(),false),apply);
+    dialog.append(actions);dialog.addEventListener('close',()=>{pass.value=confirm.value='';dialog.remove();},{once:true});root2.append(dialog);dialog.showModal();pass.focus();
+  }
+  management.append(button('sheetCellProtection','sheet-cell-protection',openCellProtection,!!host.readOnly||!!sheet.protection||host.format==='xls'),
+    button(sheet.protection?'sheetUnprotect':'sheetProtect','sheet-protect',()=>openProtection('sheet'),!!host.readOnly||host.format==='xls'),
+    button(model.protection?'sheetWorkbookUnprotect':'sheetWorkbookProtect','sheet-workbook-protect',()=>openProtection('workbook'),!!host.readOnly||host.format==='xls'));
+
   const sheetName = make("input");
   sheetName.id = "sheet-name";
   sheetName.value = sheet.name;
@@ -770,6 +822,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   if(state2.auditTrace&&(state2.auditTrace.documentId!==model.documentId||state2.auditTrace.revision!==snapshot.revision))delete state2.auditTrace;
   const auditModeKeys={precedents:'sheetAuditPrecedents',dependents:'sheetAuditDependents',errors:'sheetAuditErrors',evaluate:'sheetAuditEvaluate'} as const;
   function openAudit(mode:keyof typeof auditModeKeys){
+    if(hasHiddenFormulas(model))throw new OfficeError('unsupported',t('sheetProtectionHiddenTools'));
     const before=host.snapshot();if(before.document.kind!=='sheets')return;
     const doc=before.document,revision=before.revision,calc=state2.calculatedRevision===revision?state2.calculation:undefined;
     const selected={sheetId:sheet.id,row:state2.row,column:state2.column};
@@ -1248,6 +1301,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.scrollTop = state2.scrollLeft = 0;
     changed(addSheet(host.snapshot(), name, id));
   });
+  if(model.protection)add.disabled=true;
   sheetTabs.append(add);
   bottom.append(sheetTabs);
   root2.append(bottom);
@@ -1342,6 +1396,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   };
   const cellSource = () => {
     const spill=currentSpill(),sourceRow=spill?.anchor.row??state2.row,sourceColumn=spill?.anchor.column??state2.column;
+    if(isHiddenFormula(sheet,sourceRow,sourceColumn))return '';
     const value = sheet.cells[`${sourceRow}:${sourceColumn}`]?.value;
     if (!value || value.kind === "blank") return "";
     if (value.kind === "string") return "'" + value.value;
@@ -1402,7 +1457,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   state2.flush = flush;
   function beginEdit(initial?:string):void {
-    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)||pivotOwns(sheet,state2.row,state2.column)) return;
+    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)||pivotOwns(sheet,state2.row,state2.column)||!canEditProtectedCell(sheet,state2.row,state2.column)||isHiddenFormula(sheet,state2.row,state2.column)) return;
     try{assertSpillAnchor();}catch(error){host.error(error);return;}
     suggestedSum=undefined;
     editing = true;
@@ -1618,7 +1673,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
 
       const marked=!!spill&&!!selectedSpill&&spill.anchor.row===selectedSpill.anchor.row&&spill.anchor.column===selectedSpill.anchor.column;
       current.classList.toggle('sheet-spill-top',marked&&spill!.rowOffset===0);current.classList.toggle('sheet-spill-bottom',marked&&spill!.rowOffset===spill!.rows-1);current.classList.toggle('sheet-spill-left',marked&&spill!.columnOffset===0);current.classList.toggle('sheet-spill-right',marked&&spill!.columnOffset===spill!.columns-1);
-      const ownedPivot=pivotOwns(sheet,row,column);current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild||ownedPivot));
+      const ownedPivot=pivotOwns(sheet,row,column),locked=!canEditProtectedCell(sheet,row,column);current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild||ownedPivot||locked));current.classList.toggle('sheet-protected-cell',locked);
       current.classList.toggle('sheet-pivot-cell',ownedPivot);current.classList.toggle('sheet-pivot-heading',ownedPivot&&!!sheet.pivot&&(row<sheet.pivot.output.row+(sheet.pivot.filterField!==undefined?2:0)+(sheet.pivot.columnField!==undefined?2:1)||row===sheet.pivot.output.row+sheet.pivot.output.rowCount-1));
       if(spill)current.dataset.spillAnchor=cellLabel(spill.anchor.row,spill.anchor.column);else delete current.dataset.spillAnchor;
       if(current.style.left!==left)current.style.left=left;
@@ -1635,7 +1690,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         if(isOpaque){text=result?.value?formatCellValue(result.value,"General",formatOptions):"…";current.title=t("sheetUnsupported");current.dataset.calculationState="unsupported";}
         else if(needsFormula&&!result){text="…";current.title=t("sheetFormulaPending");current.dataset.calculationState="stale";}
         else{
-          text=formatCell(cell,result,formatOptions);
+          text=isHiddenFormula(sheet,row,column)&&!result?.value?'':formatCell(cell,result,formatOptions);
           if(result){current.dataset.calculationState=currentRevision===snapshot.revision?result.state:"stale";
             if(currentRevision!==snapshot.revision)current.title=t("sheetStale");
             else if(result.state!=="valid")current.title=t(result.state==="unsupported"?"sheetUnsupported":result.state==="stale"?"sheetStale":"sheetCalcError");
@@ -1694,11 +1749,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(!addressDirty&&address.value!==displayedRange)address.value=displayedRange;
     if(!argumentSessionActive&&!formulaDirty&&!editing){const source=cellSource();if(formula.value!==source)formula.value=source;}
     const spillChild=!!selectedSpill&&(!!selectedSpill.rowOffset||!!selectedSpill.columnOffset);
-    const pivotSelected=pivotOwns(sheet,state2.row,state2.column);
-    formula.readOnly=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
-    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;
+    const pivotSelected=pivotOwns(sheet,state2.row,state2.column),lockedSelection=!canEditProtectedCell(sheet,state2.row,state2.column),hiddenSource=isHiddenFormula(sheet,selectedSpill?.anchor.row??state2.row,selectedSpill?.anchor.column??state2.column);
+    formula.readOnly=!!host.readOnly||spillChild||pivotSelected||lockedSelection||hiddenSource||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
+    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||pivotSelected||lockedSelection||hiddenSource||argumentSessionActive;
     const validation=validationAt(sheet,state2.row,state2.column);
-    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!pivotSelected&&!argumentSessionActive);
+    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!pivotSelected&&!lockedSelection&&!hiddenSource&&!argumentSessionActive);
     validationPrompt.hidden=!(validation?.showInputMessage&&(validation.promptTitle||validation.prompt));
     if(!validationPrompt.hidden){const message=[validation?.promptTitle,validation?.prompt].filter(Boolean).join(' — ');if(validationPrompt.textContent!==message)validationPrompt.textContent=message;}
     const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
@@ -2043,7 +2098,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         const result=state2.calculation?.get(calculationKey(sid,r,c));return value?.kind==='formula'||result?.spill?state2.calculatedRevision===snapshot.revision?result??{state:'stale'}:{state:'stale'}:{state:'valid',value:value??{kind:'blank'}};
       } } });
       event.clipboardData!.setData("text/plain", values);
-      if(filterResult||partialSpill(range))copied=undefined;
+      if(filterResult||partialSpill(range)||hiddenFormulas)copied=undefined;
       else{
         const nonce = crypto.randomUUID();
         copied = { nonce, documentId: model.documentId, contentId: snapshot.contentId, sheetId: sheet.id, range };
@@ -2143,6 +2198,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'sheetNameManager',rows:[pick('sheet-name-manager')]},
       {label:'sheetAuditTitle',rows:[pick('sheet-audit-precedents','sheet-audit-dependents','sheet-audit-clear'),pick('sheet-audit-errors','sheet-audit-evaluate')]}
     ]},
+    {id:'review',label:'sheetProtectionReview',groups:[{label:'sheetProtectionReview',rows:[pick('sheet-cell-protection'),pick('sheet-protect','sheet-workbook-protect')]}]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}
     ]}

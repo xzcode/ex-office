@@ -1,6 +1,7 @@
 import { CancellationToken, assert, assertId, isRecord, type Diagnostic } from '@office-ex/contracts';
 import { assertPlainData, cloneData, freezeData, validateDocument, writerBookmarkAnchors, writerEmbeddedWorkbookAnchors, type OfficeDocument } from './model.js';
 import { validateImageResource } from './images.js';
+import {assertSheetProtectionTransition,verifySheetPassword,type ProtectionScope} from './sheet-protection.js';
 
 export type DeepReadonly<T> = T extends readonly (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type ModelPath = readonly (string | number)[];
@@ -10,6 +11,7 @@ export type PatchOperation =
   | { readonly op: 'splice'; readonly path: ModelPath; readonly index: number; readonly deleteCount: number; readonly items: readonly unknown[] };
 export interface CommandEnvelope { readonly documentId: string; readonly expectedRevision: number }
 export type DocumentCommand = CommandEnvelope & (
+  | { readonly type: 'sheets.unprotect'; readonly payload:{readonly scope:ProtectionScope;readonly password:string} }
   | { readonly type: 'document.rename'; readonly payload: { readonly title: string } }
   | { readonly type: 'model.patch'; readonly payload: { readonly featureId: string; readonly operations: readonly PatchOperation[] } }
 );
@@ -240,17 +242,29 @@ export class DocumentSession {
     this.#assertOpen(); assertPlainData(command);
     assert(isRecord(command) && Object.keys(command).length === 4 && command.documentId === this.documentId && command.expectedRevision === this.#revision, 'conflict', 'Command targets a stale or different document');
     assert(isRecord(command.payload), 'invalid', 'Invalid command payload');
-    let featureId: string; let operations: readonly PatchOperation[];
+    let featureId: string; let operations: readonly PatchOperation[];let unprotect:ProtectionScope|undefined;
     if (command.type === 'document.rename') {
       assert(Object.keys(command.payload).length === 1 && typeof command.payload.title === 'string', 'invalid', 'Invalid rename command');
       featureId = 'MOD-03'; operations = [{ op: 'set', path: ['title'], value: command.payload.title }];
+    } else if(command.type==='sheets.unprotect'){
+      assert(this.#document.kind==='sheets'&&Object.keys(command.payload).length===2&&typeof command.payload.password==='string'&&isRecord(command.payload.scope),'invalid','Invalid unprotect command');
+      const scope=command.payload.scope;featureId='SHT-02';
+      if(scope.kind==='workbook'){
+        assert(Object.keys(scope).length===1&&this.#document.protection,'invalid','Workbook is not protected');
+        verifySheetPassword(this.#document.protection.passwordHash,command.payload.password);operations=[{op:'delete',path:['protection']}];
+      }else{
+        assert(scope.kind==='sheet'&&Object.keys(scope).length===2&&typeof scope.sheetId==='string','invalid','Invalid worksheet protection scope');
+        const index=this.#document.sheets.findIndex(s=>s.id===scope.sheetId),p=this.#document.sheets[index]?.protection;assert(p,'invalid','Worksheet is not protected');
+        verifySheetPassword(p.passwordHash,command.payload.password);operations=[{op:'delete',path:['sheets',index,'protection']}];
+      }
+      unprotect=scope;
     } else {
       assert(command.type === 'model.patch' && Object.keys(command.payload).length === 2 && typeof command.payload.featureId === 'string' && Array.isArray(command.payload.operations), 'invalid', 'Unknown command or invalid patch payload');
       featureId = command.payload.featureId; operations = command.payload.operations;
       assert(operations.length <= 10_000, 'limit', 'Command operation budget exceeded');
     }
     this.#assertEditable(featureId);
-    const permittedRoots: Record<string, readonly string[]> = { 'MOD-01': ['resources', 'styles', 'defaultTextStyle'], 'MOD-03': ['title'], 'WRT-02': ['sections'], 'WRT-03': ['sections', 'resources','numbering','pageStories','differentEvenOddPages'], 'SHT-02': ['sheets', 'dateSystem', 'definedNames'], 'SLD-02': ['slides', 'size', 'theme', 'resources'] };
+    const permittedRoots: Record<string, readonly string[]> = { 'MOD-01': ['resources', 'styles', 'defaultTextStyle'], 'MOD-03': ['title'], 'WRT-02': ['sections'], 'WRT-03': ['sections', 'resources','numbering','pageStories','differentEvenOddPages'], 'SHT-02': ['sheets', 'dateSystem', 'definedNames','protection'], 'SLD-02': ['slides', 'size', 'theme', 'resources'] };
     const requiredKind: Record<string, string> = { 'WRT-02': 'writer', 'WRT-03': 'writer', 'SHT-02': 'sheets', 'SLD-02': 'slides' };
     assert(!requiredKind[featureId] || requiredKind[featureId] === this.#document.kind, 'invalid', 'Command feature does not match document kind');
     const newImages=new Set<string>();let numberingAdded=false;
@@ -281,6 +295,7 @@ export class DocumentSession {
       }
     }
     const batch = applyBatch(this.#document, operations,true);
+    if(this.#document.kind==='sheets'&&batch.document.kind==='sheets')assertSheetProtectionTransition(this.#document,batch.document,unprotect);
     if (batch.forward.length === 0) return this.#result(false);
     const bytes = new TextEncoder().encode(JSON.stringify([batch.forward, batch.inverse])).byteLength;
     assert(bytes <= this.#historyBytes, 'limit', 'Edit exceeds the undo history budget');

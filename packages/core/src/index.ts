@@ -15,3 +15,5 @@ export * from './slide-graphics.js';
 export * from './writer-numbering.js';
 
 export * from './text-search.js';
+
+export * from './sheet-protection.js';
