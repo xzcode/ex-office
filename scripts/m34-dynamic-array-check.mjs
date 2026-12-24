@@ -73,12 +73,113 @@ export async function verifyM34DynamicArrays(page){
  await type('AE16','=BITOR(6,1)');await values({AE16:'7'});
  await type('AA17','=IRR({-100;110})');await values({AA17:'0.1'});
  await type('AB17','=GCD(24,36)');await values({AB17:'12'});
+ // M38: create an absolute named range, call and rename a workbook LAMBDA.
+ const names=page.locator('#sheet-name-manager-dialog');
+ const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
+ const saveName=async()=>{await page.locator('#sheet-defined-name-apply').click();await names.waitFor({state:'detached'});};
+ await go('AA1:AA2');await openNames();
+ await page.locator('#sheet-defined-name').fill('M38Numbers');
+ assert.match(await page.locator('#sheet-defined-name-source').inputValue(),/!\$AA\$1:\$AA\$2$/);
+ await saveName();
+ await type('AA19','=SUM(M38Numbers)');await values({AA19:'4'});
+ await openNames();await page.locator('#sheet-defined-name-new').click();
+ await page.locator('#sheet-defined-name').fill('M38Triple');
+ await page.locator('#sheet-defined-name-source').fill('=LAMBDA(x,x*3)');
+ await page.locator('#sheet-defined-name-comment').fill('Reusable triple');
+ await saveName();
+ await type('AB19','=M38Triple(4)');await values({AB19:'12'});
+ await openNames();await page.locator('#sheet-defined-name-list').selectOption('1');
+ assert.match(await page.locator('#sheet-defined-name-usage').textContent(),/1/);
+ await page.locator('#sheet-defined-name').fill('M38TripleRenamed');await saveName();
+ await go('AB19');assert.equal(await formula.inputValue(),'=M38TRIPLERENAMED(4)');await values({AB19:'12'});
+ // M39: use the actual formula-audit ribbon and virtualized worksheet.
+ const audit=page.locator('#sheet-audit-dialog');
+ const openAudit=async mode=>{await (await revealControl(page,'#sheet-audit-'+mode)).click();await audit.waitFor({state:'visible'});};
+ const closeAudit=async()=>{await page.locator('#sheet-audit-close').click();await audit.waitFor({state:'detached'});};
+ await go('AA19');await openAudit('precedents');
+ assert.ok(await audit.locator('[data-audit-address$="!AA1:AA2"]').count());
+ await audit.locator('[data-audit-address$="!AA1:AA2"]').click();await audit.waitFor({state:'detached'});
+ await page.waitForFunction(()=>document.querySelector('[data-address="AA1"]')?.classList.contains('sheet-audit-precedent'));
+ await openAudit('dependents');assert.ok(await audit.locator('[data-audit-address$="!AA19"]').count());await closeAudit();
+ await go('AA19');await page.waitForFunction(()=>document.querySelector('[data-address="AA19"]')?.classList.contains('sheet-audit-dependent'));
+ await (await revealControl(page,'#sheet-audit-clear')).click();
+ assert.equal(await page.locator('[data-address="AA19"]').evaluate(el=>el.classList.contains('sheet-audit-dependent')),false);
+ await go('AB19');await openAudit('evaluate');
+ await page.waitForFunction(()=>document.getElementById('sheet-audit-final')?.textContent?.includes('12'));
+ assert.ok((await page.locator('#sheet-audit-position').textContent()).includes('/'));
+ assert.equal(await page.locator('#sheet-audit-next').isEnabled(),true);
+ const first=await page.locator('#sheet-audit-position').textContent();await page.locator('#sheet-audit-next').click();
+ assert.notEqual(await page.locator('#sheet-audit-position').textContent(),first);
+ await closeAudit();assert.equal(await formula.inputValue(),'=M38TRIPLERENAMED(4)');
+ await type('AC19','=1/0');await values({AC19:'#DIV/0!'});
+ await openAudit('errors');const issue=audit.locator('[data-audit-address$="!AC19"]');assert.ok((await issue.textContent()).includes('#DIV/0!'));
+ await issue.click();await audit.waitFor({state:'detached'});assert.equal(await address.inputValue(),'AC19');
+ // Name-aware structure editing is atomic and undoable. Insertion shifts the
+ // native definition and callers; undo restores every existing verification fixture.
+ const row=await revealControl(page,'#sheet-insert-rows');await row.click();
+ await go('AA20');await values({AA20:'4',AB20:'12',AC20:'#DIV/0!'});
+ await page.locator('#undo').click();await go('AB19');await values({AA19:'4',AB19:'12',AC19:'#DIV/0!'});
+ // M40: actual rule authoring, dropdown, input hints, stop/warning/info alerts.
+ const validation=page.locator('#sheet-validation-dialog');
+ const openValidation=async()=>{await (await revealControl(page,'#sheet-validation-open')).click();await validation.waitFor({state:'visible'});};
+ const saveValidation=async()=>{await page.locator('#sheet-validation-apply').click();await validation.waitFor({state:'detached'});};
+ await go('AA21:AA22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('list');
+ await page.locator('#sheet-validation-formula1').fill('Red,Blue');
+ await page.locator('#sheet-validation-prompt-title').fill('Color');
+ await page.locator('#sheet-validation-prompt').fill('Pick a color');
+ await page.locator('#sheet-validation-error').fill('Choose Red or Blue');
+ await saveValidation();
+ await go('AA21');assert.match(await page.locator('#sheet-validation-prompt-display').textContent(),/Pick a color/);
+ await page.locator('#sheet-validation-dropdown-open').click();await page.locator('#sheet-validation-choices').waitFor({state:'visible'});
+ await page.locator('#sheet-validation-options').selectOption('1');await page.locator('#sheet-validation-choice-apply').click();
+ await page.locator('#sheet-validation-choices').waitFor({state:'detached'});await values({AA21:'Blue'});
+ await go('AA21');await formula.fill('Green');await formula.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Choose Red or Blue'));
+ await values({AA21:'Blue'});await formula.press('Escape');
+ await go('AB21:AB22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('whole');await page.locator('#sheet-validation-operator').selectOption('between');
+ await page.locator('#sheet-validation-formula1').fill('1');await page.locator('#sheet-validation-formula2').fill('10');await saveValidation();
+ await type('AB21','7');await values({AB21:'7'});
+ await go('AB21');await formula.fill('7.5');await formula.press('Enter');await values({AB21:'7'});await formula.press('Escape');
+ await go('AC21:AC22');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('custom');await page.locator('#sheet-validation-formula1').fill('=AC21>0');await saveValidation();
+ await type('AC22','5');await values({AC22:'5'});
+ await go('AC22');await formula.fill('-3');await formula.press('Enter');await values({AC22:'5'});await formula.press('Escape');
+ // Warning and information do not bypass Stop, and require explicit approval.
+ await go('AD21');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('whole');await page.locator('#sheet-validation-operator').selectOption('greaterThanOrEqual');await page.locator('#sheet-validation-formula1').fill('10');await page.locator('#sheet-validation-error-style').selectOption('warning');await saveValidation();
+ await go('AD21');await formula.fill('5');
+ const alert=page.locator('#sheet-validation-alert-dialog');
+ await formula.press('Enter');await alert.waitFor({state:'visible'});await values({AD21:''});
+ await page.locator('#sheet-validation-alert-cancel').click();await alert.waitFor({state:'detached'});await values({AD21:''});await formula.press('Escape');
+ await go('AD21');await formula.fill('5');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AD21:'5'});
+ await go('AE21');await openValidation();
+ await page.locator('#sheet-validation-type').selectOption('list');await page.locator('#sheet-validation-formula1').fill('Yes,No');await page.locator('#sheet-validation-error-style').selectOption('information');await saveValidation();
+ await go('AE21');await formula.fill('Maybe');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AE21:'Maybe'});
+
+
+
  return {scope:'native array spill and ghost formula, read-only children, statistics, shrink undo/redo, blocker recovery, spill references, LET/LAMBDA and sorted binary lookup',anchors:['AA1','AA4'],formulas:['AC1','AC3','AC4','AC5']};
 }
 
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ assert.equal(sheet.dataValidations?.length,5);
+ assert.equal(sheet.dataValidations?.[0]?.formula1,'="Red,Blue"');
+ assert.equal(sheet.dataValidations?.[0]?.prompt,'Pick a color');
+ assert.equal(sheet.dataValidations?.[2]?.formula1,'=AC21>0');
+ assert.equal(sheet.dataValidations?.[3]?.errorStyle,'warning');
+ assert.equal(sheet.dataValidations?.[4]?.errorStyle,'information');
+ assert.deepEqual(sheet.cells['21:27']?.value,{kind:'string',value:'Blue'});
+ assert.deepEqual(sheet.cells['21:28']?.value,{kind:'number',value:7});
+ assert.deepEqual(sheet.cells['22:29']?.value,{kind:'number',value:5});
+ assert.deepEqual(sheet.cells['21:30']?.value,{kind:'number',value:5});
+ assert.deepEqual(sheet.cells['21:31']?.value,{kind:'string',value:'Maybe'});
+
+ assert.ok(document.definedNames?.some(d=>d.name==='M38Numbers'&&d.source.includes('$AA$1:$AA$2')));
+ assert.deepEqual(document.definedNames?.find(d=>d.name==='M38TripleRenamed'),{name:'M38TripleRenamed',source:'=LAMBDA(x,x*3)',comment:'Reusable triple'});
  for(const [key,source] of Object.entries({
   '1:27':'=SEQUENCE(2,2)','4:27':'=SEQUENCE(2,2,10)','1:29':'=SUM(AA1#)',
   '3:29':'=LET(total,SUM(AA1#),total*2)','4:29':'=LAMBDA(amount,amount+1)(5)',
@@ -88,7 +189,7 @@ export function verifySavedM34DynamicArrays(document){
   '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))',
   '16:27':'=PMT(0,4,100)','16:28':'=DEC2BIN(10,5)','16:29':'=PERCENTILE.INC(AA1#,0.5)',
   '16:30':'=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))','16:31':'=BITOR(6,1)',
-  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)'
+  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)','19:29':'=1/0'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }

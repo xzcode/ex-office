@@ -585,3 +585,33 @@ body{-webkit-user-select:none;user-select:none}
 .sheets-cell.sheet-spill-right{border-right:2px solid var(--accent,#3375d7)!important}
 .sheets-formula-spill{color:var(--muted,#697586)!important}
 .sheets-picking-formula-range .sheets-cell{cursor:crosshair}
+
+/* M38: native worksheet Name Manager. */
+.sheet-name-manager {width:min(620px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto;}
+.sheet-name-manager label {display:grid;grid-template-columns:minmax(105px,0.9fr) minmax(0,2fr);gap:12px;align-items:center;margin:8px 0;}
+.sheet-name-manager label > input,.sheet-name-manager label > select,.sheet-name-manager textarea {width:100%;box-sizing:border-box;min-width:0;}
+.sheet-name-manager textarea {resize:vertical;font:inherit;}
+.sheet-name-manager-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px;}
+
+/* M39: read-only auditing and actual evaluation trace. */
+.sheet-audit-dialog{width:min(680px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto}
+.sheet-audit-results{display:grid;gap:6px;max-height:45vh;overflow:auto;padding:2px}
+.sheet-audit-hit{display:grid;gap:4px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.sheet-audit-step{display:grid;gap:8px;padding:12px;background:var(--accent-soft);border-radius:6px;overflow-wrap:anywhere}
+.sheet-audit-results code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.sheet-audit-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sheet-audit-final{font-weight:700;overflow-wrap:anywhere}
+.sheets-cell.sheet-audit-precedent{outline:2px solid #3279d4;outline-offset:-2px}
+.sheets-cell.sheet-audit-dependent{outline:2px dashed #b47316;outline-offset:-2px}
+
+/* M40 native worksheet validation controls. */
+.sheet-validation-dialog{width:min(680px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto}
+.sheet-validation-dialog label{display:grid;grid-template-columns:minmax(120px,0.9fr) minmax(0,2fr);gap:10px;align-items:center;margin:5px 0}
+.sheet-validation-dialog label[hidden]{display:none}
+.sheet-validation-dialog label>input:not([type=checkbox]),.sheet-validation-dialog label>select{width:100%;min-width:0}
+.sheet-validation-dialog label>input[type=checkbox]{justify-self:start}
+#sheet-validation-options{width:100%;max-height:40vh;overflow:auto}
+.sheet-validation-prompt{padding:5px 10px;background:var(--accent-soft);border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;flex:none}
+.sheet-validation-prompt[hidden],#sheet-validation-dropdown-open[hidden]{display:none}
+
+.sheet-validation-alert{width:min(480px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;overflow-wrap:anywhere}.sheet-validation-alert p{white-space:pre-wrap}

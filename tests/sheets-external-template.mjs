@@ -44,7 +44,16 @@ cs.document.sheets[0].cells['1:2'].value={kind:'number',value:31};
 const cout=saveSheetsXlsx(conditional,cs.document);
 assert.deepEqual(openOpc(cout).parts.get('xl/styles.xml'),openOpc(conditional).parts.get('xl/styles.xml'));
 await writeFile(join(dir,'external-conditional-edited.xlsx'),cout);
-for(const file of ['external-protected.xlsx','external-colorscale.xlsx','external-custom-name.xlsx']){
+// M38 admits absolute, sheet-qualified custom names. Exercise an actual edit
+// and independent native readback instead of removing the historic protection check.
+const namedBytes=await readFile(join(dir,'external-custom-name.xlsx')),named=openSheetsXlsx(namedBytes,'external-name','Named');
+assert.equal((await inspectForEditor(namedBytes,'external-custom-name.xlsx','external-name')).report.readOnly,false);
+assert.deepEqual(named.document.definedNames,[{name:'Revenue',source:'=Sales!$B$1'}]);
+named.document.sheets[0].cells['1:2'].value={kind:'number',value:29};
+named.document.sheets[0].cells['4:1']={value:{kind:'formula',source:'=Revenue*2'}};
+const namedOut=saveSheetsXlsx(namedBytes,named.document);await writeFile(join(dir,'external-custom-name-edited.xlsx'),namedOut);
+assert.deepEqual(new Map(openSheetsXlsx(namedOut,'external-name').cachedValues).get('sheet-1!4:1'),{kind:'number',value:58});
+for(const file of ['external-protected.xlsx','external-colorscale.xlsx','external-relative-name.xlsx']){
  const bytes=await readFile(join(dir,file));assert.equal((await inspectForEditor(bytes,file,'protected')).report.readOnly,true,file);
 }
 console.log('Independent XLSX template admitted; byte-exact no-edit, theme/style/metadata/part preservation, shared-string references, sheet add/delete/reorder, formula caches and second save verified; 3 unsupported sources protected.');

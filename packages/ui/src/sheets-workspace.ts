@@ -5,8 +5,8 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type DeepReadonly } from '@office-ex/core';
-import { addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
+import { changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -26,6 +26,8 @@ export interface SheetsViewState extends RibbonState {
   find?:SheetsFindState;
   dataDialog?:SheetsDataState;
   filters?:Map<string,DataFilter>;
+  auditTrace?:{documentId:string;revision:number;mode:'precedents'|'dependents';references:readonly AuditReference[]};
+  auditNavigate?:AuditCell;
 }
 export interface SheetsHost {
   snapshot():DocumentSnapshot;
@@ -562,6 +564,212 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   dates.value = model.dateSystem;
   dates.onchange = () => guard(() => changed(patchCommand(host.snapshot(), "SHT-02", [{ op: "set", path: ["dateSystem"], value: dates.value }])));
   management.append(label("sheetDateSystem", dates));
+  const openNames=()=>{
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const book=before.document,dialog=make('dialog');dialog.id='sheet-name-manager-dialog';
+    dialog.className='sheet-name-manager';
+    const heading=make('h2',t('sheetNameManager'));heading.id='sheet-name-manager-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const select=make('select');select.id='sheet-defined-name-list';select.size=7;
+    const name=make('input');name.id='sheet-defined-name';name.maxLength=255;name.spellcheck=false;
+    const scope=make('select');scope.id='sheet-defined-name-scope';
+    const global=make('option',t('sheetNameWorkbook'));global.value='';scope.append(global);
+    for(const sh of book.sheets){const option=make('option',sh.name);option.value=sh.id;scope.append(option);}
+    const source=make('textarea');source.id='sheet-defined-name-source';source.rows=3;source.maxLength=8192;source.dir='ltr';source.spellcheck=false;
+    const comment=make('input');comment.id='sheet-defined-name-comment';comment.maxLength=255;
+    const usage=make('p','','muted');usage.id='sheet-defined-name-usage';usage.setAttribute('aria-live','polite');
+    const defs=book.definedNames??[];
+    for(const [i,d]of defs.entries()){const option=make('option',d.name+' — '+(d.sheetId?book.sheets.find(s=>s.id===d.sheetId)?.name??d.sheetId:t('sheetNameWorkbook')));option.value=String(i);select.append(option);}
+    let editing:number|undefined;
+    const current=()=>{
+      if(!host.isCurrent()||host.snapshot().revision!==before.revision)throw new OfficeError('conflict','Workbook changed');
+      return host.snapshot();
+    };
+    const reset=()=>{
+      editing=undefined;select.selectedIndex=-1;name.value='';scope.value='';comment.value='';
+      const r=selectionRange(),prefix="'"+sheet.name.replaceAll("'","''")+"'!";
+      const first='$'+columnLabel(r.column)+'$'+r.row,last='$'+columnLabel(r.column+r.columnCount-1)+'$'+(r.row+r.rowCount-1);
+      source.value='='+prefix+first+(first===last?'':':'+last);usage.textContent='';remove.disabled=true;name.focus();
+    };
+    const load=(i:number)=>{
+      const d=defs[i];if(!d)return;
+      editing=i;name.value=d.name;scope.value=d.sheetId??'';source.value=d.source;comment.value=d.comment??'';
+      const refs=definedNameUsage(book,d);usage.textContent=t('sheetNameUsage',{cells:refs.cells,definitions:refs.definitions});remove.disabled=false;
+    };
+    const remove=button('sheetNameDelete','sheet-defined-name-delete',()=>{
+      if(editing===undefined)return;
+      if(changed(changeDefinedName(current(),defs[editing],undefined)))dialog.close();
+    },true);
+    const actions=make('div','','sheet-name-manager-actions');
+    actions.append(button('sheetNameNew','sheet-defined-name-new',reset,false),remove,
+      button('cancel','sheet-defined-name-close',()=>dialog.close(),false),
+      button('dataApply','sheet-defined-name-apply',()=>{
+        const d={name:name.value.trim(),source:source.value.trim(),...(scope.value?{sheetId:scope.value}:{}),...(comment.value?{comment:comment.value}:{})};
+        if(changed(changeDefinedName(current(),editing===undefined?undefined:defs[editing],d)))dialog.close();
+      }));
+    select.onchange=()=>load(Number(select.value));
+    dialog.append(heading,label('sheetNameList',select),label('sheetNameIdentifier',name),label('sheetNameScope',scope),label('sheetNameRefersTo',source),label('sheetNameComment',comment),usage,actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    if(defs.length){select.value='0';load(0);select.focus();}else reset();
+  };
+  management.append(button('sheetNameManager','sheet-name-manager',openNames,!!host.readOnly||host.format==='xls'));
+  if(state2.auditTrace&&(state2.auditTrace.documentId!==model.documentId||state2.auditTrace.revision!==snapshot.revision))delete state2.auditTrace;
+  const auditModeKeys={precedents:'sheetAuditPrecedents',dependents:'sheetAuditDependents',errors:'sheetAuditErrors',evaluate:'sheetAuditEvaluate'} as const;
+  function openAudit(mode:keyof typeof auditModeKeys){
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const doc=before.document,revision=before.revision,calc=state2.calculatedRevision===revision?state2.calculation:undefined;
+    const selected={sheetId:sheet.id,row:state2.row,column:state2.column};
+    const anchor=calc?.get(calculationKey(selected.sheetId,selected.row,selected.column))?.spill?.anchor??selected;
+    const target=mode==='dependents'?selected:anchor;
+    const dialog=make('dialog');dialog.id='sheet-audit-dialog';dialog.className='sheet-audit-dialog';
+    const heading=make('h2',t(auditModeKeys[mode]));heading.id='sheet-audit-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const addressFor=(r:AuditCell&{rowCount?:number;columnCount?:number})=>{
+      const a=cellLabel(r.row,r.column),b=cellLabel(r.row+(r.rowCount??1)-1,r.column+(r.columnCount??1)-1);
+      return (doc.sheets.find(s=>s.id===r.sheetId)?.name??r.sheetId)+'!'+a+(a===b?'':':'+b);
+    };
+    const context=make('p',addressFor(target),'muted');context.dir='auto';
+    const status=make('p','','muted');status.id='sheet-audit-status';status.setAttribute('role','status');
+    const list=make('div','','sheet-audit-results');list.id='sheet-audit-results';
+    const actions=make('div','','sheet-audit-actions');
+    let worker:Worker|undefined,timer:ReturnType<typeof setTimeout>|undefined;
+    const stop=()=>{if(timer!==undefined)clearTimeout(timer);worker?.terminate();worker=undefined;};
+    const close=()=>{stop();if(dialog.open)dialog.close();};
+    const go=(r:AuditCell)=>{
+      if(!host.isCurrent()||host.snapshot().revision!==revision){close();return;}
+      close();
+      if(r.sheetId===sheet.id){state2.navigate?.(r.row,r.column,r.row,r.column,true);return;}
+      state2.sheetId=r.sheetId;state2.row=state2.anchorRow=r.row;state2.column=state2.anchorColumn=r.column;
+      state2.scrollTop=state2.scrollLeft=0;state2.auditNavigate=r;host.render();
+    };
+    const hit=(r:AuditCell&{rowCount?:number;columnCount?:number},detail:string)=>{
+      const item=make('button','','sheet-audit-hit');item.type='button';
+      item.dataset.auditAddress=addressFor(r);item.append(make('strong',addressFor(r)),make('small',detail,'muted'));
+      item.onclick=()=>go(r);list.append(item);
+    };
+    actions.append(button('cancel','sheet-audit-close',close,false));
+    dialog.append(heading,context,status,list,actions);dialog.addEventListener('close',()=>{stop();dialog.remove();if(root2.isConnected)scroll.focus();},{once:true});root2.append(dialog);
+    if(mode==='precedents'||mode==='dependents'){
+      const report=mode==='precedents'?tracePrecedents(doc,target,calc):traceDependents(doc,target,calc);
+      state2.auditTrace={documentId:doc.documentId,revision,mode,references:report.references};
+      for(const r of report.references)hit(r,(r.name??'')+(r.spill?' #':''));
+      status.textContent=t('sheetAuditPotential')+(report.incomplete||report.truncated?' · '+t('sheetAuditPartial'):'')+(report.references.length?'':' · '+t('sheetAuditNone'));
+      paint();
+    }else if(mode==='errors'){
+      const report=findFormulaIssues(doc,calc);
+      for(const issue of report.issues)hit(issue,issue.source+' · '+(issue.detail||t(issue.state==='unsupported'?'sheetUnsupported':issue.state==='stale'?'sheetStale':'sheetCalcError'))+(issue.reason==='cycle'?' · '+t('sheetAuditCycle'):''));
+      status.textContent=(!calc?t('sheetStale')+' · ':'')+(report.issues.length?String(report.issues.length):t('sheetAuditNone'))+(report.truncated?' · '+t('sheetAuditPartial'):'');
+    }else{
+      const cell=doc.sheets.find(s=>s.id===target.sheetId)?.cells[target.row+':'+target.column]?.value;
+      if(cell?.kind!=='formula'){status.textContent=t('sheetAuditNone');}
+      else{
+        status.textContent=t('sheetFormulaPending');const original=make('code',cell.source);original.dir='ltr';list.append(original);
+        const stepPanel=make('div','','sheet-audit-step');stepPanel.id='sheet-audit-step';
+        const finalPanel=make('p','','sheet-audit-final');finalPanel.id='sheet-audit-final';
+        const position=make('small','','muted');position.id='sheet-audit-position';
+        const back=button('sheetAuditBack','sheet-audit-back',()=>showStep(step-1),true),next=button('sheetAuditNext','sheet-audit-next',()=>showStep(step+1),true);
+        actions.prepend(back,position,next);list.append(stepPanel,finalPanel);
+        let step=0,trace:CalculationTrace|undefined;
+        const display=(v:CalculatedValue|undefined)=>v?formatCellValue(v,'General',{locale:host.locale(),dateSystem:doc.dateSystem}):'';
+        const stepValue=(s:CalculationTraceStep)=>{
+          if(s.kind==='scalar')return display(s.value);
+          if(s.kind==='array'||s.kind==='range')return (s.kind==='array'?t('formulaArgumentsTypeRangeArray'):t('sheetAddress'))+' '+s.rows+' × '+s.columns+(s.value?' · '+display(s.value):'');
+          return s.kind==='lambda'?'LAMBDA':t(s.kind==='unsupported'?'sheetUnsupported':'sheetStale');
+        };
+        const showStep=(i:number)=>{
+          if(!trace?.steps.length)return;
+          step=Math.max(0,Math.min(i,trace.steps.length-1));const s=trace.steps[step]!;
+          const expression=make('code',s.source);expression.dir='ltr';stepPanel.replaceChildren(expression,make('strong',stepValue(s)));
+          position.textContent=(step+1)+' / '+trace.steps.length;back.disabled=step===0;next.disabled=step+1===trace.steps.length;
+        };
+        const unavailable=()=>{stop();if(dialog.isConnected)status.textContent=t('sheetAuditPartial');};
+        try{
+          worker=new Worker(new URL('./sheets-formula-audit-worker.js',import.meta.url),{type:'module'});
+          worker.onmessage=(event:MessageEvent<{ok:boolean;trace?:CalculationTrace;final?:{state:CalculationCell['state'];value?:CalculatedValue;rows?:number;columns?:number}}>)=>{
+            stop();if(!dialog.isConnected||!host.isCurrent()||host.snapshot().revision!==revision)return;
+            if(!event.data.ok){unavailable();return;}
+            trace=event.data.trace;const final=event.data.final;
+            status.textContent=t('sheetAuditExecution')+(trace?.truncated?' · '+t('sheetAuditPartial'):'');
+            if(final)finalPanel.textContent=t('sheetAuditResult')+': '+(display(final.value)||t(final.state==='unsupported'?'sheetUnsupported':final.state==='stale'?'sheetStale':'sheetCalcError'))+(final.rows?' · '+final.rows+' × '+final.columns:'');
+            showStep(0);
+          };
+          worker.onerror=unavailable;
+          const update=createWorkerCalculationUpdate(undefined,doc,revision);
+          worker.postMessage({update,cell:target,maxRows:limits.rows,maxColumns:limits.columns},update.kind==='packed-full'?update.sheets.map(s=>s.numbers.buffer):[]);
+          timer=setTimeout(unavailable,3500);
+        }catch{unavailable();}
+      }
+    }
+    dialog.showModal();
+  }
+  management.append(
+    button('sheetAuditPrecedents','sheet-audit-precedents',()=>openAudit('precedents'),false),
+    button('sheetAuditDependents','sheet-audit-dependents',()=>openAudit('dependents'),false),
+    button('sheetAuditErrors','sheet-audit-errors',()=>openAudit('errors'),false),
+    button('sheetAuditEvaluate','sheet-audit-evaluate',()=>openAudit('evaluate'),false),
+    button('sheetAuditClear','sheet-audit-clear',()=>{delete state2.auditTrace;paint();},false)
+  );
+
+  const validationTypes={whole:'sheetValidationWhole',decimal:'sheetValidationDecimal',list:'sheetValidationList',date:'sheetValidationDate',time:'sheetValidationTime',textLength:'sheetValidationLength',custom:'sheetValidationCustom'} as const;
+  function openValidation(){
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const currentSheet=before.document.sheets.find(s=>s.id===sheet.id)!;
+    const rules=currentSheet.dataValidations??[],dialog=make('dialog');dialog.id='sheet-validation-dialog';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t('sheetValidation'));heading.id='sheet-validation-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const list=make('select');list.id='sheet-validation-rules';list.size=4;
+    const rangeText=(ranges:readonly CellRange[])=>ranges.map(r=>cellLabel(r.row,r.column)+(r.rowCount===1&&r.columnCount===1?'':':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1))).join(', ');
+    for(const [i,rule]of rules.entries()){const o=make('option',t(validationTypes[rule.type])+' · '+rangeText(rule.ranges));o.value=String(i);list.append(o);}
+    let index:number|undefined,ranges:CellRange[]=[selectionRange()];
+    const rangeDisplay=make('span',rangeText(ranges));rangeDisplay.id='sheet-validation-range';
+    const kind=make('select');kind.id='sheet-validation-type';
+    for(const [value,key]of Object.entries(validationTypes)){const o=make('option',t(key));o.value=value;kind.append(o);}
+    const op=make('select');op.id='sheet-validation-operator';
+    for(const [value,symbol]of [['between','…'],['notBetween','¬ …'],['equal','='],['notEqual','≠'],['greaterThan','>'],['greaterThanOrEqual','≥'],['lessThan','<'],['lessThanOrEqual','≤']] as const){const o=make('option',symbol);o.value=value;op.append(o);}
+    const field=(id:string,max=8192)=>{const n=make('input');n.id='sheet-validation-'+id;n.maxLength=max;n.spellcheck=false;return n;};
+    const a=field('formula1'),b=field('formula2'),promptTitle=field('prompt-title',32),prompt=field('prompt',255),errorTitle=field('error-title',32),error=field('error',255);
+    const checkbox=(id:string)=>{const n=make('input');n.type='checkbox';n.id='sheet-validation-'+id;return n;};
+    const allow=checkbox('allow-blank'),dropdown=checkbox('dropdown'),inputMessage=checkbox('input-message'),errorMessage=checkbox('error-message');
+    const style=make('select');style.id='sheet-validation-error-style';
+    for(const [value,key]of [['stop','sheetValidationStop'],['warning','sheetValidationWarning'],['information','sheetValidationInformation']] as const){const o=make('option',t(key));o.value=value;style.append(o);}
+    const opLabel=label('sheetConditionalOperator',op),aLabel=label('sheetValidationFormula1',a),bLabel=label('sheetValidationFormula2',b),dropLabel=label('sheetValidationDropdown',dropdown);
+    const hint=make('p','','muted');hint.id='sheet-validation-hint';
+    const refresh=()=>{
+      const comparison=kind.value!=='list'&&kind.value!=='custom';
+      opLabel.hidden=!comparison;bLabel.hidden=!comparison||!['between','notBetween'].includes(op.value);dropLabel.hidden=kind.value!=='list';
+      hint.textContent=t(kind.value==='list'?'sheetValidationListHint':kind.value==='custom'?'sheetValidationCustomHint':'sheetValidationFormulaHint');
+    };
+    kind.onchange=refresh;op.onchange=refresh;
+    const current=()=>{const snap=host.snapshot();if(!host.isCurrent()||snap.revision!==before.revision)throw new OfficeError('conflict','Worksheet changed');return snap;};
+    const reset=()=>{
+      index=undefined;list.selectedIndex=-1;ranges=[selectionRange()];rangeDisplay.textContent=rangeText(ranges);
+      kind.value='list';op.value='between';a.value='';b.value='';allow.checked=true;dropdown.checked=true;inputMessage.checked=true;errorMessage.checked=true;style.value='stop';
+      promptTitle.value=prompt.value=errorTitle.value=error.value='';remove.disabled=true;refresh();a.focus();
+    };
+    const load=(i:number)=>{
+      const rule=rules[i];if(!rule)return;index=i;ranges=rule.ranges.map(r=>({...r}));rangeDisplay.textContent=rangeText(ranges);
+      kind.value=rule.type;op.value=rule.operator??'between';a.value=rule.formula1;b.value=rule.formula2??'';
+      allow.checked=rule.allowBlank;dropdown.checked=rule.showDropdown;inputMessage.checked=rule.showInputMessage;errorMessage.checked=rule.showErrorMessage;style.value=rule.errorStyle;
+      promptTitle.value=rule.promptTitle??'';prompt.value=rule.prompt??'';errorTitle.value=rule.errorTitle??'';error.value=rule.error??'';remove.disabled=false;refresh();
+    };
+    const source=(value:string,type:SheetValidationType)=>{
+      const v=value.trim();if(v.startsWith('='))return v;
+      if(type==='list')return '="'+v.replaceAll('"','""')+'"';
+      if(type==='date'&&/^\d{4}-\d{2}-\d{2}$/.test(v)){const [year,month,day]=v.split('-').map(Number);return '='+dateToSerial(year!,month!,day!,model.dateSystem);}
+      if(type==='time'&&/^\d{1,2}:\d{2}(?::\d{2})?$/.test(v)){const [h,m,s=0]=v.split(':').map(Number);if(h!>23||m!>59||s>59)throw new OfficeError('invalid','Invalid time');return '='+((h!*3600+m!*60+s)/86400);}
+      return '='+v;
+    };
+    const remove=button('sheetNameDelete','sheet-validation-delete',()=>{if(index!==undefined&&changed(changeValidationRule(current(),sheet.id,index,undefined)))dialog.close();},true);
+    const apply=button('dataApply','sheet-validation-apply',()=>{
+      const type=kind.value as SheetValidationType,comparison=type!=='list'&&type!=='custom';
+      const rule:SheetValidationRule={ranges,type,...comparison?{operator:op.value as ConditionalOperator}:{},formula1:source(a.value,type),...bLabel.hidden?{}:{formula2:source(b.value,type)},allowBlank:allow.checked,showDropdown:type==='list'&&dropdown.checked,showInputMessage:inputMessage.checked,showErrorMessage:errorMessage.checked,errorStyle:style.value as SheetValidationRule['errorStyle'],...(promptTitle.value?{promptTitle:promptTitle.value}:{}),...(prompt.value?{prompt:prompt.value}:{}),...(errorTitle.value?{errorTitle:errorTitle.value}:{}),...(error.value?{error:error.value}:{})};
+      if(changed(changeValidationRule(current(),sheet.id,index,rule)))dialog.close();
+    });
+    list.onchange=()=>load(Number(list.value));
+    const actions=make('div','','sheet-audit-actions');actions.append(button('sheetNameNew','sheet-validation-new',reset,false),remove,button('cancel','sheet-validation-close',()=>dialog.close(),false),apply);
+    dialog.append(heading,label('sheetValidationRules',list),label('sheetAddress',rangeDisplay),label('sheetValidationType',kind),opLabel,aLabel,bLabel,hint,label('sheetValidationAllowBlank',allow),dropLabel,label('sheetValidationInputMessage',inputMessage),label('sheetValidationTitle',promptTitle),label('sheetValidationPrompt',prompt),label('sheetValidationErrorMessage',errorMessage),label('sheetValidationErrorStyle',style),label('sheetValidationTitle',errorTitle),label('sheetValidationError',error),actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    const active=rules.findIndex(r=>r.ranges.some(x=>contains2(x,state2.row,state2.column)));
+    if(active>=0){list.value=String(active);load(active);list.focus();}else reset();
+  }
+  management.append(button('sheetValidation','sheet-validation-open',openValidation,!!host.readOnly||host.format==='xls'));
   const updateView = (patch:SheetView) => {
     const snap = host.snapshot();
     if (snap.document.kind !== "sheets") return;
@@ -585,8 +793,28 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   formula.readOnly = Boolean(host.readOnly);
   const insertFunction=make("button", "\u0192x", "sheets-fx");
   insertFunction.type="button";insertFunction.id="sheets-insert-function";insertFunction.title=t("formulaInsertFunction");insertFunction.setAttribute("aria-label",t("formulaInsertFunction"));insertFunction.disabled=Boolean(host.readOnly);
-  bar.append(address, insertFunction, formula);
+  const dropdownButton=button('sheetValidationChoose','sheet-validation-dropdown-open',()=>{
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    assertSpillAnchor();const row=state2.row,column=state2.column;
+    const choices=validationListChoices(before.document,sheet.id,row,column,()=>performance.now()),dialog=make('dialog');dialog.id='sheet-validation-choices';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t('sheetValidationChoose'));dialog.append(heading);
+    const choicesList=make('select');choicesList.id='sheet-validation-options';choicesList.size=Math.min(10,Math.max(2,choices.length));choicesList.setAttribute('aria-label',t('sheetValidationChoose'));
+    for(const [i,v]of choices.entries()){const o=make('option',formatCellValue(v,'General',{locale:host.locale(),dateSystem:model.dateSystem}));o.value=String(i);choicesList.append(o);}
+    const applyChoice=()=>{
+      if(host.snapshot().revision!==before.revision||!host.isCurrent())throw new OfficeError('conflict','Validation list changed');
+      const value=choices[Number(choicesList.value)];if(!value)return;
+      const old=sheet.cells[row+':'+column],{richText,...rest}=old??{value:{kind:'blank' as const}};
+      if(changed(setCells(before,sheet.id,[{row,column,cell:{...rest,value}}])))dialog.close();
+    };
+    const apply=button('dataApply','sheet-validation-choice-apply',applyChoice,!choices.length);
+    choicesList.ondblclick=()=>guard(applyChoice);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-validation-choice-cancel',()=>dialog.close(),false),apply);
+    dialog.append(choicesList,actions);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();if(choices.length)choicesList.selectedIndex=0;
+  });
+  dropdownButton.hidden=true;dropdownButton.title=t('sheetValidationChoose');
+  bar.append(address, insertFunction, formula,dropdownButton);
   root2.append(bar);
+  const validationPrompt=make('div','','sheet-validation-prompt');validationPrompt.id='sheet-validation-prompt-display';validationPrompt.hidden=true;validationPrompt.setAttribute('role','status');root2.append(validationPrompt);
   const scroll = make("div", "", "sheets-scroll");
   scroll.id = "sheets-scroll";
   scroll.dataset.rtl = String(Boolean(sheet.view?.rightToLeft));
@@ -846,9 +1074,12 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     try {
       assertSpillAnchor();
       if(filteredRows?.has(state2.row))throw new OfficeError('unsupported',t('dataClearFirst'));
-      const old = sheet.cells[`${state2.row}:${state2.column}`], isDate = Boolean(old?.numberFormat && /[ymd]/i.test(old.numberFormat) && /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
+      const old=sheet.cells[state2.row+':'+state2.column],rule=validationAt(sheet,state2.row,state2.column);
+      const isDate=Boolean((rule?.type==='date'||old?.numberFormat&&/[ymd]/i.test(old.numberFormat))&&/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
+      const time=rule?.type==='time'?/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim()):null;
       const unchanged = value === cellSource();
-      const cell = unchanged ? void 0 : cellFromInput(value, { ...options(), ...isDate ? { type: "date" } : {} }, old);
+      let cell=unchanged?undefined:cellFromInput(value,{...options(),...isDate?{type:'date'}:{}},old);
+      if(cell&&time){const h=Number(time[1]),m=Number(time[2]),sec=Number(time[3]??0);if(h>23||m>59||sec>59)throw new OfficeError('invalid','Invalid time');const {richText,...rest}=old??{value:{kind:'blank' as const}};cell={...rest,value:{kind:'number',value:(h*3600+m*60+sec)/86400},numberFormat:sec?'h:mm:ss':'h:mm'};}
       if (cell && !executeCommand(setCells(host.snapshot(), sheet.id, [{ row: state2.row, column: state2.column, cell }]))) return false;
       editing = false;
       formulaDirty = false;
@@ -1076,6 +1307,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
         }
       }
       current.classList.toggle("sheet-autosum-reference",!!suggestedSum&&contains2(suggestedSum,row,column));
+      const audit=state2.auditTrace,tracked=!!audit&&audit.revision===snapshot.revision&&audit.references.some(r=>r.sheetId===sheet.id&&contains2(r,row,column));
+      current.classList.toggle('sheet-audit-precedent',tracked&&audit!.mode==='precedents');
+      current.classList.toggle('sheet-audit-dependent',tracked&&audit!.mode==='dependents');
+
       const marked=!!spill&&!!selectedSpill&&spill.anchor.row===selectedSpill.anchor.row&&spill.anchor.column===selectedSpill.anchor.column;
       current.classList.toggle('sheet-spill-top',marked&&spill!.rowOffset===0);current.classList.toggle('sheet-spill-bottom',marked&&spill!.rowOffset===spill!.rows-1);current.classList.toggle('sheet-spill-left',marked&&spill!.columnOffset===0);current.classList.toggle('sheet-spill-right',marked&&spill!.columnOffset===spill!.columns-1);
       current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild));
@@ -1155,6 +1390,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const spillChild=!!selectedSpill&&(!!selectedSpill.rowOffset||!!selectedSpill.columnOffset);
     formula.readOnly=!!host.readOnly||spillChild||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
     formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||argumentSessionActive;
+    const validation=validationAt(sheet,state2.row,state2.column);
+    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!argumentSessionActive);
+    validationPrompt.hidden=!(validation?.showInputMessage&&(validation.promptTitle||validation.prompt));
+    if(!validationPrompt.hidden){const message=[validation?.promptTitle,validation?.prompt].filter(Boolean).join(' — ');if(validationPrompt.textContent!==message)validationPrompt.textContent=message;}
     const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
     if(tableStatus){const table=activeTable();tableStatus.textContent=table?t('dataTableLabel')+' · '+table.name:'';tableStatus.hidden=!table;}
     const selectionKey = state2.row + ":" + state2.column;
@@ -1534,6 +1773,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     scroll.scrollLeft = state2.scrollLeft;
     recalculate(host, state2);
     paint();
+    const jump=state2.auditNavigate;if(jump?.sheetId===sheet.id){delete state2.auditNavigate;select(jump.row,jump.column,false);scroll.focus();}
     const find=state2.find;
     if(find?.navigate&&find.navigate.sheetId===sheet.id){const hit=find.navigate;delete find.navigate;select(hit.row,hit.column,false);}
     if(find?.open&&findDialog&&!findDialog.open)findDialog.showModal();
@@ -1586,11 +1826,14 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     ]},
     {id:'data',label:'ribbonData',groups:[
       {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
-      {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]}
+      {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]},
+      {label:'sheetValidation',rows:[pick('sheet-validation-open')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},
-      {label:'ribbonNumbers',rows:[pick('sheet-date-system')]}
+      {label:'ribbonNumbers',rows:[pick('sheet-date-system')]},
+      {label:'sheetNameManager',rows:[pick('sheet-name-manager')]},
+      {label:'sheetAuditTitle',rows:[pick('sheet-audit-precedents','sheet-audit-dependents','sheet-audit-clear'),pick('sheet-audit-errors','sheet-audit-evaluate')]}
     ]},
     {id:'view',label:'ribbonView',groups:[
       {label:'ribbonWindow',rows:[pick('sheet-freeze','sheet-unfreeze'),pick('sheet-grid-lines','sheet-rtl')]}

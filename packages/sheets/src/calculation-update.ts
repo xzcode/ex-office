@@ -3,7 +3,7 @@
  * the small merge/table rectangles that obstruct spilling participate.
  * No calculation result or worker delta mutates the live document model. */
 import {assert} from '@office-ex/contracts';
-import {committedPathsBetween,validateCell,assertPlainData,type CellValue} from '@office-ex/core';
+import {committedPathsBetween,validateCell,assertPlainData,validateSheetDefinedNames,type CellValue} from '@office-ex/core';
 import type {CalculationWorkbook,WorkbookSnapshot} from './calculation.js';
 type CalculationGeometry=Pick<CalculationWorkbook['sheets'][number],'merges'|'tables'>;
 type BlockRange={readonly row:number;readonly column:number;readonly rowCount:number;readonly columnCount:number};
@@ -33,11 +33,11 @@ function sameValue(a:CellValue|undefined,b:CellValue):boolean{
  return 'value'in a&&'value'in b&&Object.is(a.value,b.value);
 }
 function full(document:WorkbookSnapshot,revision:number):CalculationUpdate{
- return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,dateSystem:document.dateSystem,sheets:document.sheets.map(s=>({id:s.id,name:s.name,...geometry(s),cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
+ return {kind:'full',revision,document:{kind:'sheets',documentId:document.documentId,dateSystem:document.dateSystem,...(document.definedNames?.length?{definedNames:document.definedNames}:{}),sheets:document.sheets.map(s=>({id:s.id,name:s.name,...geometry(s),cells:Object.fromEntries(Object.entries(s.cells).map(([k,c])=>[k,{value:c.value}]))}))}};
 }
 export function createCalculationUpdate(previous:CalculationVersion|undefined,document:WorkbookSnapshot,revision:number):CalculationUpdate{
  const before=previous?.document;
- if(!previous||!before||before.documentId!==document.documentId||(before.dateSystem??'1900')!==document.dateSystem||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name||!sameGeometry(s,document.sheets[i]!)))return full(document,revision);
+ if(!previous||!before||before.documentId!==document.documentId||JSON.stringify(before.definedNames??[])!==JSON.stringify(document.definedNames??[])||(before.dateSystem??'1900')!==document.dateSystem||previous.revision>=revision||before.sheets.length!==document.sheets.length||before.sheets.some((s,i)=>s.id!==document.sheets[i]?.id||s.name!==document.sheets[i]?.name||!sameGeometry(s,document.sheets[i]!)))return full(document,revision);
  const sheets:{id:string;changes:[string,CellValue|null][]}[]=[];
  // Use only provenance issued by the immutable session authority, and only
  // for an adjacent acknowledged root. Structural edits and caller-created
@@ -76,7 +76,7 @@ export function createCalculationUpdate(previous:CalculationVersion|undefined,do
  * cell-map identities so the calculator can reuse its sparse indexes. */
 export function applyCalculationUpdate(previous:CalculationVersion|undefined,update:CalculationUpdate):CalculationVersion{
  assert(Number.isSafeInteger(update.revision)&&update.revision>=0,'invalid','Invalid calculation revision');
- if(update.kind==='full'){assert(update.document.dateSystem===undefined||update.document.dateSystem==='1900'||update.document.dateSystem==='1904','invalid','Invalid calculation date system');for(const sheet of update.document.sheets)validateGeometry(sheet);return {document:update.document,revision:update.revision};}
+ if(update.kind==='full'){assert(update.document.dateSystem===undefined||update.document.dateSystem==='1900'||update.document.dateSystem==='1904','invalid','Invalid calculation date system');for(const sheet of update.document.sheets)validateGeometry(sheet);validateSheetDefinedNames(update.document.definedNames,new Set(update.document.sheets.map(s=>s.id)));return {document:update.document,revision:update.revision};}
  assert(previous&&previous.revision===update.baseRevision&&update.revision>update.baseRevision&&previous.document.documentId===update.documentId,'conflict','Calculation delta base mismatch');
  const doc=previous.document,changed=new Map(update.sheets.map(s=>[s.id,s.changes]));
  assert(changed.size===update.sheets.length&&[...changed.keys()].every(id=>doc.sheets.some(s=>s.id===id)),'invalid','Invalid calculation delta sheet');
@@ -105,6 +105,7 @@ export interface PackedCalculationSheet extends CalculationGeometry {
 export interface PackedCalculationFull {
  readonly kind:'packed-full';readonly revision:number;readonly documentId:string;readonly dateSystem?:'1900'|'1904';
  readonly sheets:readonly PackedCalculationSheet[];
+ readonly definedNames?:CalculationWorkbook['definedNames'];
 }
 export type WorkerCalculationUpdate=CalculationUpdate|PackedCalculationFull;
 const WIDTH=16384,HEIGHT=1048576,PACKED_CELL_LIMIT=1000000;
@@ -131,7 +132,7 @@ export function createWorkerCalculationUpdate(previous:CalculationVersion|undefi
   }
   sheets.push({id:sheet.id,name:sheet.name,...geometry(sheet),numbers,other});
  }
- return {kind:'packed-full',documentId:document.documentId,dateSystem:document.dateSystem,revision,sheets};
+ return {kind:'packed-full',documentId:document.documentId,dateSystem:document.dateSystem,revision,sheets,...(document.definedNames?.length?{definedNames:document.definedNames}:{})};
 }
 /** Worker boundary: validate the packed shape, coordinates, finite numbers
  * and duplicate cells before constructing a value-only workbook. */
@@ -162,5 +163,6 @@ export function unpackWorkerCalculationUpdate(update:WorkerCalculationUpdate):Ca
   validateGeometry(sheet);
   return {id:sheet.id,name:sheet.name,...geometry(sheet),cells};
  });
- return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,dateSystem:update.dateSystem??'1900',sheets}};
+ validateSheetDefinedNames(update.definedNames,ids);
+ return {kind:'full',revision:update.revision,document:{kind:'sheets',documentId:update.documentId,dateSystem:update.dateSystem??'1900',sheets,...(update.definedNames?.length?{definedNames:update.definedNames}:{})}};
 }
