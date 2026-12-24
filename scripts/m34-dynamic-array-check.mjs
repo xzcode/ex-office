@@ -175,6 +175,28 @@ export async function verifyM34DynamicArrays(page){
  // Edit the stored rule, not its calculated cell styles.
  await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('1');await page.locator('#sheet-conditional-stop-color-0').fill('#123456');await applyCF();await go('AA24');await bg('AA24','rgb(18, 52, 86)');
  await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('7');await page.locator('#sheet-conditional-up').click();await cf.waitFor({state:'hidden'});await go('AC26');await bg('AC26','rgb(255, 255, 0)');
+ // M42: a genuine local-source native PivotTable on a separate worksheet.
+ const originalSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await page.locator('#sheet-add').click();const sourceSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await go('A1');await scroll.evaluate(node=>{const data=new DataTransfer();data.setData('text/plain','Region\tProduct\tAmount\tYear\nEast\tA\t10\t2025\nWest\tA\t20\t2025\nEast\tB\t30\t2025\nEast\tA\t40\t2026\nWest\tB\t50\t2026');node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+ await values({A1:'Region',C6:'50'});
+ const pivotDialog=page.locator('#sheet-pivot-dialog');
+ const openPivot=async()=>{await (await revealControl(page,'#sheet-pivot-open')).click();await pivotDialog.waitFor({state:'visible'});};
+ const savePivot=async()=>{await page.locator('#sheet-pivot-apply').click();await pivotDialog.waitFor({state:'detached'});};
+ await go('A1:D6');await openPivot();
+ await page.locator('#sheet-pivot-rows').selectOption('0');await page.locator('#sheet-pivot-columns').selectOption('1');await page.locator('#sheet-pivot-values').selectOption('2');
+ await savePivot();
+ const reportSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await go('D5');await values({B3:'50',C3:'30',D5:'150'});assert.equal(await formula.evaluate(input=>input.readOnly),true);
+ assert.equal(await page.locator('[data-address="D5"]').getAttribute('aria-readonly'),'true');
+ const selectSheet=async id=>{await page.locator('.sheet-tabs [data-sheet-id="'+id+'"]').click();};
+ await selectSheet(sourceSheet);await type('C2','110');await selectSheet(reportSheet);await go('D5');await values({B3:'150',D5:'250'});
+ await page.locator('#undo').click();await selectSheet(reportSheet);await go('D5');await values({D5:'150'});
+ await openPivot();await page.locator('#sheet-pivot-filter').selectOption('3');await page.locator('#sheet-pivot-filter-value').selectOption('0');await page.locator('#sheet-pivot-aggregate').selectOption('average');await savePivot();
+ await go('D7');await values({A1:'Year',B1:'2025',D7:'20'});
+ await (await revealControl(page,'#sheet-pivot-refresh')).click();await go('D7');await values({D7:'20'});
+ await selectSheet(originalSheet);
+
 
 
 
@@ -185,6 +207,10 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ const report=document.sheets.find(s=>s.pivot?.name==='PivotTable1');
+ assert.ok(report,'Native saved file must retain its PivotTable definition');
+ assert.equal(report.pivot.aggregate,'average');assert.equal(report.pivot.filterField,3);assert.deepEqual(report.pivot.filterValue,{kind:'number',value:2025});
+ assert.deepEqual(report.cells['7:4']?.value,{kind:'number',value:20});
  assert.equal(sheet.conditionalRules?.length,7);
  assert.deepEqual(sheet.conditionalRules?.map(r=>r.type),['colorScale','dataBar','iconSet','duplicateValues','uniqueValues','expression','top10']);
  assert.deepEqual(sheet.conditionalRules?.[0]?.colors[0],{kind:'rgba',red:18,green:52,blue:86,alpha:255});

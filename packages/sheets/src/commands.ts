@@ -180,6 +180,7 @@ export function addSheet(snapshot:DocumentSnapshot, name:string, id?:string, ind
  * references stay local; explicit self references are retargeted to the copy.
  * Workbook-wide table IDs/names are allocated instead of duplicated. */
 export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:string,id:string):DocumentCommand{
+  assert(!book(snapshot).sheets.some(s=>s.pivot&&(s.id===sheetId||s.pivot.sourceSheetId===sheetId)),'unsupported','Remove dependent pivot tables before changing source/output worksheet structure');
  const d=book(snapshot),index=sheetIndex(snapshot,sheetId),source=d.sheets[index]!;
  assertId(id);assert(d.sheets.length<128&&!d.sheets.some(s=>s.id===id||s.name.toLowerCase()===name.toLowerCase()),'invalid','Duplicate worksheet identity or sheet count limit');
  const copy=cloneData(source) as Sheet;copy.id=id;copy.name=name;
@@ -210,6 +211,7 @@ export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:str
  return edit(snapshot,operations);
 }
 export function deleteSheet(snapshot:DocumentSnapshot, sheetId:string):DocumentCommand {
+  assert(!book(snapshot).sheets.some(s=>s.pivot&&(s.id===sheetId||s.pivot.sourceSheetId===sheetId)),'unsupported','Remove dependent pivot tables before changing source/output worksheet structure');
   const document2 = book(snapshot), index = sheetIndex(snapshot, sheetId);
   assert(document2.sheets.length > 1, "invalid", "A workbook must retain one sheet");
   const old = document2.sheets[index].name.toLowerCase();
@@ -234,6 +236,7 @@ function shiftInterval(first:number, last:number, start:number, count:number, re
   return a <= b ? [a, b] : void 0;
 }
 function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start:number, count:number, removing:boolean):DocumentCommand {
+  assert(!book(snapshot).sheets.some(s=>s.pivot&&(s.id===sheetId||s.pivot.sourceSheetId===sheetId)),'unsupported','Remove dependent pivot tables before changing source/output worksheet structure');
   const index = sheetIndex(snapshot, sheetId), target = book(snapshot).sheets[index], dimension = axis === "rows" ? "row" : "column", size = axis === "rows" ? "rowCount" : "columnCount", maximum = axis === "rows" ? 1048576 : 16384;
   assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");

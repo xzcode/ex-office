@@ -138,6 +138,17 @@ export interface SheetValidationRule {
 
 export interface SheetChartSeries {label?:{row:number;column:number};values:SheetRange}
 export interface SheetChart {kind:'column'|'line'|'pie';anchor:{row:number;column:number;offsetX:number;offsetY:number;width:number;height:number};categories:SheetRange;series:SheetChartSeries[]}
+export type PivotAggregate='sum'|'count'|'average'|'min'|'max';
+export type PivotScalar=Extract<CellValue,{kind:'blank'|'string'|'number'|'boolean'}>;
+/** One local rectangular source, one row field, optional column and report
+ * filter, one value field. Output owns a rectangular set of scalar cells. */
+export interface SheetPivot {
+ name:string;sourceSheetId:string;source:SheetRange;
+ rowField:number;columnField?:number;valueField:number;aggregate:PivotAggregate;
+ filterField?:number;filterValue?:PivotScalar;
+ caption:string;totalCaption:string;allCaption:string;blankCaption:string;
+ output:SheetRange;
+}
 export interface Sheet {
   id: string; name: string; cells: Record<string, Cell>;
   rows: Record<string, { height?: number; hidden?: boolean }>;
@@ -147,6 +158,7 @@ export interface Sheet {
   defaultGeometry?:{rowHeight:number;columnWidth?:number};
   conditionalRules?:SheetConditionalRule[];
   dataValidations?:SheetValidationRule[];
+  pivot?:SheetPivot;
   charts?:SheetChart[];
   autoFilter?:SheetAutoFilter;
   tables?:SheetTable[];
@@ -720,7 +732,7 @@ export function validateDocument(value: unknown): OfficeDocument {
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
-      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables']); id(sheet.id); text(sheet.name, 31, false);
+      const sheet = object(candidate, ['id', 'name', 'cells', 'rows', 'columns', 'merges', 'view','defaultGeometry','conditionalRules','dataValidations','charts','autoFilter','tables','pivot']); id(sheet.id); text(sheet.name, 31, false);
       if(sheet.view!==undefined){const view=object(sheet.view,['rightToLeft','frozenRows','frozenColumns','showGridLines']);for(const field of ['rightToLeft','showGridLines'])if(view[field]!==undefined)bool(view[field]);if(view.frozenRows!==undefined)integer(view.frozenRows,0,1048575);if(view.frozenColumns!==undefined)integer(view.frozenColumns,0,16383);}
       if(sheet.defaultGeometry!==undefined){const g=object(sheet.defaultGeometry,['rowHeight','columnWidth']);integer(g.rowHeight,1,409*12700);if(g.columnWidth!==undefined)integer(g.columnWidth,1,255*9525*7);}
       assert(!/[\[\]:*?/\\\x00-\x1f]/.test(sheet.name) && !sheet.name.startsWith("'") && !sheet.name.endsWith("'"), 'invalid', 'Invalid sheet name');
@@ -819,6 +831,29 @@ export function validateDocument(value: unknown): OfficeDocument {
         }
       }
     });
+    const pivotNames=new Set<string>();let pivotCount=0;
+    const allSheets=model.sheets as Sheet[];
+    const intersects=(a:SheetRange,b:SheetRange)=>a.row<b.row+b.rowCount&&b.row<a.row+a.rowCount&&a.column<b.column+b.columnCount&&b.column<a.column+a.columnCount;
+    const pivotRange=(raw:unknown,source:boolean):SheetRange=>{
+      const r=object(raw,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,source?2:2,source?10001:4096);integer(r.columnCount,2,source?32:256);
+      assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);assert(r.rowCount*r.columnCount<=(source?100000:4096),'limit','Pivot range budget exceeded');return r as unknown as SheetRange;
+    };
+    for(const sh of allSheets)if(sh.pivot!==undefined){
+      const d=object(sh.pivot,['name','sourceSheetId','source','rowField','columnField','valueField','aggregate','filterField','filterValue','caption','totalCaption','allCaption','blankCaption','output']);
+      text(d.name,255,false);assert(/^[A-Za-z_][A-Za-z0-9_.]*$/.test(d.name)&&!pivotNames.has(d.name.toUpperCase()),'invalid','Invalid or duplicate pivot name');pivotNames.add(d.name.toUpperCase());assert(++pivotCount<=8,'limit','Pivot count budget exceeded');
+      const src=allSheets.find(s=>s.id===d.sourceSheetId);assert(src,'invalid','Unknown pivot source worksheet');
+      const source=pivotRange(d.source,true),out=pivotRange(d.output,false);
+      assert(src.id!==sh.id||!intersects(source,out),'invalid','Pivot output overlaps source');
+      assert(!src.pivot||!intersects(src.pivot.output,source),'unsupported','Pivot source cannot include another pivot output');
+      assert(!src.merges.some(m=>intersects(m,source))&&!sh.merges.some(m=>intersects(m,out)),'unsupported','Pivot overlaps merged cells');
+      assert(!sh.charts&&!sh.tables&&!sh.autoFilter,'unsupported','Pivot destination cannot contain charts, tables or filters in this profile');
+      assert(!(sh.dataValidations??[]).some(rule=>rule.ranges.some(r=>intersects(r,out))),'unsupported','Pivot overlaps validation rules');
+      const fields=[d.rowField,d.valueField,...(d.columnField!==undefined?[d.columnField]:[]),...(d.filterField!==undefined?[d.filterField]:[])];
+      fields.forEach(f=>integer(f,0,source.columnCount-1));assert(new Set(fields).size===fields.length,'invalid','Pivot fields must be distinct');
+      assert(['sum','count','average','min','max'].includes(String(d.aggregate)),'invalid','Unknown pivot aggregate');
+      for(const key of ['caption','totalCaption','allCaption','blankCaption']){text(d[key],255,false);assert(!/[\x00-\x1f\ufffe\uffff]/.test(d[key] as string),'invalid','Invalid pivot caption');}
+      if(d.filterValue!==undefined){assert(d.filterField!==undefined,'invalid','Filter value without filter field');const v=object(d.filterValue,['kind','value']);assert(['blank','number','string','boolean'].includes(String(v.kind)),'invalid','Invalid pivot filter value');validateCell({value:d.filterValue},styles);}
+    }
   } else if (model.kind === 'slides') {
     const size = object(model.size, ['width', 'height']); integer(size.width, 1); integer(size.height, 1);
     if (model.theme !== undefined) {
