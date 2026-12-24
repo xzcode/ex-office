@@ -615,3 +615,16 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-validation-prompt[hidden],#sheet-validation-dropdown-open[hidden]{display:none}
 
 .sheet-validation-alert{width:min(480px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;overflow-wrap:anywhere}.sheet-validation-alert p{white-space:pre-wrap}
+
+/* M41: conditional visual projection. Pseudo-elements keep cell text intact. */
+.sheet-cf-stops{display:grid;gap:5px;margin:6px 0}
+.sheet-cf-stop-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sheet-cf-stop-row select{min-width:90px;flex:1}
+.sheet-cf-stop-row input[type=number]{width:75px}
+.sheet-cf-stop-row input[type=color]{width:42px}
+.sheet-cf-stop-row label{display:flex;align-items:center;gap:4px;margin:0}
+.sheets-cell[data-cf-icon]::before{content:var(--cf-icon-glyph);color:var(--cf-icon-color);font-size:1em;font-weight:700;margin-inline-end:5px;display:inline-block;pointer-events:none}
+
+/* M42: materialized native pivot ranges remain visibly distinct. */
+.sheets-cell.sheet-pivot-cell{box-shadow:inset 0 -1px color-mix(in srgb,var(--accent) 14%,transparent)}
+.sheets-cell.sheet-pivot-heading{background:var(--accent-soft);font-weight:600}

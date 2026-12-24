@@ -1,4 +1,4 @@
-import {validateCellEditCommand} from '@office-ex/sheets';
+import {validateCellEditCommand,preparePivotEdit} from '@office-ex/sheets';
 import { OfficeError, asFailure, EMU_PER_CSS_PIXEL, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_BRANDS, officeEditorKind, officeEditorName, type DocumentKind, type Result } from '@office-ex/contracts';
 import { DocumentSession, createDocument, validateDocument, isDocumentLanguageTag, type ImageResource, type DocumentCommand, type SaveTicket, type OfficeDocument } from '@office-ex/core';
 import { writerWorkspace, type WriterViewState } from './writer-workspace.js';
@@ -215,7 +215,8 @@ function home():void{
 }
 function execute(tab:Tab,command:DocumentCommand,rerender=true,validationApproved=false):boolean{
  try{
-  const snapshot=tab.session!.snapshot(),issues=validateCellEditCommand(snapshot,command,()=>performance.now());
+  const snapshot=tab.session!.snapshot();command=preparePivotEdit(snapshot,command);
+  const issues=validateCellEditCommand(snapshot,command,()=>performance.now());
   if(issues.length){
    const blocked=issues.find(i=>i.reason==='uncomputed'||i.rule.errorStyle==='stop'),issue=blocked??issues[0]!;
    const detail=(issue.rule.errorTitle?issue.rule.errorTitle+' — ':'')+(issue.reason==='uncomputed'?t('sheetValidationUnavailable'):issue.rule.error||t('sheetValidationInvalid'));

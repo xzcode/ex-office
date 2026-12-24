@@ -23,3 +23,7 @@ export * from './defined-names.js';
 export * from './formula-audit.js';
 
 export * from './data-validation.js';
+
+export * from './conditional-formatting.js';
+
+export * from './pivot-tables.js';

@@ -5,8 +5,8 @@ import {installRibbon,ribbonNodes,type RibbonState,decorateOfficeButton} from '.
 import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextCommand} from './office-context-menu.js';
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
-import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type SheetChart,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
-import { changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, removeConditionalRule, conditionalCellStyle, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { patchCommand, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
+import { createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -18,6 +18,7 @@ export interface SheetsViewState extends RibbonState {
   sheetId?:string; row:number; column:number; anchorRow:number; anchorColumn:number;
   scrollLeft:number; scrollTop:number; inputMode:'canonical'|'regional';
   calculation?:Map<string,CalculationCell>; calculatedRevision?:number;
+  conditional?:Map<string,DeepReadonly<ConditionalAppearance>>;conditionalIncomplete?:boolean;
   calculating?:boolean; calculationError?:boolean; onCalculation?:()=>void;
   calculationTransport?:{kind:'full'|'delta';changedCells:number};
   cachedValues?:[string,CalculatedValue][]; cachedSources?:[string,string][];
@@ -58,7 +59,7 @@ function recalculate(host:SheetsHost, state2:SheetsViewState, force = false):voi
   if (host.readOnly && state2.unsupportedFormulas?.length) {
     releaseSheetCalculation();
     state2.calculation = new Map((state2.cachedValues ?? []).map(([key, value]) => [key, { state: "unsupported", reason: "unsupported-syntax", value }]));
-    state2.calculatedRevision = snapshot.revision;
+    state2.calculatedRevision = snapshot.revision;state2.conditional=undefined;state2.conditionalIncomplete=false;
     state2.calculating = false;
     state2.calculationError = false;
     return;
@@ -88,7 +89,7 @@ function recalculate(host:SheetsHost, state2:SheetsViewState, force = false):voi
     if (host.isCurrent() && host.snapshot().revision === snapshot.revision) {
       state2.calculationError = !event.data.ok;
       state2.calculatedRevision = event.data.ok ? snapshot.revision : void 0;
-      if (event.data.ok) state2.calculation = new Map(event.data.cells);
+      if (event.data.ok){state2.calculation=new Map(event.data.cells);state2.conditional=new Map(event.data.conditional??[]);state2.conditionalIncomplete=!!event.data.conditionalIncomplete;}
     }
     state2.onCalculation?.();
   };
@@ -108,7 +109,7 @@ function recalculate(host:SheetsHost, state2:SheetsViewState, force = false):voi
   const transfers:Transferable[]=update.kind==='packed-full'?update.sheets.map(s=>s.numbers.buffer):[];
   // Read counts before transferring (the newly allocated buffers detach).
   state2.calculationTransport={kind:update.kind==='delta'?'delta':'full',changedCells:update.kind==='delta'?update.sheets.reduce((n,s)=>n+s.changes.length,0):update.kind==='packed-full'?update.sheets.reduce((n,s)=>n+s.numbers.length/2+s.other.length,0):update.document.sheets.reduce((n,s)=>n+Object.keys(s.cells).length,0)};
-  current.worker.postMessage({id,revision:snapshot.revision,update,maxRows:host.format==='xls'?65536:1048576,maxColumns:host.format==='xls'?256:16384,
+  current.worker.postMessage({id,revision:snapshot.revision,update,conditionalRules:document.sheets.filter(s=>s.conditionalRules?.length).map(s=>({sheetId:s.id,rules:s.conditionalRules})),maxRows:host.format==='xls'?65536:1048576,maxColumns:host.format==='xls'?256:16384,
     ...(update.kind!=='delta'||current.sentValues!==sentValues?{cachedValues:sentValues??[]}:{}),
     ...(update.kind!=='delta'||current.sentSources!==sentSources?{cachedSources:sentSources??[]}:{})},transfers);
 }
@@ -455,26 +456,100 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   },!!host.readOnly||!!filterResult);
   autoSum.setAttribute('aria-keyshortcuts','Alt+=');second.append(autoSum);
   root2.append(second);
-  const conditionalDialog=make('dialog');conditionalDialog.id='sheet-conditional-dialog';
+  const conditionalDialog=make('dialog');conditionalDialog.id='sheet-conditional-dialog';conditionalDialog.className='sheet-validation-dialog';
   const conditionalTitle=make('header');conditionalTitle.append(make('h2',t('sheetConditionalRules')),button('close','sheet-conditional-close',()=>conditionalDialog.close(),false));conditionalDialog.append(conditionalTitle);
-  const ruleList=make('select');ruleList.id='sheet-conditional-rules';
   const sortedRules=[...(sheet.conditionalRules??[])].sort((a,b)=>a.priority-b.priority);
-  for(const rule of sortedRules){const option=make('option',rule.priority+' · '+rule.ranges.map(r=>cellLabel(r.row,r.column)+':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1)).join(', '));option.value=String(rule.priority);ruleList.append(option);}
-  const ruleDelete=button('sheetConditionalRemove','sheet-conditional-remove',()=>{if(changed(removeConditionalRule(host.snapshot(),sheet.id,Number(ruleList.value))))conditionalDialog.close();},!!host.readOnly||!sortedRules.length||host.format==='xls');
-  conditionalDialog.append(label('sheetConditionalRules',ruleList),ruleDelete);
+  const cfKinds={cellIs:'sheetConditionalCell',colorScale:'sheetConditionalScale',dataBar:'sheetConditionalBar',iconSet:'sheetConditionalIcons',duplicateValues:'sheetConditionalDuplicate',uniqueValues:'sheetConditionalUnique',top10:'sheetConditionalRank',expression:'sheetConditionalFormula'} as const;
+  const rangeText=(ranges:readonly CellRange[])=>ranges.map(r=>cellLabel(r.row,r.column)+':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1)).join(', ');
+  const ruleList=make('select');ruleList.id='sheet-conditional-rules';ruleList.size=4;
+  for(const rule of sortedRules){const option=make('option',rule.priority+' · '+t(cfKinds[rule.type??'cellIs'])+' · '+rangeText(rule.ranges));option.value=String(rule.priority);ruleList.append(option);}
+  let editingPriority:number|undefined,ruleRanges:CellRange[]=[];
+  const ruleRange=make('span');ruleRange.id='sheet-conditional-range';
+  const type=make('select');type.id='sheet-conditional-type';
+  for(const [v,key]of Object.entries(cfKinds)){const o=make('option',t(key));o.value=v;type.append(o);}
   const op=make('select');op.id='sheet-conditional-operator';
   for(const [value,symbol]of [['greaterThan','>'],['greaterThanOrEqual','≥'],['lessThan','<'],['lessThanOrEqual','≤'],['equal','='],['notEqual','≠'],['between','…'],['notBetween','¬ …']] as const){const option=make('option',symbol);option.value=value;op.append(option);}
-  const threshold=make('input'),upper=make('input');for(const [input,id]of [[threshold,'sheet-conditional-value'],[upper,'sheet-conditional-upper']] as const){input.type='number';input.step='any';input.value='0';input.id=id;}
-  const upperLabel=label('sheetConditionalUpper',upper);upperLabel.hidden=true;
-  op.onchange=()=>{upperLabel.hidden=op.value!=='between'&&op.value!=='notBetween';};
+  const numberInput=(id:string,value:string,min?:number,max?:number)=>{const n=make('input');n.type='number';n.step='any';n.id='sheet-conditional-'+id;n.value=value;if(min!==undefined)n.min=String(min);if(max!==undefined)n.max=String(max);return n;};
+  const threshold=numberInput('value','0'),upper=numberInput('upper','0'),rank=numberInput('rank','10',1,1000);
+  const check=(id:string)=>{const n=make('input');n.type='checkbox';n.id='sheet-conditional-'+id;return n;};
+  const stop=check('stop'),rankBottom=check('bottom'),percent=check('percent'),showValue=check('show-value'),reverse=check('reverse');
+  const formulaInput=make('input');formulaInput.id='sheet-conditional-formula';formulaInput.maxLength=8192;formulaInput.spellcheck=false;
   const highlight=make('input');highlight.type='color';highlight.value='#ffdca0';highlight.id='sheet-conditional-color';
-  const stop=make('input');stop.type='checkbox';stop.id='sheet-conditional-stop';
-  conditionalDialog.append(label('sheetConditionalOperator',op),label('sheetConditionalValue',threshold),upperLabel,label('sheetFillColor',highlight),label('sheetConditionalStop',stop));
-  const addRule=button('sheetConditionalAdd','sheet-conditional-add',()=>{
-    const operator=op.value as ConditionalOperator,values=upperLabel.hidden?[threshold.valueAsNumber]:[threshold.valueAsNumber,upper.valueAsNumber];
-    if(!values.every(Number.isFinite))throw new OfficeError('invalid','Invalid numeric conditional threshold');
-    if(changed(addConditionalRule(host.snapshot(),sheet.id,{ranges:[selectionRange()],operator,values,style:{fill:rgb(highlight.value)},...(stop.checked?{stopIfTrue:true}:{})})))conditionalDialog.close();
-  },!!host.readOnly||host.format==='xls');conditionalDialog.append(addRule);root2.append(conditionalDialog);
+  const iconSet=make('select');iconSet.id='sheet-conditional-icon-set';
+  for(const id of CONDITIONAL_ICON_SETS){const o=make('option',id);o.value=id;iconSet.append(o);}
+  const stopsCount=make('select');stopsCount.id='sheet-conditional-stops-count';for(const n of [2,3]){const o=make('option',String(n));o.value=String(n);stopsCount.append(o);}
+  const minLength=numberInput('min-length','10',0,100),maxLength=numberInput('max-length','90',0,100);
+  const stops=make('div','','sheet-cf-stops');stops.id='sheet-conditional-stops';
+  let stopFields:{kind:HTMLSelectElement;value:HTMLInputElement;color:HTMLInputElement;inclusive:HTMLInputElement}[]=[];
+  const opLabel=label('sheetConditionalOperator',op),thresholdLabel=label('sheetConditionalValue',threshold),upperLabel=label('sheetConditionalUpper',upper),fillLabel=label('sheetFillColor',highlight),stopLabel=label('sheetConditionalStop',stop),rankLabel=label('sheetConditionalRank',rank),bottomLabel=label('sheetConditionalBottom',rankBottom),percentLabel=label('sheetConditionalPercent',percent),formulaLabel=label('sheetConditionalFormula',formulaInput),setLabel=label('sheetConditionalIcons',iconSet),countLabel=label('sheetConditionalStops',stopsCount),showLabel=label('sheetConditionalShowValue',showValue),reverseLabel=label('sheetConditionalReverse',reverse),minLabel=label('sheetConditionalMinLength',minLength),maxLabel=label('sheetConditionalMaxLength',maxLength);
+  const advanced=(kind:string)=>['colorScale','dataBar','iconSet'].includes(kind);
+  function buildStops(existing?:readonly DeepReadonly<ConditionalThreshold>[],colors?:readonly Color[]){
+    stops.replaceChildren();stopFields=[];
+    const count=type.value==='colorScale'?Number(stopsCount.value):type.value==='iconSet'?Number(iconSet.value[0]):2;
+    if(!advanced(type.value))return;
+    for(let i=0;i<count;i++){
+      const row=make('div','','sheet-cf-stop-row'),kind=make('select');kind.id='sheet-conditional-stop-type-'+i;
+      const keys={min:'sheetConditionalMin',max:'sheetConditionalMax',num:'sheetConditionalValue',percent:'sheetConditionalPercent',percentile:'sheetConditionalPercentile'} as const;
+      for(const [value,key]of Object.entries(keys)){if(value==='min'&&i!==0||value==='max'&&i!==count-1)continue;const o=make('option',t(key));o.value=value;kind.append(o);}
+      const value=numberInput('stop-value-'+i,String(Math.floor(i*100/count))),color=make('input'),inclusive=check('inclusive-'+i);color.type='color';color.id='sheet-conditional-stop-color-'+i;
+      const preset=type.value==='iconSet'?'percent':i===0?'min':i===count-1?'max':'percentile';
+      kind.value=existing?.[i]?.type??preset;value.value=String(existing?.[i]?.value??(type.value==='iconSet'?Math.floor(i*100/count):50));
+      color.value=colors?.[i]?colorHex(colors[i],'#ffffff'):i===0?'#f8696b':i===count-1?'#63be7b':'#ffeb84';
+      inclusive.checked=existing?.[i]?.inclusive!==false;
+      kind.setAttribute('aria-label',t('sheetConditionalStops')+' '+(i+1));value.setAttribute('aria-label',t('sheetConditionalValue')+' '+(i+1));color.setAttribute('aria-label',t('sheetFillColor')+' '+(i+1));inclusive.setAttribute('aria-label','≥');
+      const change=()=>{value.disabled=kind.value==='min'||kind.value==='max';};kind.onchange=change;change();
+      row.append(make('span',String(i+1)),kind,value);if(type.value==='colorScale')row.append(color);if(type.value==='iconSet')row.append(label('sheetConditionalInclusive',inclusive));stops.append(row);stopFields.push({kind,value,color,inclusive});
+    }
+  }
+  function refresh(){
+    const k=type.value,visual=advanced(k);
+    opLabel.hidden=k!=='cellIs';thresholdLabel.hidden=k!=='cellIs';upperLabel.hidden=k!=='cellIs'||!['between','notBetween'].includes(op.value);
+    fillLabel.hidden=k==='colorScale'||k==='iconSet';stopLabel.hidden=visual;rankLabel.hidden=k!=='top10';bottomLabel.hidden=k!=='top10';percentLabel.hidden=k!=='top10';
+    formulaLabel.hidden=k!=='expression';setLabel.hidden=k!=='iconSet';countLabel.hidden=k!=='colorScale';showLabel.hidden=k!=='dataBar'&&k!=='iconSet';reverseLabel.hidden=k!=='iconSet';minLabel.hidden=maxLabel.hidden=k!=='dataBar';stops.hidden=!visual;
+  }
+  type.onchange=()=>{refresh();buildStops();};op.onchange=refresh;stopsCount.onchange=()=>buildStops();iconSet.onchange=()=>buildStops();
+  const ruleDelete=button('sheetConditionalRemove','sheet-conditional-remove',()=>{if(editingPriority!==undefined&&changed(removeConditionalRule(host.snapshot(),sheet.id,editingPriority)))conditionalDialog.close();},true);
+  const moveUp=button('sheetConditionalUp','sheet-conditional-up',()=>{if(editingPriority!==undefined&&changed(moveConditionalRule(host.snapshot(),sheet.id,editingPriority,-1)))conditionalDialog.close();},true);
+  const moveDown=button('sheetConditionalDown','sheet-conditional-down',()=>{if(editingPriority!==undefined&&changed(moveConditionalRule(host.snapshot(),sheet.id,editingPriority,1)))conditionalDialog.close();},true);
+  const reset=()=>{
+    editingPriority=undefined;ruleList.selectedIndex=-1;ruleRanges=[selectionRange()];ruleRange.textContent=rangeText(ruleRanges);type.value='cellIs';op.value='greaterThan';threshold.value=upper.value='0';rank.value='10';formulaInput.value='';highlight.value='#ffdca0';
+    stop.checked=rankBottom.checked=percent.checked=reverse.checked=false;showValue.checked=true;iconSet.value='3TrafficLights1';stopsCount.value='3';minLength.value='10';maxLength.value='90';
+    ruleDelete.disabled=moveUp.disabled=moveDown.disabled=true;refresh();buildStops();
+  };
+  function load(priority:number){
+    const at=sortedRules.findIndex(r=>r.priority===priority),r=sortedRules[at];if(!r)return;
+    reset();editingPriority=priority;ruleList.value=String(priority);ruleRanges=r.ranges.map(v=>({...v}));ruleRange.textContent=rangeText(ruleRanges);type.value=r.type??'cellIs';stop.checked=!!r.stopIfTrue;
+    if('style'in r&&r.style.fill)highlight.value=colorHex(r.style.fill,'#ffdca0');
+    if(r.type===undefined||r.type==='cellIs'){op.value=r.operator;threshold.value=String(r.values[0]);upper.value=String(r.values[1]??0);}
+    else if(r.type==='expression')formulaInput.value=r.formula;
+    else if(r.type==='top10'){rank.value=String(r.rank);rankBottom.checked=r.bottom;percent.checked=r.percent;}
+    else if(r.type==='colorScale')stopsCount.value=String(r.thresholds.length);
+    else if(r.type==='dataBar'){highlight.value=colorHex(r.color,'#63be7b');minLength.value=String(r.minLength);maxLength.value=String(r.maxLength);showValue.checked=r.showValue;}
+    else if(r.type==='iconSet'){iconSet.value=r.iconSet;reverse.checked=r.reverse;showValue.checked=r.showValue;}
+    refresh();buildStops('thresholds'in r?r.thresholds:undefined,r.type==='colorScale'?r.colors:undefined);
+    ruleDelete.disabled=!!host.readOnly;moveUp.disabled=!!host.readOnly||at===0;moveDown.disabled=!!host.readOnly||at===sortedRules.length-1;
+  }
+  ruleList.onchange=()=>load(Number(ruleList.value));
+  const readStops=():ConditionalThreshold[]=>stopFields.map(f=>({type:f.kind.value as ConditionalThreshold['type'],...!f.value.disabled?{value:f.value.valueAsNumber}:{},...type.value==='iconSet'&&!f.inclusive.checked?{inclusive:false}:{}}));
+  const addRule=button('dataApply','sheet-conditional-add',()=>{
+    const k=type.value,previous=sortedRules.find(r=>r.priority===editingPriority),base={ranges:ruleRanges,...!advanced(k)&&stop.checked?{stopIfTrue:true}:{}};
+    const previousStyle=previous&&'style'in previous?previous.style:undefined;
+    const style={...previousStyle,...(!previousStyle||previousStyle.fill||highlight.value!=='#ffdca0'?{fill:rgb(highlight.value)}:{})};
+    let rule:ConditionalRuleInput;
+    if(k==='cellIs')rule={...base,operator:op.value as ConditionalOperator,values:upperLabel.hidden?[threshold.valueAsNumber]:[threshold.valueAsNumber,upper.valueAsNumber],style};
+    else if(k==='expression')rule={...base,type:k,formula:formulaInput.value.startsWith('=')?formulaInput.value:'='+formulaInput.value,style};
+    else if(k==='duplicateValues'||k==='uniqueValues')rule={...base,type:k,style};
+    else if(k==='top10')rule={...base,type:k,rank:rank.valueAsNumber,bottom:rankBottom.checked,percent:percent.checked,style};
+    else if(k==='colorScale')rule={...base,type:k,thresholds:readStops(),colors:stopFields.map(f=>rgb(f.color.value))};
+    else if(k==='dataBar')rule={...base,type:k,thresholds:readStops(),color:rgb(highlight.value),minLength:minLength.valueAsNumber,maxLength:maxLength.valueAsNumber,showValue:showValue.checked};
+    else rule={...base,type:'iconSet',thresholds:readStops(),iconSet:iconSet.value as ConditionalIconSet,reverse:reverse.checked,showValue:showValue.checked};
+    const current=host.snapshot();if(current.revision!==snapshot.revision)throw new OfficeError('conflict','Workbook changed');
+    if(changed(editingPriority===undefined?addConditionalRule(current,sheet.id,rule):replaceConditionalRule(current,sheet.id,editingPriority,rule)))conditionalDialog.close();
+  },!!host.readOnly||host.format==='xls');
+  const newRule=button('sheetNameNew','sheet-conditional-new',reset,!!host.readOnly||host.format==='xls');
+  const ruleActions=make('div','','sheet-audit-actions');ruleActions.append(newRule,ruleDelete,moveUp,moveDown);
+  conditionalDialog.append(label('sheetConditionalRules',ruleList),ruleActions,label('sheetAddress',ruleRange),label('sheetValidationType',type),opLabel,thresholdLabel,upperLabel,rankLabel,bottomLabel,percentLabel,formulaLabel,fillLabel,countLabel,setLabel,stops,minLabel,maxLabel,showLabel,reverseLabel,stopLabel,addRule);
+  root2.append(conditionalDialog);
   const chartDialog=make('dialog');chartDialog.id='sheet-chart-dialog';
   const chartHead=make('header');chartHead.append(make('h2',t('sheetCharts')),button('close','sheet-chart-close',()=>chartDialog.close(),false));chartDialog.append(chartHead);
   const chartList=make('select');chartList.id='sheet-chart-list';
@@ -488,7 +563,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   button('dataApply','sheet-chart-change-kind',()=>{if(changed(changeSheetChartKind(host.snapshot(),sheet.id,Number(chartList.value),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||!sheet.charts?.length||host.format==='xls'),button('sheetChartAdd','sheet-chart-add',()=>{if(changed(addSheetChart(host.snapshot(),sheet.id,selectionRange(),chartType.value as SheetChart['kind'])))chartDialog.close();},!!host.readOnly||host.format==='xls'));
   root2.append(chartDialog);
   toolbar.append(button('sheetCharts','sheet-chart-open',()=>chartDialog.showModal(),!!host.readOnly||host.format==='xls'));
-  toolbar.append(button('sheetConditionalRules','sheet-conditional-open',()=>conditionalDialog.showModal(),!!host.readOnly||host.format==='xls'));
+  toolbar.append(button('sheetConditionalRules','sheet-conditional-open',()=>{reset();conditionalDialog.showModal();},!!host.readOnly||host.format==='xls'));
   const controls2 = make("details", "", "sheets-advanced");
   controls2.append(make("summary", t("sheetManage")));
   const management = make("div", "", "sheets-formatbar");
@@ -770,6 +845,81 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(active>=0){list.value=String(active);load(active);list.focus();}else reset();
   }
   management.append(button('sheetValidation','sheet-validation-open',openValidation,!!host.readOnly||host.format==='xls'));
+  function openPivot(){
+    const before=host.snapshot();if(before.document.kind!=='sheets')return;
+    const doc=before.document,existing=sheet.pivot,dialog=make('dialog');dialog.id='sheet-pivot-dialog';dialog.className='sheet-validation-dialog';
+    const heading=make('h2',t('sheetPivot'));heading.id='sheet-pivot-title';dialog.setAttribute('aria-labelledby',heading.id);
+    const sourceSheet=make('select');sourceSheet.id='sheet-pivot-source-sheet';
+    for(const sh of doc.sheets){const o=make('option',sh.name);o.value=sh.id;sourceSheet.append(o);}
+    const rangeInput=make('input');rangeInput.id='sheet-pivot-source-range';rangeInput.spellcheck=false;
+    const rangeText=(r:CellRange)=>cellLabel(r.row,r.column)+':'+cellLabel(r.row+r.rowCount-1,r.column+r.columnCount-1);
+    let selected=selectionRange();if(!existing&&selected.rowCount===1&&selected.columnCount===1)selected=currentDataRegion(before,sheet.id,state2.row,state2.column);
+    sourceSheet.value=existing?.sourceSheetId??sheet.id;rangeInput.value=rangeText(existing?.source??selected);
+    const parseRange=(value:string):CellRange=>{
+      const m=/^\$?([A-Za-z]{1,3})\$?([1-9]\d*):\$?([A-Za-z]{1,3})\$?([1-9]\d*)$/.exec(value.trim());
+      if(!m)throw new OfficeError('invalid',t('sheetInputInvalid'));
+      const col=(v:string)=>[...v.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0),r=Number(m[2]),c=col(m[1]!),rr=Number(m[4]),cc=col(m[3]!);
+      const result={row:r,column:c,rowCount:rr-r+1,columnCount:cc-c+1};assertCellRange(result,100000);return result;
+    };
+    const field=(id:string)=>{const n=make('select');n.id='sheet-pivot-'+id;return n;};
+    const rows=field('rows'),columns=field('columns'),values=field('values'),filter=field('filter'),filterValue=field('filter-value'),aggregate=field('aggregate');
+    const aggregates={sum:'sheetPivotSum',count:'sheetPivotCount',average:'sheetPivotAverage',min:'sheetConditionalMin',max:'sheetConditionalMax'} as const;
+    for(const [v,key]of Object.entries(aggregates)){const o=make('option',t(key));o.value=v;aggregate.append(o);}
+    aggregate.value=existing?.aggregate??'sum';
+    const name=make('input');name.id='sheet-pivot-name';name.maxLength=255;
+    let i=1;while(doc.sheets.some(s=>s.pivot?.name==='PivotTable'+i))i++;name.value=existing?.name??'PivotTable'+i;
+    const destination=make('select');destination.id='sheet-pivot-destination';
+    const fresh=make('option',t('sheetPivotNewSheet'));fresh.value='new';destination.append(fresh);
+    for(const sh of doc.sheets){const o=make('option',sh.name);o.value=sh.id;destination.append(o);}
+    destination.value=existing?sheet.id:'new';destination.disabled=!!existing;
+    const newName=make('input');newName.id='sheet-pivot-new-name';newName.maxLength=31;
+    let next=1;while(doc.sheets.some(s=>s.name.toLowerCase()===('Pivot'+next).toLowerCase()))next++;newName.value='Pivot'+next;
+    const anchor=make('input');anchor.id='sheet-pivot-anchor';anchor.value=existing?cellLabel(existing.output.row,existing.output.column):'A1';
+    const nameLabel=label('sheetNameIdentifier',newName);nameLabel.hidden=destination.value!=='new';destination.onchange=()=>{nameLabel.hidden=destination.value!=='new';};
+    const status=make('p','','muted');status.id='sheet-pivot-status';status.setAttribute('role','status');
+    let source:PivotSource|undefined,loadedKey='',initial=true;
+    const optionsFor=(target:HTMLSelectElement,headers:readonly string[],optional:boolean,desired:string)=>{
+      target.replaceChildren();if(optional){const o=make('option',t('sheetPivotNone'));o.value='';target.append(o);}
+      headers.forEach((header,i)=>{const o=make('option',header);o.value=String(i);target.append(o);});
+      if([...target.options].some(o=>o.value===desired))target.value=desired;
+    };
+    const showFilter=()=>{
+      filterValue.replaceChildren();const all=make('option',t('sheetPivotAll'));all.value='';filterValue.append(all);filterValue.disabled=filter.value===''||!source;
+      if(filter.value!==''&&source){for(const [i,v]of source.shared[Number(filter.value)]!.entries()){const o=make('option',v.kind==='blank'?t('sheetPivotBlank'):formatCellValue(v,'General',{locale:host.locale(),dateSystem:doc.dateSystem}));o.value=String(i);filterValue.append(o);}}
+    };
+    const load=()=>{
+      const r=parseRange(rangeInput.value);source=readPivotSource(doc,sourceSheet.value,r);loadedKey=sourceSheet.value+'!'+rangeText(r);
+      const old=[rows.value,columns.value,values.value,filter.value];
+      const defaults=[String(existing?.rowField??0),existing?.columnField!==undefined?String(existing.columnField):'',String(existing?.valueField??Math.max(1,source.headers.length-1)),existing?.filterField!==undefined?String(existing.filterField):''];
+      const [a,b,c,d]=initial?defaults:old;
+      optionsFor(rows,source.headers,false,a!);optionsFor(columns,source.headers,true,b!);optionsFor(values,source.headers,false,c!);optionsFor(filter,source.headers,true,d!);showFilter();
+      if(initial&&existing?.filterValue!==undefined&&filter.value!==''){const i=source.shared[Number(filter.value)]!.findIndex(v=>JSON.stringify(v)===JSON.stringify(existing.filterValue));if(i>=0)filterValue.value=String(i);}
+      initial=false;status.textContent=t('sheetPivotRecords',{count:source.records.length});apply.disabled=false;
+    };
+    const invalidate=()=>{source=undefined;loadedKey='';apply.disabled=true;status.textContent=t('sheetPivotLoadFields');};sourceSheet.onchange=invalidate;rangeInput.oninput=invalidate;filter.onchange=showFilter;
+    const loadButton=button('sheetPivotLoadFields','sheet-pivot-load-fields',load,false);
+    const apply=button('dataApply','sheet-pivot-apply',()=>{
+      if(host.snapshot().revision!==before.revision||!host.isCurrent())throw new OfficeError('conflict','Workbook changed');
+      const r=parseRange(rangeInput.value);if(!source||loadedKey!==sourceSheet.value+'!'+rangeText(r))throw new OfficeError('conflict','Load pivot fields again');
+      const m=/^\$?([A-Za-z]{1,3})\$?([1-9]\d*)$/.exec(anchor.value.trim());if(!m)throw new OfficeError('invalid',t('sheetInputInvalid'));
+      const column=[...m[1]!.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0),row=Number(m[2]),valueField=Number(values.value),agg=aggregate.value as PivotAggregate;
+      const caption=existing&&existing.aggregate===agg&&existing.valueField===valueField&&existing.sourceSheetId===sourceSheet.value?existing.caption:({sum:'Sum',count:'Count',average:'Average',min:'Min',max:'Max'}[agg]+' of '+source.headers[valueField]);
+      const layout:PivotLayout={name:name.value.trim(),sourceSheetId:sourceSheet.value,source:r,rowField:Number(rows.value),...columns.value!==''?{columnField:Number(columns.value)}:{},valueField,aggregate:agg,...filter.value!==''?{filterField:Number(filter.value)}:{},...filter.value!==''&&filterValue.value!==''?{filterValue:source.shared[Number(filter.value)]![Number(filterValue.value)] as PivotScalar}:{},caption,totalCaption:existing?.totalCaption??'Grand Total',allCaption:'(All)',blankCaption:'(blank)',row,column};
+      const target=existing?sheet.id:destination.value==='new'?crypto.randomUUID():destination.value,cmd=existing?updatePivotTable(before,target,layout):createPivotTable(before,target,layout,destination.value==='new'?newName.value.trim():undefined);
+      if(executeCommand(cmd)){dialog.close();state2.sheetId=target;state2.row=state2.anchorRow=row;state2.column=state2.anchorColumn=column;state2.scrollLeft=state2.scrollTop=0;state2.calculatedRevision=undefined;host.render();}
+    },true);
+    const actions=make('div','','sheet-audit-actions');actions.append(button('cancel','sheet-pivot-close',()=>dialog.close(),false),apply);
+    dialog.append(heading,label('sheetNameIdentifier',name),label('sheetPivotSource',sourceSheet),label('sheetAddress',rangeInput),loadButton,status,label('sheetPivotRows',rows),label('sheetPivotColumns',columns),label('sheetPivotValues',values),label('sheetPivotAggregate',aggregate),label('sheetPivotFilter',filter),label('sheetPivotFilterValue',filterValue),label('sheetPivotDestination',destination),nameLabel,label('sheetAddress',anchor),actions);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    try{load();}catch{invalidate();}
+  }
+  management.append(button('sheetPivot','sheet-pivot-open',openPivot,!!host.readOnly||host.format==='xls'||!!filterResult),
+    button('sheetPivotRefresh','sheet-pivot-refresh',()=>changed(refreshPivotTable(host.snapshot(),sheet.id)),!!host.readOnly||!sheet.pivot||host.format==='xls'),
+    button('sheetPivotRemove','sheet-pivot-remove',()=>{
+      const dialog=make('dialog');dialog.id='sheet-pivot-remove-dialog';dialog.className='sheet-validation-alert';
+      dialog.append(make('p',t('sheetPivotRemoveConfirm')),button('cancel','sheet-pivot-remove-cancel',()=>dialog.close(),false),button('sheetPivotRemove','sheet-pivot-remove-apply',()=>{if(changed(removePivotTable(host.snapshot(),sheet.id)))dialog.close();}));
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root2.append(dialog);dialog.showModal();
+    },!!host.readOnly||!sheet.pivot||host.format==='xls'));
   const updateView = (patch:SheetView) => {
     const snap = host.snapshot();
     if (snap.document.kind !== "sheets") return;
@@ -1111,7 +1261,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   }
   state2.flush = flush;
   function beginEdit(initial?:string):void {
-    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)) return;
+    if (host.readOnly||argumentSessionActive||filteredRows?.has(state2.row)||pivotOwns(sheet,state2.row,state2.column)) return;
     try{assertSpillAnchor();}catch(error){host.error(error);return;}
     suggestedSum=undefined;
     editing = true;
@@ -1294,15 +1444,29 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       const current=rendered.node,left=(columnPosition.get(column)??(screenX(column,scrollLeft)-scrollLeft))+"px",top=(rowPosition.get(row)??(screenY(row,scrollTop)-scrollTop))+"px",selected2=String(contains2(range,row,column));
       if(sortedRules.length){
         const value=needsFormula||spill?(currentRevision===snapshot.revision&&result?.state==='valid'?result.value:undefined):cell?.value;
-        const rule=conditionalCellStyle(sortedRules,row,column,value);
+        const rule:DeepReadonly<ConditionalAppearance>|undefined=currentRevision===snapshot.revision?state2.conditional?.get(formulaKey):undefined;
         const base=visualCss(cell),signature=base+JSON.stringify(rule??null);
         if(rebound||rendered.conditionalSignature!==signature){
           styleProbe.style.cssText=base;
           current.style.backgroundColor=rule?.fill?styleColor(rule.fill):styleProbe.style.backgroundColor;
-          current.style.color=rule?.color?styleColor(rule.color):styleProbe.style.color;
+          current.style.color=rule?.hideValue?'transparent':rule?.color?styleColor(rule.color):styleProbe.style.color;
           current.style.fontWeight=rule?.bold!==undefined?rule.bold?'700':'400':styleProbe.style.fontWeight;
           current.style.fontStyle=rule?.italic!==undefined?rule.italic?'italic':'normal':styleProbe.style.fontStyle;
           current.style.textDecoration=rule?.underline!==undefined?rule.underline?'underline':'none':styleProbe.style.textDecoration;
+          const bar=rule?.bar;
+          current.style.backgroundImage=bar?'linear-gradient(to right,'+styleColor(bar.color).replace(/,1\)$/u,',0.42)')+' '+(bar.fraction*100)+'%, transparent '+(bar.fraction*100)+'%)'+(styleProbe.style.backgroundImage&&styleProbe.style.backgroundImage!=='none'?', '+styleProbe.style.backgroundImage:''):styleProbe.style.backgroundImage;
+          if(bar)current.dataset.cfBar=String(bar.fraction);else delete current.dataset.cfBar;
+          if(rule?.icon){
+            const {set,index}=rule.icon,count=Number(set[0]),tone=index===0?'#c43b43':index===count-1?'#20834e':'#b78311';
+            let glyph='●',color=tone;
+            if(set.includes('Arrows')){glyph=count===3?['↓','→','↑'][index]!:count===4?['↓','↘','↗','↑'][index]!:['↓','↘','→','↗','↑'][index]!;if(set.includes('Gray'))color='#79818b';}
+            else if(set.includes('Symbols'))glyph=['✕','!','✓'][index]!;
+            else if(set.includes('Flags'))glyph='⚑';
+            else if(set.includes('Signs'))glyph=['◆','▲','●'][index]!;
+            else if(set.includes('Rating')){glyph=['▂','▄','▆','▇','█'][index+5-count]!;color='#7c8793';}
+            else if(set.includes('Quarters')){glyph=['○','◔','◑','◕','●'][index]!;color='#66717d';}
+            current.dataset.cfIcon=set+':'+index;current.style.setProperty('--cf-icon-glyph',JSON.stringify(glyph));current.style.setProperty('--cf-icon-color',color);
+          }else{delete current.dataset.cfIcon;current.style.removeProperty('--cf-icon-glyph');current.style.removeProperty('--cf-icon-color');}
           rendered.conditionalSignature=signature;
         }
       }
@@ -1313,7 +1477,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
 
       const marked=!!spill&&!!selectedSpill&&spill.anchor.row===selectedSpill.anchor.row&&spill.anchor.column===selectedSpill.anchor.column;
       current.classList.toggle('sheet-spill-top',marked&&spill!.rowOffset===0);current.classList.toggle('sheet-spill-bottom',marked&&spill!.rowOffset===spill!.rows-1);current.classList.toggle('sheet-spill-left',marked&&spill!.columnOffset===0);current.classList.toggle('sheet-spill-right',marked&&spill!.columnOffset===spill!.columns-1);
-      current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild));
+      const ownedPivot=pivotOwns(sheet,row,column);current.setAttribute('aria-readonly',String(!!host.readOnly||spillChild||ownedPivot));
+      current.classList.toggle('sheet-pivot-cell',ownedPivot);current.classList.toggle('sheet-pivot-heading',ownedPivot&&!!sheet.pivot&&(row<sheet.pivot.output.row+(sheet.pivot.filterField!==undefined?2:0)+(sheet.pivot.columnField!==undefined?2:1)||row===sheet.pivot.output.row+sheet.pivot.output.rowCount-1));
       if(spill)current.dataset.spillAnchor=cellLabel(spill.anchor.row,spill.anchor.column);else delete current.dataset.spillAnchor;
       if(current.style.left!==left)current.style.left=left;
       if(current.style.top!==top)current.style.top=top;
@@ -1388,10 +1553,11 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(!addressDirty&&address.value!==displayedRange)address.value=displayedRange;
     if(!argumentSessionActive&&!formulaDirty&&!editing){const source=cellSource();if(formula.value!==source)formula.value=source;}
     const spillChild=!!selectedSpill&&(!!selectedSpill.rowOffset||!!selectedSpill.columnOffset);
-    formula.readOnly=!!host.readOnly||spillChild||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
-    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||argumentSessionActive;
+    const pivotSelected=pivotOwns(sheet,state2.row,state2.column);
+    formula.readOnly=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;formula.classList.toggle('sheets-formula-spill',spillChild);
+    formula.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(selectedSpill!.anchor.row,selectedSpill!.anchor.column)}):'';insertFunction.disabled=!!host.readOnly||spillChild||pivotSelected||argumentSessionActive;
     const validation=validationAt(sheet,state2.row,state2.column);
-    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!argumentSessionActive);
+    dropdownButton.hidden=!(validation?.type==='list'&&validation.showDropdown&&!host.readOnly&&!spillChild&&!pivotSelected&&!argumentSessionActive);
     validationPrompt.hidden=!(validation?.showInputMessage&&(validation.promptTitle||validation.prompt));
     if(!validationPrompt.hidden){const message=[validation?.promptTitle,validation?.prompt].filter(Boolean).join(' — ');if(validationPrompt.textContent!==message)validationPrompt.textContent=message;}
     const tableStatus=root2.querySelector<HTMLElement>('#sheet-table-status');
@@ -1425,7 +1591,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       selectedSummary.textContent=t("sheetPosition",{address:displayedRange})+" · "+t("sheetSelectionSummary",{count:fmt.format(stats.numericCount),sum:Number.isFinite(stats.sum)?fmt.format(stats.sum):'—'})+(stats.mean!==undefined&&Number.isFinite(stats.mean)?" · "+t('sheetStatsMean')+": "+fmt.format(stats.mean):"");
       summaryKey = summarySignature;
     }
-    const statusText=t(host.readOnly&&opaque.size?"sheetUnsupported":state2.calculating?"sheetCalculating":state2.calculationError?"sheetCalcError":"sheetCalculated");
+    const statusText=t(host.readOnly&&opaque.size?"sheetUnsupported":state2.calculating?"sheetCalculating":state2.calculationError?"sheetCalcError":"sheetCalculated")+(currentRevision===snapshot.revision&&state2.conditionalIncomplete?' · '+t('sheetConditionalPartial'):'');
     if(calcStatus.textContent!==statusText)calcStatus.textContent=statusText;
     const revision=String(state2.calculatedRevision??-1),calculating=String(Boolean(state2.calculating));
     if(state2.calculationTransport){root2.dataset.calcTransport=state2.calculationTransport.kind;root2.dataset.calcChangedCells=String(state2.calculationTransport.changedCells);}
@@ -1827,7 +1993,8 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     {id:'data',label:'ribbonData',groups:[
       {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
       {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]},
-      {label:'sheetValidation',rows:[pick('sheet-validation-open')]}
+      {label:'sheetValidation',rows:[pick('sheet-validation-open')]},
+      {label:'sheetPivot',rows:[pick('sheet-pivot-open'),pick('sheet-pivot-refresh','sheet-pivot-remove')]}
     ]},
     {id:'formulas',label:'ribbonFormulas',groups:[
       {label:'ribbonCalculation',rows:[pick('sheet-formula-mode'),pick('sheet-recalculate','sheet-cancel-calculation')]},

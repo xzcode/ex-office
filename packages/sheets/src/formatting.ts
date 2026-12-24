@@ -243,6 +243,7 @@ export function conditionalCellStyle(rules:readonly DeepReadonly<SheetConditiona
  if(value?.kind!=='number')return undefined;
  const n=value.value,result:ConditionalCellStyle={};
  for(const rule of rules){
+  if(rule.type!==undefined&&rule.type!=='cellIs')continue;
   if(!rule.ranges.some(r=>row>=r.row&&row<r.row+r.rowCount&&column>=r.column&&column<r.column+r.columnCount))continue;
   const a=rule.values[0]!,b=rule.values[1]??a;
   const match=rule.operator==='equal'?n===a:rule.operator==='notEqual'?n!==a:rule.operator==='lessThan'?n<a:rule.operator==='lessThanOrEqual'?n<=a:rule.operator==='greaterThan'?n>a:rule.operator==='greaterThanOrEqual'?n>=a:rule.operator==='between'?n>=a&&n<=b:n<a||n>b;

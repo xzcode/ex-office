@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {DocumentSession} from '@office-ex/core';
+import {openSheetsXlsx,saveSheetsXlsx,writeSheetsXlsx,openOpc} from '@office-ex/ooxml';
+import {inspectForEditor} from '@office-ex/format-service';
+import {preparePivotEdit,updatePivotTable,pivotLayout,createPivotTable,setCells} from '@office-ex/sheets';
+const root=process.argv[2],source=new Uint8Array(await readFile(join(root,'independent.xlsx')));
+const opened=openSheetsXlsx(source,'m42-interop'),doc=opened.document;
+assert.equal((await inspectForEditor(source,'independent.xlsx','m42-interop')).report.readOnly,false);
+assert.equal(opened.native.pivotGraphs.size,1);
+assert.equal(doc.sheets[1].pivot.name,'IndependentPivot');
+assert.deepEqual(saveSheetsXlsx(source,doc),source);
+const s=new DocumentSession(doc),command=preparePivotEdit(s.snapshot(),setCells(s.snapshot(),'sheet-1',[{row:2,column:2,cell:{value:{kind:'number',value:40}}}]));
+s.execute(command);assert.deepEqual(s.snapshot().document.sheets[1].cells['4:2'].value,{kind:'number',value:90});
+const saved=saveSheetsXlsx(source,s.snapshot().document);await writeFile(join(root,'edited.xlsx'),saved);
+assert.equal(openSheetsXlsx(saved,'m42-interop').native.pivotGraphs.size,1);
+const plain=openSheetsXlsx(new Uint8Array(await readFile(join(root,'plain.xlsx'))),'m42-generated').document;
+const fresh=new DocumentSession(plain);
+const layout={name:'SalesPivot',sourceSheetId:'sheet-1',source:{row:1,column:1,rowCount:6,columnCount:4},rowField:0,columnField:1,valueField:2,aggregate:'average',filterField:3,filterValue:{kind:'number',value:2025},caption:'Average of Amount',totalCaption:'Grand Total',allCaption:'(All)',blankCaption:'(blank)',row:1,column:1};
+fresh.execute(createPivotTable(fresh.snapshot(),'sheet-2',layout,'Report'));
+const bytes=writeSheetsXlsx(fresh.snapshot().document);await writeFile(join(root,'generated.xlsx'),bytes);
+const generated=openSheetsXlsx(bytes,'m42-generated');
+assert.equal(generated.native.pivotGraphs.size,1);assert.equal(generated.document.sheets[1].cells['7:4'].value.value,20);
+const bad=new Uint8Array(await readFile(join(root,'unsupported.xlsx')));
+assert.equal((await inspectForEditor(bad,'unsupported.xlsx','m42-unsupported')).report.readOnly,true);

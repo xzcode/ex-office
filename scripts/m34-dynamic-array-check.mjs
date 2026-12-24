@@ -157,6 +157,47 @@ export async function verifyM34DynamicArrays(page){
  await go('AE21');await openValidation();
  await page.locator('#sheet-validation-type').selectOption('list');await page.locator('#sheet-validation-formula1').fill('Yes,No');await page.locator('#sheet-validation-error-style').selectOption('information');await saveValidation();
  await go('AE21');await formula.fill('Maybe');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AE21:'Maybe'});
+ // M41: advanced conditional formatting uses the real recalculation worker.
+ for(const [cell,value]of [['AA24','0'],['AA25','25'],['AA26','50'],['AA27','75'],['AA28','100'],['AB24','Red'],['AB25','RED'],['AB26','Unique'],['AD24','1'],['AD25','2'],['AD26','3']])await type(cell,value);
+ const cf=page.locator('#sheet-conditional-dialog');
+ const openCF=async(range,kind)=>{await go(range);await (await revealControl(page,'#sheet-conditional-open')).click();await cf.waitFor({state:'visible'});if(kind)await page.locator('#sheet-conditional-type').selectOption(kind);};
+ const applyCF=async()=>{await page.locator('#sheet-conditional-add').click();await cf.waitFor({state:'hidden'});};
+ const bg=async(address,color)=>page.waitForFunction(({address,color})=>document.querySelector('[data-address="'+address+'"]')?.style.backgroundColor===color,{address,color});
+ await openCF('AA24:AA28','colorScale');await applyCF();await go('AA24');await bg('AA24','rgb(248, 105, 107)');await bg('AA26','rgb(255, 235, 132)');
+ await openCF('AA24:AA28','dataBar');await applyCF();await go('AA26');
+ await page.waitForFunction(()=>Number(document.querySelector('[data-address="AA26"]')?.dataset.cfBar)===0.5);
+ await openCF('AA24:AA28','iconSet');await page.locator('#sheet-conditional-icon-set').selectOption('3Arrows');await applyCF();await go('AA28');
+ await page.waitForFunction(()=>document.querySelector('[data-address="AA28"]')?.dataset.cfIcon==='3Arrows:2');
+ await openCF('AB24:AB26','duplicateValues');await page.locator('#sheet-conditional-color').fill('#ff0000');await applyCF();await go('AB24');await bg('AB24','rgb(255, 0, 0)');await bg('AB25','rgb(255, 0, 0)');
+ await openCF('AB24:AB26','uniqueValues');await page.locator('#sheet-conditional-color').fill('#00ff00');await applyCF();await go('AB26');await bg('AB26','rgb(0, 255, 0)');
+ await openCF('AD24:AD26','top10');await page.locator('#sheet-conditional-rank').fill('1');await page.locator('#sheet-conditional-bottom').check();await page.locator('#sheet-conditional-color').fill('#0000ff');await applyCF();await go('AD24');await bg('AD24','rgb(0, 0, 255)');
+ await openCF('AC24:AC28','expression');await page.locator('#sheet-conditional-formula').fill('=$AA24>=50');await page.locator('#sheet-conditional-color').fill('#ffff00');await page.locator('#sheet-conditional-stop').check();await applyCF();await go('AC26');await bg('AC26','rgb(255, 255, 0)');await bg('AC28','rgb(255, 255, 0)');
+ // Edit the stored rule, not its calculated cell styles.
+ await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('1');await page.locator('#sheet-conditional-stop-color-0').fill('#123456');await applyCF();await go('AA24');await bg('AA24','rgb(18, 52, 86)');
+ await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('7');await page.locator('#sheet-conditional-up').click();await cf.waitFor({state:'hidden'});await go('AC26');await bg('AC26','rgb(255, 255, 0)');
+ // M42: a genuine local-source native PivotTable on a separate worksheet.
+ const originalSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await page.locator('#sheet-add').click();const sourceSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await go('A1');await scroll.evaluate(node=>{const data=new DataTransfer();data.setData('text/plain','Region\tProduct\tAmount\tYear\nEast\tA\t10\t2025\nWest\tA\t20\t2025\nEast\tB\t30\t2025\nEast\tA\t40\t2026\nWest\tB\t50\t2026');node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+ await values({A1:'Region',C6:'50'});
+ const pivotDialog=page.locator('#sheet-pivot-dialog');
+ const openPivot=async()=>{await (await revealControl(page,'#sheet-pivot-open')).click();await pivotDialog.waitFor({state:'visible'});};
+ const savePivot=async()=>{await page.locator('#sheet-pivot-apply').click();await pivotDialog.waitFor({state:'detached'});};
+ await go('A1:D6');await openPivot();
+ await page.locator('#sheet-pivot-rows').selectOption('0');await page.locator('#sheet-pivot-columns').selectOption('1');await page.locator('#sheet-pivot-values').selectOption('2');
+ await savePivot();
+ const reportSheet=await page.locator('.sheet-tabs [aria-selected="true"]').getAttribute('data-sheet-id');
+ await go('D5');await values({B3:'50',C3:'30',D5:'150'});assert.equal(await formula.evaluate(input=>input.readOnly),true);
+ assert.equal(await page.locator('[data-address="D5"]').getAttribute('aria-readonly'),'true');
+ const selectSheet=async id=>{await page.locator('.sheet-tabs [data-sheet-id="'+id+'"]').click();};
+ await selectSheet(sourceSheet);await type('C2','110');await selectSheet(reportSheet);await go('D5');await values({B3:'150',D5:'250'});
+ await page.locator('#undo').click();await selectSheet(reportSheet);await go('D5');await values({D5:'150'});
+ await openPivot();await page.locator('#sheet-pivot-filter').selectOption('3');await page.locator('#sheet-pivot-filter-value').selectOption('0');await page.locator('#sheet-pivot-aggregate').selectOption('average');await savePivot();
+ await go('D7');await values({A1:'Year',B1:'2025',D7:'20'});
+ await (await revealControl(page,'#sheet-pivot-refresh')).click();await go('D7');await values({D7:'20'});
+ await selectSheet(originalSheet);
+
+
 
 
 
@@ -166,6 +207,17 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ const report=document.sheets.find(s=>s.pivot?.name==='PivotTable1');
+ assert.ok(report,'Native saved file must retain its PivotTable definition');
+ assert.equal(report.pivot.aggregate,'average');assert.equal(report.pivot.filterField,3);assert.deepEqual(report.pivot.filterValue,{kind:'number',value:2025});
+ assert.deepEqual(report.cells['7:4']?.value,{kind:'number',value:20});
+ assert.equal(sheet.conditionalRules?.length,7);
+ assert.deepEqual(sheet.conditionalRules?.map(r=>r.type),['colorScale','dataBar','iconSet','duplicateValues','uniqueValues','expression','top10']);
+ assert.deepEqual(sheet.conditionalRules?.[0]?.colors[0],{kind:'rgba',red:18,green:52,blue:86,alpha:255});
+ assert.equal(sheet.conditionalRules?.[5]?.formula,'=$AA24>=50');
+ assert.equal(sheet.conditionalRules?.[5]?.stopIfTrue,true);
+ assert.equal(sheet.conditionalRules?.[6]?.bottom,true);
+ assert.equal(sheet.cells['26:29'],undefined,'Conditional formatting must not materialize blank source cells');
  assert.equal(sheet.dataValidations?.length,5);
  assert.equal(sheet.dataValidations?.[0]?.formula1,'="Red,Blue"');
  assert.equal(sheet.dataValidations?.[0]?.prompt,'Pick a color');
