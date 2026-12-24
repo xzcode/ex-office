@@ -1,6 +1,6 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
-import { patchCommand, cloneData, assertPlainData, validateCell, previewModelPatch, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type ConditionalRuleInput, type SheetValidationRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { patchCommand, cloneData, assertPlainData, validateCell, previewModelPatch, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type ConditionalRuleInput, type SheetValidationRule, type SheetChart, type SheetChartOptions, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, columnName, formulaIsSupported, walkFormula, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
@@ -711,9 +711,9 @@ export function removeConditionalRule(snapshot:DocumentSnapshot,sheetId:string,p
 
 /** Create a standard chart from one category column and adjacent value
  * columns. First row is the header; the remaining rows are data. */
-export function addSheetChart(snapshot:DocumentSnapshot,sheetId:string,range:CellRange,kind:SheetChart['kind']):DocumentCommand{
+export function addSheetChart(snapshot:DocumentSnapshot,sheetId:string,range:CellRange,kind:SheetChart['kind'],options:SheetChartOptions={},appearance?:{anchor?:Partial<SheetChart['anchor']>;colors?:readonly (string|undefined)[]}):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),sheet=book(snapshot).sheets[index]!;
- assertCellRange(range,170000);assert(range.rowCount>=2&&range.rowCount<=10001&&range.columnCount>=2&&range.columnCount<=(kind==='pie'?2:17),'invalid','Select headers, one category column and value columns');
+ assertCellRange(range,170000);assert(range.rowCount>=2&&range.rowCount<=10001&&range.columnCount>=2&&range.columnCount<=(kind==='pie'||kind==='doughnut'?2:17),'invalid','Select headers, one category column and value columns');
  const categories={row:range.row+1,column:range.column,rowCount:range.rowCount-1,columnCount:1};
  const series=Array.from({length:range.columnCount-1},(_,i)=>({label:{row:range.row,column:range.column+i+1},values:{...categories,column:range.column+i+1}}));
  const column=Math.min(16384,range.column+range.columnCount+1),height=2700000,width=5400000,rowHeight=sheet.defaultGeometry?.rowHeight??24*9525;
@@ -724,16 +724,26 @@ export function addSheetChart(snapshot:DocumentSnapshot,sheetId:string,range:Cel
   if(column<a.column+columns&&a.column<column+currentColumns)row=Math.max(row,a.row+Math.ceil((a.offsetY+a.height)/rowHeight)+1);
  }
  assert(row<=1048576,'unsupported','No room for a new chart anchor');
- const chart:SheetChart={kind,categories,series,anchor:{row,column,offsetX:0,offsetY:0,width,height}};
- return edit(snapshot,[{op:'set',path:['sheets',index,'charts'],value:[...sheet.charts??[],chart]}]);
+ const chart:SheetChart={kind,categories,series:series.map((s,i)=>({...s,...appearance?.colors?.[i]?{color:appearance.colors[i]}:{}})),...options,...kind==='combo'?{comboColumnCount:options.comboColumnCount??1}:{},anchor:{row,column,offsetX:0,offsetY:0,width,height,...appearance?.anchor}};
+ const command=edit(snapshot,[{op:'set',path:['sheets',index,'charts'],value:[...sheet.charts??[],chart]}]);previewModelPatch(snapshot,command);return command;
 }
 /** Change the chart kind without moving it or replacing its source series. */
 export function changeSheetChartKind(snapshot:DocumentSnapshot,sheetId:string,chartIndex:number,kind:SheetChart['kind']):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),chart=book(snapshot).sheets[index]!.charts?.[chartIndex];
  assert(Number.isSafeInteger(chartIndex)&&chartIndex>=0&&chart,'invalid','Chart not found');
- assert(['column','line','pie'].includes(kind),'invalid','Unknown chart kind');
- assert(kind!=='pie'||chart.series.length===1,'unsupported','Pie charts require one series');
- return edit(snapshot,chart.kind===kind?[]:[{op:'set',path:['sheets',index,'charts',chartIndex,'kind'],value:kind}]);
+ assert(['column','line','pie','bar','area','doughnut','scatter','combo'].includes(kind),'invalid','Unknown chart kind');
+ if(chart.kind===kind)return edit(snapshot,[]);
+ const next=cloneData(chart) as SheetChart;next.kind=kind;
+ if(kind!=='combo'){delete next.comboColumnCount;delete next.secondaryAxis;}else next.comboColumnCount=1;
+ if(kind!=='doughnut')delete next.holeSize;
+ if(kind==='pie'||kind==='doughnut'){assert(chart.series.length===1,'unsupported','Circular charts require one series');delete next.xAxis;delete next.yAxis;next.series.forEach(s=>delete s.color);}
+ else if(kind!=='scatter'&&next.xAxis){const title=next.xAxis.title;if(title)next.xAxis={title};else delete next.xAxis;}
+ return updateSheetChart(snapshot,sheetId,chartIndex,next);
+}
+export function updateSheetChart(snapshot:DocumentSnapshot,sheetId:string,chartIndex:number,chart:SheetChart):DocumentCommand{
+ const index=sheetIndex(snapshot,sheetId),old=book(snapshot).sheets[index]!.charts?.[chartIndex];
+ assert(Number.isSafeInteger(chartIndex)&&chartIndex>=0&&old,'invalid','Chart not found');
+ const command=edit(snapshot,[{op:'set',path:['sheets',index,'charts',chartIndex],value:chart}]);previewModelPatch(snapshot,command);return command;
 }
 export function removeSheetChart(snapshot:DocumentSnapshot,sheetId:string,chartIndex:number):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),charts=book(snapshot).sheets[index]!.charts??[];

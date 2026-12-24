@@ -136,8 +136,18 @@ export interface SheetValidationRule {
  promptTitle?:string;prompt?:string;errorTitle?:string;error?:string;
 }
 
-export interface SheetChartSeries {label?:{row:number;column:number};values:SheetRange}
-export interface SheetChart {kind:'column'|'line'|'pie';anchor:{row:number;column:number;offsetX:number;offsetY:number;width:number;height:number};categories:SheetRange;series:SheetChartSeries[]}
+export type SheetChartKind='column'|'line'|'pie'|'bar'|'area'|'doughnut'|'scatter'|'combo';
+export interface SheetChartAxis {title?:string;minimum?:number;maximum?:number;majorUnit?:number}
+export interface SheetChartSeries {label?:{row:number;column:number};values:SheetRange;color?:string}
+export interface SheetChart {
+ kind:SheetChartKind;anchor:{row:number;column:number;offsetX:number;offsetY:number;width:number;height:number};
+ categories:SheetRange;series:SheetChartSeries[];
+ title?:string;legend?:'left'|'top'|'bottom'|'none';dataLabels?:true;
+ xAxis?:SheetChartAxis;yAxis?:SheetChartAxis;secondaryAxis?:SheetChartAxis;
+ comboColumnCount?:number;holeSize?:number;
+}
+export type SheetChartOptions=Pick<SheetChart,'title'|'legend'|'dataLabels'|'xAxis'|'yAxis'|'secondaryAxis'|'comboColumnCount'|'holeSize'>;
+
 export type PivotAggregate='sum'|'count'|'average'|'min'|'max';
 export type PivotScalar=Extract<CellValue,{kind:'blank'|'string'|'number'|'boolean'}>;
 /** One local rectangular source, one row field, optional column and report
@@ -759,10 +769,27 @@ export function validateDocument(value: unknown): OfficeDocument {
           const r=object(raw,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1,10000);integer(r.columnCount,1,1);assertCellAddress(r.row+r.rowCount-1,r.column);return r as unknown as SheetRange;
         }
         for(const raw of charts){
-          const c=object(raw,['kind','anchor','categories','series']);assert(['column','line','pie'].includes(String(c.kind)),'invalid','Unsupported chart type');
+          const c=object(raw,['kind','anchor','categories','series','title','legend','dataLabels','xAxis','yAxis','secondaryAxis','comboColumnCount','holeSize']);assert(['column','line','pie','bar','area','doughnut','scatter','combo'].includes(String(c.kind)),'invalid','Unsupported chart type');
           const a=object(c.anchor,['row','column','offsetX','offsetY','width','height']);integer(a.row,1,1048576);integer(a.column,1,16384);integer(a.offsetX,0,10000000);integer(a.offsetY,0,10000000);integer(a.width,1,50000000);integer(a.height,1,50000000);
-          const categories=chartRange(c.categories),series=list(c.series,1);assert(series.length<=(c.kind==='pie'?1:16),'limit','Chart series budget');
-          for(const raw of series){const s=object(raw,['label','values']),values=chartRange(s.values);assert(values.rowCount===categories.rowCount,'invalid','Chart range length mismatch');if(s.label!==undefined){const l=object(s.label,['row','column']);integer(l.row,1,1048576);integer(l.column,1,16384);}}
+          const circular=c.kind==='pie'||c.kind==='doughnut',categories=chartRange(c.categories),series=list(c.series,1);assert(series.length<=(circular?1:16),'limit','Chart series budget');
+          const title=(value:unknown)=>{text(value,255,false);assert(!/[\x00-\x1f\ufffe\uffff]/.test(value as string),'invalid','Invalid chart title');};
+          if(c.title!==undefined)title(c.title);
+          if(c.legend!==undefined)assert(['left','top','bottom','none'].includes(String(c.legend)),'invalid','Invalid legend placement');
+          if(c.dataLabels!==undefined)assert(c.dataLabels===true,'invalid','Invalid data label flag');
+          const axis=(raw:unknown,numeric:boolean,emptyAllowed=false)=>{
+            const d=object(raw,['title','minimum','maximum','majorUnit']);
+            assert(emptyAllowed||Object.keys(d).length>0,'invalid','Empty chart axis');
+            if(d.title!==undefined)title(d.title);
+            for(const k of ['minimum','maximum','majorUnit'])if(d[k]!==undefined)assert(numeric&&typeof d[k]==='number'&&Number.isFinite(d[k])&&(k!=='majorUnit'||d[k]>0),'invalid','Invalid numeric axis setting');
+            if(typeof d.minimum==='number'&&typeof d.maximum==='number')assert(d.minimum<d.maximum,'invalid','Chart axis limits must be increasing');
+          };
+          assert(!circular||c.xAxis===undefined&&c.yAxis===undefined&&c.secondaryAxis===undefined,'invalid','Circular charts do not use axes');
+          if(c.xAxis!==undefined)axis(c.xAxis,c.kind==='scatter');
+          if(c.yAxis!==undefined)axis(c.yAxis,true);
+          if(c.secondaryAxis!==undefined){assert(c.kind==='combo','invalid','Secondary axis requires combo chart');axis(c.secondaryAxis,true,true);}
+          if(c.kind==='combo'){integer(c.comboColumnCount,1,series.length-1);}else assert(c.comboColumnCount===undefined,'invalid','Unexpected combo series split');
+          if(c.holeSize!==undefined){assert(c.kind==='doughnut','invalid','Hole size requires doughnut');integer(c.holeSize,10,90);}
+          for(const raw of series){const s=object(raw,['label','values','color']),values=chartRange(s.values);assert(values.rowCount===categories.rowCount,'invalid','Chart range length mismatch');if(s.label!==undefined){const l=object(s.label,['row','column']);integer(l.row,1,1048576);integer(l.column,1,16384);}if(s.color!==undefined)assert(!circular&&typeof s.color==='string'&&/^[0-9A-F]{6}$/.test(s.color),'invalid','Invalid chart series color');}
         }
       }
       validateSheetValidationRules(sheet.dataValidations);
