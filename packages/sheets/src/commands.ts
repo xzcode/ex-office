@@ -1,10 +1,11 @@
 /** Recovered atomic spreadsheet transactions; source model is never mutated. */
 import { assert, assertCellAddress, assertId } from '@office-ex/contracts';
-import { patchCommand, cloneData, assertPlainData, validateCell, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type SheetValidationRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
+import { patchCommand, cloneData, assertPlainData, validateCell, previewModelPatch, type Cell, type CellStyle, type CellDiagonalBorder, type SheetConditionalRule, type ConditionalRuleInput, type SheetValidationRule, type SheetChart, type SheetDefinedName, type Sheet, type SheetView, type SheetsDocument, type DocumentSnapshot, type DocumentCommand, type PatchOperation } from '@office-ex/core';
 import { parseFormula, serializeFormula, columnName, formulaIsSupported, walkFormula, type FormulaNode, type FormulaReference, type FormulaRange } from './formula.js';
 import { cellFromInput, formatCell, type CellInputOptions } from './formatting.js';
 import type { WorkbookSnapshot, CalculationResult, CalculationCell } from './calculation.js';
-import {visibleDefinedNames,validateDefinedNameProfile,assertNameScopePreserved} from './defined-names.js';
+import {visibleDefinedNames,validateDefinedNameProfile,assertNameScopePreserved,type DefinedNameBook} from './defined-names.js';
+import {validateConditionalProfile} from './conditional-formatting.js';
 export interface CellRange { row:number;column:number;rowCount:number;columnCount:number }
 export interface CellEdit { row:number;column:number;cell:Cell|null }
 type SheetSnapshot = WorkbookSnapshot['sheets'][number];
@@ -115,6 +116,16 @@ function rewriteValidationRules(document:WorkbookSnapshot,sheet:SheetSnapshot,ap
   return {...cloneData(rule),formula1:rewriteSource(rule.formula1),...(rule.formula2?{formula2:rewriteSource(rule.formula2)}:{})} as SheetValidationRule;
  });
 }
+function rewriteConditionalRules(document:WorkbookSnapshot,sheet:SheetSnapshot,apply:(ast:FormulaNode)=>FormulaNode):SheetConditionalRule[]|undefined{
+ return sheet.conditionalRules?.map(rule=>{
+  const copy=cloneData(rule) as SheetConditionalRule;
+  if(copy.type==='expression'){
+   const ast=checkedAst(copy.formula,visibleDefinedNames(document,sheet.id)),next=apply(ast);
+   if(JSON.stringify(ast)!==JSON.stringify(next))copy.formula=serializeFormula(next);
+  }
+  return copy;
+ });
+}
 function rewrite(document:WorkbookSnapshot,apply:(ast:FormulaNode,sheet:SheetSnapshot)=>FormulaNode,sheets:readonly SheetSnapshot[]=document.sheets):Sheet[] {
   return sheets.map((sheet) => {
     const cells:Record<string,Cell> = {};
@@ -126,7 +137,8 @@ function rewrite(document:WorkbookSnapshot,apply:(ast:FormulaNode,sheet:SheetSna
       } else cells[key] = cloneData(cell);
     }
     const validations=rewriteValidationRules(document,sheet,ast=>apply(ast,sheet));
-    return { ...cloneData(sheet), cells,...(validations?{dataValidations:validations}:{}) } as Sheet;
+    const conditions=rewriteConditionalRules(document,sheet,ast=>apply(ast,sheet));
+    return { ...cloneData(sheet), cells,...(validations?{dataValidations:validations}:{}),...(conditions?{conditionalRules:conditions}:{}) } as Sheet;
   });
 }
 /** Transform each definition in its own scope, with no implicit caller sheet.
@@ -176,6 +188,7 @@ export function duplicateSheet(snapshot:DocumentSnapshot,sheetId:string,name:str
   if(JSON.stringify(ast)!==JSON.stringify(next))copy.cells[key]={...c,value:{kind:'formula',source:serializeFormula(next)}};
  }
  const validations=rewriteValidationRules(d,source,ast=>transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r));if(validations)copy.dataValidations=validations;
+ const conditions=rewriteConditionalRules(d,source,ast=>transform(ast,r=>r.sheet?.toLowerCase()===source.name.toLowerCase()?{...r,sheet:name}:r));if(conditions)copy.conditionalRules=conditions;
  const tables=d.sheets.flatMap(s=>s.tables??[]),ids=new Set(tables.map(t=>t.id)),names=new Set(tables.map(t=>t.name.toLowerCase())),remap=new Map<number,number>();let nextId=1;
  for(const table of copy.tables??[]){
   while(ids.has(nextId))nextId++;assert(nextId<=2147483647,'limit','Table ID exhausted');
@@ -236,6 +249,10 @@ function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start
         assert([n.start,n.end].every(r=>dimension==='row'?r.rowAbsolute:r.columnAbsolute),'unsupported','Relative data validation requires explicit rebasing before structural edits');
     });
   }
+  for(const sh of book(snapshot).sheets)for(const rule of sh.conditionalRules??[])if(rule.type==='expression')walkFormula(parseFormula(rule.formula),n=>{
+    if(n.kind==='reference'&&refers(n,sh.id))assert(dimension==='row'?n.rowAbsolute:n.columnAbsolute,'unsupported','Relative conditional formula requires explicit rebasing before structural edits');
+    if(n.kind==='range'&&refers(n.start,sh.id)&&!(n.axis==='columns'&&axis==='rows'||n.axis==='rows'&&axis==='columns'))assert([n.start,n.end].every(r=>dimension==='row'?r.rowAbsolute:r.columnAbsolute),'unsupported','Relative conditional formula requires explicit rebasing before structural edits');
+  });
   const apply=(ast:FormulaNode,scopeId:string)=>transform(ast, (r) => {
     if (!refers(r, scopeId)) return r;
     const value = r[dimension];
@@ -353,7 +370,7 @@ export function unmergeCells(snapshot:DocumentSnapshot, sheetId:string, range:Ce
   assert(sheet.merges.every((m) => !overlap(m, range) || contains(range, m)), "unsupported", "Select the complete merged range");
   return edit(snapshot, [{ op: "set", path: ["sheets", index, "merges"], value: sheet.merges.filter((m) => !overlap(m, range)) }]);
 }
-export function shiftFormula(source:string, rowDelta:number, columnDelta:number, context?:{document:WorkbookSnapshot;sheetId:string;targetSheetId?:string}):string {
+export function shiftFormula(source:string, rowDelta:number, columnDelta:number, context?:{document:DefinedNameBook;sheetId:string;targetSheetId?:string}):string {
   const ast = checkedAst(source,context?visibleDefinedNames(context.document,context.sheetId):undefined);
   if(context?.targetSheetId)assertNameScopePreserved(context.document,ast,context.sheetId,context.targetSheetId);
   const shifted = transform(ast, (r) => {
@@ -662,16 +679,31 @@ export function setSheetView(snapshot:DocumentSnapshot,sheetId:string,view:Sheet
   return edit(snapshot,[{op:'set',path:['sheets',index,'view'],value:{...sheet.view,...view}}]);
 }
 
+function conditionalEdit(snapshot:DocumentSnapshot,operations:PatchOperation[]):DocumentCommand{
+ const command=edit(snapshot,operations),candidate=previewModelPatch(snapshot,command).document;
+ assert(candidate.kind==='sheets','invalid','Expected workbook');validateConditionalProfile(candidate);return command;
+}
 /** A rule is an address-bound worksheet property, not direct cell formatting. */
-export function addConditionalRule(snapshot:DocumentSnapshot,sheetId:string,rule:Omit<SheetConditionalRule,'priority'>):DocumentCommand{
+export function addConditionalRule(snapshot:DocumentSnapshot,sheetId:string,rule:ConditionalRuleInput):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),rules=book(snapshot).sheets[index]!.conditionalRules??[];
  const priority=rules.reduce((n,r)=>Math.max(n,r.priority),0)+1;
- return edit(snapshot,[{op:'set',path:['sheets',index,'conditionalRules'],value:[...rules,{...rule,priority}]}]);
+ return conditionalEdit(snapshot,[{op:'set',path:['sheets',index,'conditionalRules'],value:[...rules,{...rule,priority}]}]);
+}
+export function replaceConditionalRule(snapshot:DocumentSnapshot,sheetId:string,priority:number,rule:ConditionalRuleInput):DocumentCommand{
+ const index=sheetIndex(snapshot,sheetId),rules=book(snapshot).sheets[index]!.conditionalRules??[];
+ assert(rules.some(r=>r.priority===priority),'invalid','Conditional rule not found');
+ return conditionalEdit(snapshot,[{op:'set',path:['sheets',index,'conditionalRules'],value:rules.map(r=>r.priority===priority?{...rule,priority}:r)}]);
+}
+export function moveConditionalRule(snapshot:DocumentSnapshot,sheetId:string,priority:number,direction:-1|1):DocumentCommand{
+ const index=sheetIndex(snapshot,sheetId),rules=[...(book(snapshot).sheets[index]!.conditionalRules??[])];
+ const at=rules.findIndex(r=>r.priority===priority),target=at+direction;assert(at>=0&&target>=0&&target<rules.length,'invalid','Conditional priority boundary');
+ [rules[at],rules[target]]=[rules[target]!,rules[at]!];
+ return conditionalEdit(snapshot,[{op:'set',path:['sheets',index,'conditionalRules'],value:rules.map((r,i)=>({...r,priority:i+1}))}]);
 }
 export function removeConditionalRule(snapshot:DocumentSnapshot,sheetId:string,priority:number):DocumentCommand{
  const index=sheetIndex(snapshot,sheetId),rules=book(snapshot).sheets[index]!.conditionalRules??[],remaining=rules.filter(r=>r.priority!==priority);
  assert(remaining.length<rules.length,'invalid','Conditional rule not found');
- return edit(snapshot,[remaining.length?{op:'set',path:['sheets',index,'conditionalRules'],value:remaining}:{op:'delete',path:['sheets',index,'conditionalRules']}]);
+ return conditionalEdit(snapshot,[remaining.length?{op:'set',path:['sheets',index,'conditionalRules'],value:remaining}:{op:'delete',path:['sheets',index,'conditionalRules']}]);
 }
 
 /** Create a standard chart from one category column and adjacent value

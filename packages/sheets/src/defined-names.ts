@@ -114,6 +114,10 @@ export function changeDefinedName(snapshot:DocumentSnapshot,previous:Pick<Define
    const rules=s.dataValidations.map(d=>({...d,formula1:rewrite(d.formula1,s.id),...(d.formula2?{formula2:rewrite(d.formula2,s.id)}:{})}));
    if(JSON.stringify(rules)!==JSON.stringify(s.dataValidations))rewrites.push({op:'set',path:['sheets',i,'dataValidations'],value:rules});
   }
+  for(const [i,s]of book.sheets.entries())if(s.conditionalRules?.some(r=>r.type==='expression')){
+   const rules=s.conditionalRules.map(r=>r.type==='expression'?{...r,formula:rewrite(r.formula,s.id)}:r);
+   if(JSON.stringify(rules)!==JSON.stringify(s.conditionalRules))rewrites.push({op:'set',path:['sheets',i,'conditionalRules'],value:rules});
+  }
   for(const [i,s] of book.sheets.entries())for(const [key,c] of Object.entries(s.cells))if(c.value.kind==='formula'){
    const source=rewrite(c.value.source,s.id);
    if(source!==c.value.source)rewrites.push({op:'set',path:['sheets',i,'cells',key,'value'],value:{kind:'formula',source}});

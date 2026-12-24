@@ -46,6 +46,7 @@ with TemporaryDirectory() as tmp:
     test=load_workbook(source);test['Sales'].protection.sheet=True;test.save(p/'external-protected.xlsx')
     test=load_workbook(source);test['Sales'].conditional_formatting.add('B1',CellIsRule(operator='greaterThan',formula=['0'],fill=PatternFill('solid',fgColor='FFFF0000')));test.save(p/'external-conditional.xlsx')
     test=load_workbook(source);test['Sales'].conditional_formatting.add('B1:B5',ColorScaleRule(start_type='min',start_color='FF0000',end_type='max',end_color='00FF00'));test.save(p/'external-colorscale.xlsx')
+    test=load_workbook(source);test['Sales'].conditional_formatting.add('B1:B5',ColorScaleRule(start_type='formula',start_value='B1',start_color='FF0000',end_type='max',end_color='00FF00'));test.save(p/'external-formula-threshold.xlsx')
     test=load_workbook(source);test.defined_names.add(DefinedName('Revenue',attr_text='Sales!$B$1'));test.save(p/'external-custom-name.xlsx')
     test=load_workbook(source);test.defined_names.add(DefinedName('RelativeRevenue',attr_text='Sales!B1'));test.save(p/'external-relative-name.xlsx')
     subprocess.run([os.environ.get('NODE','node'),'--import','tsx','tests/sheets-external-template.mjs',str(p)],cwd=ROOT,check=True)
@@ -53,6 +54,11 @@ with TemporaryDirectory() as tmp:
     assert named.defined_names['Revenue'].attr_text=='Sales!$B$1'
     assert named['Sales']['A4'].value=='=Revenue*2'
     assert load_workbook(p/'external-custom-name-edited.xlsx',data_only=True)['Sales']['A4'].value==58
+    scale=load_workbook(p/'external-colorscale-edited.xlsx')
+    assert scale['Sales']['B1'].value==40
+    sc=list(scale['Sales'].conditional_formatting._cf_rules.values())[0][0].colorScale
+    assert [v.type for v in sc.cfvo]==['min','max']
+    assert [v.rgb[-6:] for v in sc.color]==['FF0000','00FF00']
     cf=load_workbook(p/'external-conditional-edited.xlsx');assert cf['Sales']['B1'].value==31
     rules=list(cf['Sales'].conditional_formatting._cf_rules.values())
     assert rules[0][0].operator=='greaterThan' and rules[0][0].formula==['0']

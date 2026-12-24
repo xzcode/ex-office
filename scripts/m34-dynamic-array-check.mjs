@@ -157,6 +157,25 @@ export async function verifyM34DynamicArrays(page){
  await go('AE21');await openValidation();
  await page.locator('#sheet-validation-type').selectOption('list');await page.locator('#sheet-validation-formula1').fill('Yes,No');await page.locator('#sheet-validation-error-style').selectOption('information');await saveValidation();
  await go('AE21');await formula.fill('Maybe');await formula.press('Enter');await alert.waitFor({state:'visible'});await page.locator('#sheet-validation-alert-accept').click();await alert.waitFor({state:'detached'});await values({AE21:'Maybe'});
+ // M41: advanced conditional formatting uses the real recalculation worker.
+ for(const [cell,value]of [['AA24','0'],['AA25','25'],['AA26','50'],['AA27','75'],['AA28','100'],['AB24','Red'],['AB25','RED'],['AB26','Unique'],['AD24','1'],['AD25','2'],['AD26','3']])await type(cell,value);
+ const cf=page.locator('#sheet-conditional-dialog');
+ const openCF=async(range,kind)=>{await go(range);await (await revealControl(page,'#sheet-conditional-open')).click();await cf.waitFor({state:'visible'});if(kind)await page.locator('#sheet-conditional-type').selectOption(kind);};
+ const applyCF=async()=>{await page.locator('#sheet-conditional-add').click();await cf.waitFor({state:'hidden'});};
+ const bg=async(address,color)=>page.waitForFunction(({address,color})=>document.querySelector('[data-address="'+address+'"]')?.style.backgroundColor===color,{address,color});
+ await openCF('AA24:AA28','colorScale');await applyCF();await go('AA24');await bg('AA24','rgb(248, 105, 107)');await bg('AA26','rgb(255, 235, 132)');
+ await openCF('AA24:AA28','dataBar');await applyCF();await go('AA26');
+ await page.waitForFunction(()=>Number(document.querySelector('[data-address="AA26"]')?.dataset.cfBar)===0.5);
+ await openCF('AA24:AA28','iconSet');await page.locator('#sheet-conditional-icon-set').selectOption('3Arrows');await applyCF();await go('AA28');
+ await page.waitForFunction(()=>document.querySelector('[data-address="AA28"]')?.dataset.cfIcon==='3Arrows:2');
+ await openCF('AB24:AB26','duplicateValues');await page.locator('#sheet-conditional-color').fill('#ff0000');await applyCF();await go('AB24');await bg('AB24','rgb(255, 0, 0)');await bg('AB25','rgb(255, 0, 0)');
+ await openCF('AB24:AB26','uniqueValues');await page.locator('#sheet-conditional-color').fill('#00ff00');await applyCF();await go('AB26');await bg('AB26','rgb(0, 255, 0)');
+ await openCF('AD24:AD26','top10');await page.locator('#sheet-conditional-rank').fill('1');await page.locator('#sheet-conditional-bottom').check();await page.locator('#sheet-conditional-color').fill('#0000ff');await applyCF();await go('AD24');await bg('AD24','rgb(0, 0, 255)');
+ await openCF('AC24:AC28','expression');await page.locator('#sheet-conditional-formula').fill('=$AA24>=50');await page.locator('#sheet-conditional-color').fill('#ffff00');await page.locator('#sheet-conditional-stop').check();await applyCF();await go('AC26');await bg('AC26','rgb(255, 255, 0)');await bg('AC28','rgb(255, 255, 0)');
+ // Edit the stored rule, not its calculated cell styles.
+ await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('1');await page.locator('#sheet-conditional-stop-color-0').fill('#123456');await applyCF();await go('AA24');await bg('AA24','rgb(18, 52, 86)');
+ await openCF('AA24');await page.locator('#sheet-conditional-rules').selectOption('7');await page.locator('#sheet-conditional-up').click();await cf.waitFor({state:'hidden'});await go('AC26');await bg('AC26','rgb(255, 255, 0)');
+
 
 
 
@@ -166,6 +185,13 @@ export async function verifyM34DynamicArrays(page){
 export function verifySavedM34DynamicArrays(document){
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
+ assert.equal(sheet.conditionalRules?.length,7);
+ assert.deepEqual(sheet.conditionalRules?.map(r=>r.type),['colorScale','dataBar','iconSet','duplicateValues','uniqueValues','expression','top10']);
+ assert.deepEqual(sheet.conditionalRules?.[0]?.colors[0],{kind:'rgba',red:18,green:52,blue:86,alpha:255});
+ assert.equal(sheet.conditionalRules?.[5]?.formula,'=$AA24>=50');
+ assert.equal(sheet.conditionalRules?.[5]?.stopIfTrue,true);
+ assert.equal(sheet.conditionalRules?.[6]?.bottom,true);
+ assert.equal(sheet.cells['26:29'],undefined,'Conditional formatting must not materialize blank source cells');
  assert.equal(sheet.dataValidations?.length,5);
  assert.equal(sheet.dataValidations?.[0]?.formula1,'="Red,Blue"');
  assert.equal(sheet.dataValidations?.[0]?.prompt,'Pick a color');

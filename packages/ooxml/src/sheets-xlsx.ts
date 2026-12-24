@@ -5,8 +5,8 @@
  */
 import { XMLSerializer, type Element, type Document } from '@xmldom/xmldom';
 import { assert, assertCellAddress, OfficeError } from '@office-ex/contracts';
-import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
-import { formulaToXlsx, formulaFromXlsx, columnName, columnNumber, parseFormula, formulaIsSupported, validateDefinedNameProfile, validateDataValidationProfile, visibleDefinedNames, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
+import { createDocument, validateDocument, type SheetsDocument, type Sheet, type Cell, type CellStyle, type CellBorderSide,type CellBorderEdge, type CellBorderLine,type SheetConditionalRule,type NumericConditionalRule,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetValidationRule,type ConditionalCellStyle,type SheetNamedStyle,type SheetRichFont,type SheetRichRun,type Color, type TextStyle,type SheetAutoFilter,type SheetTable,type SheetRange,type DeepReadonly } from '@office-ex/core';
+import { formulaToXlsx, formulaFromXlsx, columnName, columnNumber, parseFormula, formulaIsSupported, validateDefinedNameProfile, validateConditionalProfile, validateDataValidationProfile, visibleDefinedNames, WorkbookCalculator, calculationKey, filterDataRows, type CalculatedValue, type WorkbookSnapshot } from '@office-ex/sheets';
 import { openOpc, takeInspectedWorksheet, type OpcPackage, type OpcRelationship } from './opc.js';
 import { parseXml, childElements, isIgnorableRootDeclaration } from './xml.js';
 import { writeZip } from './zip.js';
@@ -311,22 +311,65 @@ function conditionalRange(value:string){
  if(value.includes(':'))return range(value);
  const [row,column]=coordinate(value);return {row,column,rowCount:1,columnCount:1};
 }
-function ruleXml(rule:import('@office-ex/core').DeepReadonly<SheetConditionalRule>,dxf:number):string{
- const refs=rule.ranges.map(r=>{const start=address(r.row,r.column),end=address(r.row+r.rowCount-1,r.column+r.columnCount-1);return start===end?start:start+':'+end;}).join(' ');
- return '<conditionalFormatting sqref="'+refs+'"><cfRule type="cellIs" dxfId="'+dxf+'" priority="'+rule.priority+'" operator="'+rule.operator+'"'+(rule.stopIfTrue?' stopIfTrue="1"':'')+'>'+rule.values.map(v=>'<formula>'+v+'</formula>').join('')+'</cfRule></conditionalFormatting>';
+function ruleXml(rule:DeepReadonly<SheetConditionalRule>,dxfId:(style:DeepReadonly<ConditionalCellStyle>)=>number):string{
+ const refs=rule.ranges.map(arrayRef).join(' '),type=rule.type??'cellIs';
+ const attrs=' type="'+type+'" priority="'+rule.priority+'"'+(rule.stopIfTrue?' stopIfTrue="1"':'')+('style'in rule?' dxfId="'+dxfId(rule.style)+'"':'');
+ const form=(v:string)=>'<formula>'+esc(v)+'</formula>';
+ const stops=(thresholds:readonly DeepReadonly<ConditionalThreshold>[])=>thresholds.map(t=>'<cfvo type="'+t.type+'"'+(t.value!==undefined?' val="'+t.value+'"':'')+(t.inclusive===false?' gte="0"':'')+'/>').join('');
+ let extra='',body='';
+ if(rule.type===undefined||rule.type==='cellIs'){extra=' operator="'+rule.operator+'"';body=rule.values.map(v=>form(String(v))).join('');}
+ else if(rule.type==='expression')body=form(formulaToXlsx(rule.formula).slice(1));
+ else if(rule.type==='top10')extra=' rank="'+rule.rank+'" bottom="'+Number(rule.bottom)+'" percent="'+Number(rule.percent)+'"';
+ else if(rule.type==='colorScale')body='<colorScale>'+stops(rule.thresholds)+rule.colors.map(c=>'<color rgb="'+rgb(c)+'"/>').join('')+'</colorScale>';
+ else if(rule.type==='dataBar')body='<dataBar minLength="'+rule.minLength+'" maxLength="'+rule.maxLength+'" showValue="'+Number(rule.showValue)+'">'+stops(rule.thresholds)+'<color rgb="'+rgb(rule.color)+'"/></dataBar>';
+ else if(rule.type==='iconSet')body='<iconSet iconSet="'+rule.iconSet+'" reverse="'+Number(rule.reverse)+'" showValue="'+Number(rule.showValue)+'">'+stops(rule.thresholds)+'</iconSet>';
+ return '<conditionalFormatting sqref="'+refs+'"><cfRule'+attrs+extra+(body?'>'+body+'</cfRule>':'/>')+'</conditionalFormatting>';
 }
-function readConditionalRules(elements:Element[],styles:ConditionalCellStyle[]):SheetConditionalRule[]{
+function readConditionalRules(elements:Element[],styles:ConditionalCellStyle[],context:ColorContext):SheetConditionalRule[]{
  const rules:SheetConditionalRule[]=[];
+ const thresholds=(elements:Element[],icons=false):ConditionalThreshold[]=>elements.filter(e=>e.localName==='cfvo').map(e=>{
+  plain(e,['type','val','gte']);const type=get(e,'type'),val=get(e,'val');
+  requireProfile(['min','max','num','percent','percentile'].includes(type??''),'Conditional formula threshold outside profile');
+  const extrema=type==='min'||type==='max';
+  // Native producers may use a redundant zero for min/max. Preserve source
+  // XML on no-op and canonicalize only the semantic extrema on edits.
+  requireProfile(!extrema||val===undefined||decimal(val)===0,'Unexpected conditional extrema operand');
+  const inclusive=flag(get(e,'gte'),true);requireProfile(icons||inclusive,'Strict threshold outside icon profile');
+  return {type:type as ConditionalThreshold['type'],...extrema?{}:{value:decimal(val)},...!inclusive?{inclusive:false}:{}};
+ });
  for(const group of elements.filter(e=>e.localName==='conditionalFormatting')){
   attrs(group,['sqref']);const refs=get(group,'sqref');requireProfile(refs&&refs.length<=65536,'Conditional range budget');
   const ranges=refs.trim().split(/\s+/).map(conditionalRange);
   for(const e of nodes(group,['cfRule'])){
-   attrs(e,['type','dxfId','priority','operator','stopIfTrue']);const op=get(e,'operator');
-   requireProfile(get(e,'type')==='cellIs'&&['equal','notEqual','lessThan','lessThanOrEqual','greaterThan','greaterThanOrEqual','between','notBetween'].includes(op??''),'Conditional/differential rule outside numeric cellIs profile');
-   const values=nodes(e,['formula']).map(v=>decimal(leaf(v).trim()));
-   const style=styles[integer(get(e,'dxfId'),0,styles.length-1)]!;
-   rules.push({ranges,priority:integer(get(e,'priority'),1,2147483647),operator:op as SheetConditionalRule['operator'],values,style,...(flag(get(e,'stopIfTrue'))?{stopIfTrue:true}:{})});
-   requireProfile(rules.length<=256,'Conditional rule budget');
+   const type=get(e,'type'),base={ranges,priority:integer(get(e,'priority'),1,2147483647),...(flag(get(e,'stopIfTrue'))?{stopIfTrue:true}:{})};
+   const common=['type','priority','stopIfTrue'],style=()=>styles[integer(get(e,'dxfId'),0,styles.length-1)]!;
+   let rule:SheetConditionalRule;
+   if(type==='cellIs'){
+    attrs(e,[...common,'dxfId','operator']);const op=get(e,'operator');
+    requireProfile(['equal','notEqual','lessThan','lessThanOrEqual','greaterThan','greaterThanOrEqual','between','notBetween'].includes(op??''),'Unsupported conditional comparison');
+    rule={...base,operator:op as NumericConditionalRule['operator'],values:nodes(e,['formula']).map(v=>decimal(leaf(v).trim())),style:style()};
+   }else if(type==='expression'){
+    attrs(e,[...common,'dxfId']);const f=one(nodes(e,['formula']),'formula')!;
+    rule={...base,type,formula:formulaFromXlsx('='+leaf(f).replace(/^=/,'')),style:style()};
+   }else if(type==='duplicateValues'||type==='uniqueValues'){
+    plain(e,[...common,'dxfId']);rule={...base,type,style:style()};
+   }else if(type==='top10'){
+    plain(e,[...common,'dxfId','rank','bottom','percent']);rule={...base,type,rank:integer(get(e,'rank')??'10',1,1000),bottom:flag(get(e,'bottom')),percent:flag(get(e,'percent')),style:style()};
+   }else if(type==='colorScale'){
+    attrs(e,common);const el=one(nodes(e,['colorScale']),'colorScale')!;attrs(el,[]);const children=nodes(el,['cfvo','color']);
+    rule={...base,type,thresholds:thresholds(children),colors:children.filter(e=>e.localName==='color').map(c=>readRgb(c,context))};
+   }else if(type==='dataBar'){
+    attrs(e,common);const el=one(nodes(e,['dataBar']),'dataBar')!;attrs(el,['minLength','maxLength','showValue']);const children=nodes(el,['cfvo','color']);
+    rule={...base,type,thresholds:thresholds(children),color:readRgb(one(children,'color')!,context),minLength:integer(get(el,'minLength')??'10',0,100),maxLength:integer(get(el,'maxLength')??'90',0,100),showValue:flag(get(el,'showValue'),true)};
+   }else if(type==='iconSet'){
+    attrs(e,common);const el=one(nodes(e,['iconSet']),'iconSet')!;attrs(el,['iconSet','showValue','reverse','percent']);const iconSet=(get(el,'iconSet')??'3TrafficLights1') as ConditionalIconSet;
+    requireProfile(CONDITIONAL_ICON_SETS.includes(iconSet),'Unsupported icon set');
+    // The threshold types are authoritative; non-default legacy percent flag
+    // is not admitted without independently verified semantics.
+    requireProfile(flag(get(el,'percent'),true),'Nondefault icon percent mode outside profile');
+    rule={...base,type,thresholds:thresholds(nodes(el,['cfvo']),true),iconSet,reverse:flag(get(el,'reverse')),showValue:flag(get(el,'showValue'),true)};
+   }else throw new OfficeError('unsupported','Conditional rule outside editable profile');
+   rules.push(rule);requireProfile(rules.length<=256,'Conditional rule budget');
   }
  }
  return rules.sort((a,b)=>a.priority-b.priority);
@@ -452,7 +495,7 @@ function readStyles(bytes:Uint8Array,options:ContainerOptions,theme:ColorContext
 function scalarXml(v:CalculatedValue):{type:string;body:string}{switch(v.kind){case 'blank':return {type:'',body:''};case 'string':return {type:' t="inlineStr"',body:'<is><t xml:space="preserve">'+encodeText(v.value)+'</t></is>'};case 'number':return {type:'',body:'<v>'+v.value+'</v>'};case 'boolean':return {type:' t="b"',body:'<v>'+Number(v.value)+'</v>'};case 'error':return {type:' t="e"',body:'<v>'+esc(v.value)+'</v>'};}}
 export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:ReadonlySet<string>=new Set()):Uint8Array{
   const document=validateDocument(input);requireProfile(document.kind==='sheets','Expected workbook');requireProfile(document.sheets.length<=128,'Sheet budget exceeded');
-  validateDataValidationProfile(document);
+  validateDataValidationProfile(document);validateConditionalProfile(document);
   const style=styleWriter(document),calculation=new WorkbookCalculator().calculate(document,{maxSteps:5_000_000});
   const parts:Record<string,Uint8Array>={},encoder=new TextEncoder(),put=(path:string,value:string)=>{parts[path]=encoder.encode(value);};
   const sheets:string[]=[],rels:string[]=[],types:string[]=[],chartParts=new Map<string,Uint8Array>();
@@ -484,7 +527,7 @@ export function writeSheetsXlsx(input:WorkbookSnapshot,retainedArrayAnchors:Read
     const tableGraph=createTableGraph(path,sheet.tables??[],sheet.autoFilter,chartParts,prefix=>prefix+(++tableIndex)+'.xml');
     for(const t of [...graph.types,...tableGraph.types])types.push('<Override PartName="/'+t.path+'" ContentType="'+t.type+'"/>');
     const filter=sheet.autoFilter&&sheet.autoFilter.tableId===undefined?autoFilterXml(sheet.autoFilter):'';
-    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId(r.style))).join('')+validationsXml(sheet.dataValidations??[])+graph.drawing+tableGraph.tableParts+'</worksheet>');
+    put(path,DECL+'<worksheet xmlns="'+NS+'">'+view+format+(colXml?'<cols>'+colXml+'</cols>':'')+'<sheetData>'+rowXml+'</sheetData>'+filter+merge+(sheet.conditionalRules??[]).map(r=>ruleXml(r,style.dxfId)).join('')+validationsXml(sheet.dataValidations??[])+graph.drawing+tableGraph.tableParts+'</worksheet>');
   }
   if(hasDynamicArrays){parts['xl/metadata.xml']=writeDynamicArrayMetadata();rels.push('<Relationship Id="rIdDynamicArrays" Type="'+DYNAMIC_ARRAY_METADATA_REL+'" Target="metadata.xml"/>');types.push('<Override PartName="/xl/metadata.xml" ContentType="'+DYNAMIC_ARRAY_METADATA_TYPE+'"/>');}
   rels.push('<Relationship Id="rIdStyles" Type="'+REL+'/styles" Target="styles.xml"/>');
@@ -633,7 +676,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     if(drawing){const graph=readChartGraph(opc,rel.targetPart,drawing,name,options,expected);sheet.charts=graph.charts;chartGraphs.set(sheet.id,graph);}
     else if(tables){const graph=readTableGraph(opc,rel.targetPart,tables,options,expected);sheet.tables=graph.tables;if(graph.filter)sheet.autoFilter=graph.filter;tableGraphs.set(sheet.id,graph);}
     else requireProfile(!(opc.relationships.get(rel.targetPart)??[]).length,'Unexpected worksheet relationship');
-    if(filter){requireProfile(!sheet.autoFilter,'Multiple active filters outside profile');sheet.autoFilter=readAutoFilter(filter);}const rules=readConditionalRules(elements,imported.dxfs);if(rules.length)sheet.conditionalRules=rules;const validations=readValidations(elements);if(validations.length)sheet.dataValidations=validations;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
+    if(filter){requireProfile(!sheet.autoFilter,'Multiple active filters outside profile');sheet.autoFilter=readAutoFilter(filter);}const rules=readConditionalRules(elements,imported.dxfs,imported.context);if(rules.length)sheet.conditionalRules=rules;const validations=readValidations(elements);if(validations.length)sheet.dataValidations=validations;const defaultGeometry=verifyWorksheetAux(elements);if(defaultGeometry)sheet.defaultGeometry=defaultGeometry;worksheetAuxiliary||=elements.some(e=>['sheetPr','sheetFormatPr','pageMargins'].includes(e.localName??''));
     const views=one(elements,'sheetViews',false);if(views){attrs(views,[]);const view=one(nodes(views,['sheetView']),'sheetView')!;attrs(view,['workbookViewId','rightToLeft','showGridLines','tabSelected','zoomScale','zoomScaleNormal','zoomScaleSheetLayoutView','zoomScalePageLayoutView','topLeftCell','showZeros','showOutlineSymbols','showRowColHeaders','view']);requireProfile((get(view,'view')??'normal')==='normal'&&flag(get(view,'showZeros'),true)&&flag(get(view,'showOutlineSymbols'),true)&&flag(get(view,'showRowColHeaders'),true),'Unsupported worksheet view mode');if(get(view,'topLeftCell'))coordinate(get(view,'topLeftCell'));requireProfile(get(view,'workbookViewId')==='0','Unsupported workbook view');sheet.view={};if(get(view,'rightToLeft')!==undefined)sheet.view.rightToLeft=flag(get(view,'rightToLeft'));if(get(view,'showGridLines')!==undefined)sheet.view.showGridLines=flag(get(view,'showGridLines'));const viewNodes=nodes(view,['pane','selection']);for(const sel of viewNodes.filter(x=>x.localName==='selection'))verifySelection(sel);const pane=one(viewNodes,'pane',false);if(pane){plain(pane,['xSplit','ySplit','topLeftCell','activePane','state']);requireProfile(get(pane,'state')==='frozen','Unsupported split pane');const fc=integer(get(pane,'xSplit')??'0',0,16383),fr=integer(get(pane,'ySplit')??'0',0,1048575);requireProfile(fr||fc,'Empty frozen pane');requireProfile(get(pane,'topLeftCell')===address(fr+1,fc+1),'Noncanonical frozen pane origin');requireProfile(get(pane,'activePane')===(fr&&fc?'bottomRight':fr?'bottomLeft':'topRight'),'Unexpected active pane');sheet.view.frozenRows=fr;sheet.view.frozenColumns=fc;}if(!Object.keys(sheet.view).length)delete sheet.view;}
     const cols=one(elements,'cols',false);if(cols){attrs(cols,[]);for(const e of nodes(cols,['col'])){plain(e,['min','max','width','customWidth','hidden']);const start=integer(get(e,'min'),1,16384),end=integer(get(e,'max'),start,16384);const width=get(e,'width'),hidden=get(e,'hidden');for(let col=start;col<=end;col++){requireProfile(!sheet.columns[col],'Overlapping column metadata');sheet.columns[col]={...(width!==undefined?{width:Math.round(decimal(width,.00001,255)*9525*7)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};}}}
     const data=one(elements,'sheetData')!;attrs(data,[]);const rowSeen=new Set<number>();for(const row of nodes(data,['row'])){attrs(row,['r','ht','customHeight','hidden','spans']);if(get(row,'spans'))requireProfile(/^\d+:\d+$/.test(get(row,'spans')!),'Invalid row spans');const r=integer(get(row,'r'),1,1048576);requireProfile(!rowSeen.has(r),'Duplicate row');rowSeen.add(r);const ht=get(row,'ht'),hidden=get(row,'hidden');if(ht!==undefined||hidden!==undefined)sheet.rows[r]={...(ht!==undefined?{height:Math.round(decimal(ht,.00001,409)*12700)}:{}),...(hidden!==undefined?{hidden:flag(hidden)}:{})};
@@ -675,7 +718,7 @@ export function openSheetsXlsx(bytes:Uint8Array,documentId:string,title='Workboo
     requireProfile(value===canonical||value===unquoted,'Filter database reference mismatch');seen.add(index);
    }
   }
-  validateDefinedNameProfile(document);validateDataValidationProfile(document);
+  validateDefinedNameProfile(document);validateDataValidationProfile(document);validateConditionalProfile(document);
   requireProfile(used.size===wrels.filter(r=>r.type===REL+'/worksheet').length,'Unreferenced worksheet dependency');
   const chartOwners=new Set([...chartGraphs.values(),...tableGraphs.values()].flatMap(g=>g.parts.filter(p=>p.endsWith('.rels')).map(p=>{const i=p.lastIndexOf('/_rels/');return p.slice(0,i+1)+p.slice(i+7,-5);})));
   requireProfile(opc.parts.size===expected.size&&[...opc.parts.keys()].every(p=>expected.has(p))&&[...opc.relationships.keys()].every(p=>p===''||p===main||chartOwners.has(p)),'Unknown package parts/dependencies');
@@ -783,7 +826,7 @@ function sheetOutput(source:SheetsXlsxSource,prior:NativeSheet|undefined,generat
   if(sourceCell&&same(effectiveCellStyle(previous),effectiveCellStyle(current)))mapped=Number(get(sourceCell,'s')??'0');
   if(mapped)cell.setAttribute('s',String(mapped));else cell.removeAttribute('s');
  }
- const mapRules=(root:Element)=>{for(const group of childElements(root).filter(e=>e.localName==='conditionalFormatting'))for(const rule of childElements(group))rule.setAttribute('dxfId',String(dxfs[integer(get(rule,'dxfId'),0,dxfs.length-1)]!));};
+ const mapRules=(root:Element)=>{for(const group of childElements(root).filter(e=>e.localName==='conditionalFormatting'))for(const rule of childElements(group))if(get(rule,'dxfId')!==undefined)rule.setAttribute('dxfId',String(dxfs[integer(get(rule,'dxfId'),0,dxfs.length-1)]!));};
  if(!oldDoc){mapRules(next);return xmlBytes(nextDoc);}
  const order=['sheetPr','dimension','sheetViews','sheetFormatPr','cols','sheetData','autoFilter','mergeCells','conditionalFormatting','dataValidations','pageMargins','drawing','tableParts'];
  const replace=(name:string,value:Element|undefined)=>{

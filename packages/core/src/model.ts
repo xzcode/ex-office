@@ -113,7 +113,20 @@ export interface SheetAutoFilter {range:SheetRange;criteria:SheetFilterCriterion
 export interface SheetTable {id:number;name:string;range:SheetRange;columns:{id:number;name:string}[];filterEnabled:boolean;style?:{name:string;firstColumn:boolean;lastColumn:boolean;rowStripes:boolean;columnStripes:boolean}}
 export type ConditionalOperator='equal'|'notEqual'|'lessThan'|'lessThanOrEqual'|'greaterThan'|'greaterThanOrEqual'|'between'|'notBetween';
 export interface ConditionalCellStyle {fill?:Color;color?:Color;bold?:boolean;italic?:boolean;underline?:boolean}
-export interface SheetConditionalRule {ranges:SheetRange[];priority:number;operator:ConditionalOperator;values:number[];style:ConditionalCellStyle;stopIfTrue?:boolean}
+export interface ConditionalThreshold {type:'min'|'max'|'num'|'percent'|'percentile';value?:number;inclusive?:boolean}
+export type ConditionalIconSet='3Arrows'|'3ArrowsGray'|'3TrafficLights1'|'3TrafficLights2'|'3Flags'|'3Signs'|'3Symbols'|'3Symbols2'|'4Arrows'|'4ArrowsGray'|'4Rating'|'4TrafficLights'|'5Arrows'|'5ArrowsGray'|'5Rating'|'5Quarters';
+interface ConditionalRuleBase {ranges:SheetRange[];priority:number;stopIfTrue?:boolean}
+export interface NumericConditionalRule extends ConditionalRuleBase {type?:'cellIs';operator:ConditionalOperator;values:number[];style:ConditionalCellStyle}
+export type SheetConditionalRule=NumericConditionalRule|ConditionalRuleBase&(
+ |{type:'expression';formula:string;style:ConditionalCellStyle}
+ |{type:'duplicateValues'|'uniqueValues';style:ConditionalCellStyle}
+ |{type:'top10';rank:number;bottom:boolean;percent:boolean;style:ConditionalCellStyle}
+ |{type:'colorScale';thresholds:ConditionalThreshold[];colors:Color[]}
+ |{type:'dataBar';thresholds:ConditionalThreshold[];color:Color;minLength:number;maxLength:number;showValue:boolean}
+ |{type:'iconSet';thresholds:ConditionalThreshold[];iconSet:ConditionalIconSet;reverse:boolean;showValue:boolean}
+);
+export type ConditionalRuleInput=SheetConditionalRule extends infer R?R extends SheetConditionalRule?Omit<R,'priority'>:never:never;
+export const CONDITIONAL_ICON_SETS:readonly ConditionalIconSet[]=['3Arrows','3ArrowsGray','3TrafficLights1','3TrafficLights2','3Flags','3Signs','3Symbols','3Symbols2','4Arrows','4ArrowsGray','4Rating','4TrafficLights','5Arrows','5ArrowsGray','5Rating','5Quarters'];
 export type SheetValidationType='whole'|'decimal'|'list'|'date'|'time'|'textLength'|'custom';
 /** Canonical formula sources are stored with the leading equals sign. */
 export interface SheetValidationRule {
@@ -267,6 +280,50 @@ function integer(value: unknown, min = -Number.MAX_SAFE_INTEGER, max = Number.MA
   assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max, 'invalid', 'Invalid integer model value');
 }
 function bool(value: unknown): void { assert(typeof value === 'boolean', 'invalid', 'Invalid boolean model value'); }
+export function validateSheetConditionalRules(value:unknown):void{
+ if(value===undefined)return;
+ const rules=list(value,1);assert(rules.length<=256,'limit','Conditional rule budget exceeded');
+ let previous=0,totalFormulaCells=0;
+ const color=(c:unknown)=>{validateColor(c);assert(c.kind==='rgba'&&c.alpha===255,'unsupported','Conditional colors require opaque RGB');};
+ const validateStyle=(raw:unknown)=>{
+  const style=object(raw,['fill','color','bold','italic','underline']);assert(Object.keys(style).length>0,'invalid','Empty conditional style');
+  for(const k of ['fill','color'])if(style[k]!==undefined)color(style[k]);
+  for(const k of ['bold','italic','underline'])if(style[k]!==undefined)bool(style[k]);
+ };
+ for(const raw of rules){
+  const d=object(raw,['ranges','priority','type','operator','values','style','stopIfTrue','formula','rank','bottom','percent','thresholds','colors','color','minLength','maxLength','showValue','iconSet','reverse']);
+  integer(d.priority,1,2147483647);assert(d.priority>previous,'invalid','Duplicate or unordered conditional priority');previous=d.priority;
+  const ranges=list(d.ranges,1);assert(ranges.length<=128,'limit','Conditional range budget exceeded');
+  let area=0;
+  for(const item of ranges){const r=object(item,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1);integer(r.columnCount,1);assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);area+=r.rowCount*r.columnCount;}
+  if(d.stopIfTrue!==undefined)bool(d.stopIfTrue);
+  const type=d.type??'cellIs',common=['ranges','priority','type','stopIfTrue'];
+  const fields=(...extra:string[])=>assert(Object.keys(d).every(k=>common.includes(k)||extra.includes(k)),'invalid','Unexpected conditional rule field');
+  if(type==='cellIs'){
+   fields('operator','values','style');assert(['equal','notEqual','lessThan','lessThanOrEqual','greaterThan','greaterThanOrEqual','between','notBetween'].includes(String(d.operator)),'invalid','Invalid conditional operator');
+   const vals=list(d.values);assert(vals.length===(d.operator==='between'||d.operator==='notBetween'?2:1)&&vals.every(v=>typeof v==='number'&&Number.isFinite(v)),'invalid','Invalid numeric conditional operands');validateStyle(d.style);
+  }else if(type==='expression'){
+   fields('formula','style');text(d.formula,8192,false);assert(d.formula.startsWith('=')&&d.formula.length>1,'invalid','Invalid conditional formula');
+   totalFormulaCells+=area;assert(totalFormulaCells<=4096,'limit','Conditional formula target budget exceeded');validateStyle(d.style);
+  }else if(type==='duplicateValues'||type==='uniqueValues'){fields('style');validateStyle(d.style);}
+  else if(type==='top10'){
+   fields('rank','bottom','percent','style');bool(d.bottom);bool(d.percent);integer(d.rank,1,d.percent?100:1000);validateStyle(d.style);
+  }else{
+   assert(type==='colorScale'||type==='dataBar'||type==='iconSet','unsupported','Unsupported conditional rule');
+   assert(!d.stopIfTrue,'unsupported','Visual conditional rule cannot stop lower rules');
+   const thresholds=list(d.thresholds,1);
+   if(type==='colorScale'){fields('thresholds','colors');assert(thresholds.length===2||thresholds.length===3,'unsupported','Color scale requires two or three stops');const colors=list(d.colors);assert(colors.length===thresholds.length,'invalid','Color stop count mismatch');colors.forEach(color);}
+   if(type==='dataBar'){fields('thresholds','color','minLength','maxLength','showValue');assert(thresholds.length===2,'invalid','Data bar threshold count');color(d.color);integer(d.minLength,0,100);integer(d.maxLength,0,100);assert(d.minLength<=d.maxLength,'invalid','Data bar length order');bool(d.showValue);}
+   if(type==='iconSet'){fields('thresholds','iconSet','reverse','showValue');assert(CONDITIONAL_ICON_SETS.includes(d.iconSet as ConditionalIconSet)&&thresholds.length===Number(String(d.iconSet)[0]),'unsupported','Icon set threshold count');bool(d.reverse);bool(d.showValue);}
+   for(const [i,raw]of thresholds.entries()){
+    const t=object(raw,['type','value','inclusive']);assert(['min','max','num','percent','percentile'].includes(String(t.type)),'unsupported','Unsupported conditional threshold');
+    if(t.type==='min'||t.type==='max'){assert(t.value===undefined,'invalid','Unexpected extrema operand');assert(t.type==='min'?i===0:i===thresholds.length-1,'unsupported','Extrema threshold position');}
+    else assert(typeof t.value==='number'&&Number.isFinite(t.value)&&(!['percent','percentile'].includes(String(t.type))||t.value>=0&&t.value<=100),'invalid','Invalid conditional threshold value');
+    if(t.inclusive!==undefined){assert(type==='iconSet','invalid','Only icons support strict thresholds');bool(t.inclusive);}
+   }
+  }
+ }
+}
 export function validateSheetValidationRules(value:unknown):void{
  if(value===undefined)return;
  const rules=list(value,1);assert(rules.length<=256,'limit','Data validation rule budget exceeded');
@@ -697,22 +754,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         }
       }
       validateSheetValidationRules(sheet.dataValidations);
-      if(sheet.conditionalRules!==undefined){
-        const rules=list(sheet.conditionalRules,1);assert(rules.length<=256,'limit','Conditional rule budget exceeded');
-        const priorities=new Set<number>();let previous=0;
-        for(const raw of rules){
-          const rule=object(raw,['ranges','priority','operator','values','style','stopIfTrue']);integer(rule.priority,1,2147483647);
-          assert(!priorities.has(rule.priority)&&rule.priority>previous,'invalid','Duplicate or unordered conditional priority');priorities.add(rule.priority);previous=rule.priority;
-          assert(['equal','notEqual','lessThan','lessThanOrEqual','greaterThan','greaterThanOrEqual','between','notBetween'].includes(String(rule.operator)),'invalid','Invalid conditional operator');
-          const vals=list(rule.values);assert(vals.length===(rule.operator==='between'||rule.operator==='notBetween'?2:1)&&vals.every(v=>typeof v==='number'&&Number.isFinite(v)),'invalid','Invalid numeric conditional operands');
-          const ranges=list(rule.ranges,1);assert(ranges.length<=128,'limit','Conditional range budget exceeded');
-          for(const item of ranges){const r=object(item,['row','column','rowCount','columnCount']);integer(r.row,1);integer(r.column,1);integer(r.rowCount,1);integer(r.columnCount,1);assertCellAddress(r.row+r.rowCount-1,r.column+r.columnCount-1);}
-          const style=object(rule.style,['fill','color','bold','italic','underline']);assert(Object.keys(style).length>0,'invalid','Empty conditional style');
-          for(const key of ['fill','color'])if(style[key]!==undefined){validateColor(style[key]);assert(style[key].kind==='rgba'&&style[key].alpha===255,'unsupported','Conditional style requires opaque RGB');}
-          for(const key of ['bold','italic','underline'])if(style[key]!==undefined)bool(style[key]);
-          if(rule.stopIfTrue!==undefined)bool(rule.stopIfTrue);
-        }
-      }
+      validateSheetConditionalRules(sheet.conditionalRules);
       const merges = list(sheet.merges);
       assert(merges.length <= 10_000, 'limit', 'Merge budget exceeded');
       // Sweep by row; active ranges need comparison only while their rows overlap.
