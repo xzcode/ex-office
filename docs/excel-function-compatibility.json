@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 369,
+    "registered": 373,
     "withBiff8Id": 197,
     "newM47": 79,
     "newM48": 89,
-    "newM49": 2
+    "newM49": 6
   },
   "entries": [
     {
@@ -3746,6 +3746,18 @@
       "nativeExample": "=NOT(A1>0)"
     },
     {
+      "name": "NOW",
+      "category": "date",
+      "parameters": [],
+      "example": "=NOW()",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "NPER",
       "category": "financial",
       "parameters": [
@@ -4228,6 +4240,33 @@
       "xls": "native-function-id",
       "biff8Id": 342,
       "nativeExample": "=RADIANS(180)"
+    },
+    {
+      "name": "RAND",
+      "category": "math",
+      "parameters": [],
+      "example": "=RAND()",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "RANDBETWEEN",
+      "category": "math",
+      "parameters": [
+        "bottom",
+        "top"
+      ],
+      "example": "=RANDBETWEEN(1,100)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "RANK",
@@ -5325,6 +5364,18 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TOCOL(A1:C3,1,TRUE)"
+    },
+    {
+      "name": "TODAY",
+      "category": "date",
+      "parameters": [],
+      "example": "=TODAY()",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "TOROW",

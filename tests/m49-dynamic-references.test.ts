@@ -45,11 +45,11 @@ test('M49 rejects invalid, external and executable text; detects runtime circula
  const calc=new WorkbookCalculator(),r=calc.calculate(d);
  assert.equal(r.get(s.id,1,5).reason,'cycle');
  for(const source of ['=INDIRECT("XFE1")','=INDIRECT("SUM(A1)")','=INDIRECT("[outside.xlsx]Sheet1!A1")','=OFFSET(A1,-1,0)','=OFFSET(A1,0,-1)'])assert.deepEqual(r.evaluate(s.id,source).value,{kind:'error',value:'#REF!'},source);
- assert.equal(r.evaluate(s.id,'=INDIRECT("R1C1",FALSE)').state,'unsupported');
+ assert.deepEqual(r.evaluate(s.id,'=INDIRECT("R1C1",FALSE)').value,num(10));
  assert.deepEqual(r.evaluate(s.id,'=OFFSET(A1,0,0,0,1)').value,{kind:'error',value:'#VALUE!'});
 });
 test('M49 registered in function picker and canonical formula exchange',()=>{
- assert.equal(availableFormulaFunctions().length,369);
+ assert.equal(availableFormulaFunctions().length,373);
  assert.deepEqual(functionArgumentFields('OFFSET',5).map(f=>f.name),['reference','rows','cols','height','width']);
  for(const source of ['=INDIRECT("A1")','=SUM(OFFSET(A1,1,0,2,1))'])assert.equal(formulaFromXlsx(formulaToXlsx(source)),source);
 });
@@ -71,4 +71,18 @@ test('M49 dynamic references in existing static names recalculate on unchanged s
  s.cells['1:3']={value:fx('=Target')};delete s.cells['3:3'];delete s.cells['4:3'];
  const calc=new WorkbookCalculator();assert.deepEqual(calc.calculate(d).get(s.id,1,3).value,num(20));
  assert.ok(calc.calculate(d).computedCells>0);
+});
+
+test('M49 bounded absolute, mixed and relative R1C1 coordinates',()=>{
+ const d=fixture(),s=d.sheets[0]!,calc=new WorkbookCalculator();
+ s.cells['3:5']={value:fx('=INDIRECT("R[-2]C1",FALSE)')};
+ s.cells['4:5']={value:fx('=INDIRECT("R[-2]C[-4]",FALSE)')};
+ s.cells['5:5']={value:fx('=SUM(INDIRECT("R1C1:R[-1]C1",FALSE))')};
+ const r=calc.calculate(d);
+ assert.deepEqual(r.get(s.id,3,5).value,num(10));
+ assert.deepEqual(r.get(s.id,4,5).value,num(20));
+ assert.deepEqual(r.get(s.id,5,5).value,num(100));
+ assert.deepEqual(r.evaluate(s.id,'=INDIRECT("\'Other Sheet\'!R1C1",FALSE)').value,num(99));
+ assert.deepEqual(r.evaluate(s.id,'=INDIRECT("R[-1]C[-1]",FALSE)',{row:3,column:2}).value,num(20));
+ for(const source of ['=INDIRECT("R0C1",FALSE)','=INDIRECT("R1048577C1",FALSE)','=INDIRECT("R1C16385",FALSE)','=INDIRECT("R[-3]C1",FALSE)','=INDIRECT("[external]Sheet1!R1C1",FALSE)'])assert.deepEqual(r.evaluate(s.id,source,{row:2,column:2}).value,{kind:'error',value:'#REF!'},source);
 });

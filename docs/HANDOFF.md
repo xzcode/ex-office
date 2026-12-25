@@ -615,3 +615,11 @@ PR #37 M47 exact-source CI 51738230354 failed independent M38 fixture after intr
 ### 2026-12-25 — M49 dynamic references first candidate
 
 M48 PR #37 verify/interop and Linux package passed; Windows/macOS acceptance remains pending at start of M49. Isolate work on codex/m49-dynamic-references from the exact M48 source tree bdf3c921aa85ac2cb9072439e810e57454d4bcb6. First candidate adds bounded local A1 INDIRECT and OFFSET reference values, nested reference/metadata evaluation, conservative volatile recalculation on each calculate, runtime cycles, wizard metadata and XLSX cache save/reopen. Registry 369 names, BIFF8 IDs unchanged (197). TypeScript and targeted regression 144/144 passed. See docs/M49-DYNAMIC-REFERENCES.md for open R1C1, legacy, optimization, auditing and clock/random functions; no release mutation and no premature M48 merge.
+
+### 2026-12-25 — M48 merged; M49 second candidate
+
+M48 exact-source CI 51741083146 passed verify/interop and Windows, macOS, Linux packaging/installation; PR #37 merged 9b5d6596be4cf509faad5e45a385305fd5cdd001. M49 extends local dynamic references to bounded R1C1 and adds NOW/TODAY/RAND/RANDBETWEEN (373 registry names). Time is consistent within a calculation, random call samples remain stable during spill convergence; volatile scalar cells propagate through the reverse graph, F9 invokes the existing grid recalculation action. TypeScript/architecture, 156 focused tests, independent two-date-system XLSX interop and build passed. See M49-DYNAMIC-REFERENCES.md for remaining R1C1/legacy, optimization, UI formatting and reference Excel/CI gates. No public release mutation.
+
+M49 isolated real Linux sandboxed native grid smoke passed F9, dynamic references, volatile formula and XLSX save. Full platform CI remains required.
+
+Final M49 local check 915/915 passed; exact source platform CI remains required.

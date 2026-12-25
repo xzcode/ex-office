@@ -109,7 +109,7 @@ function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(/^logical|^value_if_true/.test(name)&&!name.startsWith('value_')||['range_lookup','by_col','exactly_once'].includes(name))return'logical';
  if(/^number\d+$/.test(name))return'number-range';
  if(['delimiter','format_text','from_unit','to_unit','suffix','sheet_text','date_text','time_text','unit','decimal_separator','group_separator','inumber','inumber1','inumber2'].includes(name)||/text\d*$/.test(name)||['old_text','new_text','find_text','within_text'].includes(name))return'text';
- if(['number','num_digits','divisor','power','num_chars','start_num','instance_num','number_times','index_num','row_num','column_num','col_index_num','row_index_num','k','match_type','match_mode','search_mode','year','month','day','hour','minute','second','return_type','months','rows','columns','cols','height','width','start','step','sort_index','sort_order'].includes(name)||/^sort_order\d+$/.test(name))return'number';
+ if(['number','num_digits','divisor','power','num_chars','start_num','instance_num','number_times','index_num','row_num','column_num','col_index_num','row_index_num','k','match_type','match_mode','search_mode','year','month','day','hour','minute','second','return_type','months','rows','columns','cols','height','width','bottom','top','start','step','sort_index','sort_order'].includes(name)||/^sort_order\d+$/.test(name))return'number';
  return'value';
 }
 export function initialFunctionArgumentCount(name:string,existingCount=0):number{

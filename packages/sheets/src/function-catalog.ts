@@ -15,6 +15,10 @@ export interface FormulaFunctionInfo {
  readonly scope:FormulaFunctionScope;
 }
 const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctionScope?][]=[
+ ['NOW','date','','=NOW()','date-serial'],
+ ['TODAY','date','','=TODAY()','date-serial'],
+ ['RAND','math','','=RAND()'],
+ ['RANDBETWEEN','math','bottom, top','=RANDBETWEEN(1,100)'],
  ['INDIRECT','lookup','ref_text, [a1]','=INDIRECT("A1")'],
  ['OFFSET','lookup','reference, rows, cols, [height], [width]','=OFFSET(A1,1,0)'],
  ['SUM','math','number1, [number2], …','=SUM(A1:A10)'],
