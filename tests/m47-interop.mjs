@@ -28,4 +28,4 @@ for(const [i,[f]]of formulas.entries())sh.cells[(i+1)+':20']={value:{kind:'formu
 await writeFile(join(root,'legacy.xls'),writeLegacyXls(legacy));
 await writeFile(join(root,'legacy-formulas.json'),JSON.stringify(formulas));
 await writeFile(join(root,'biff8-ids.json'),JSON.stringify(Object.fromEntries(M47_NAMES.filter(n=>Object.hasOwn(BIFF8_FUNCTION_IDS,n)).map(n=>[n,BIFF8_FUNCTION_IDS[n]]))));
-assert.equal(availableFormulaFunctions().length,278);
+assert.ok(availableFormulaFunctions().length>=278);

@@ -42,7 +42,7 @@ function expect(v:ReturnType<typeof run>,expected:number|string,source:string){a
 for(const [source,expected]of cases)test('M47 '+source,()=>expect(run('='+source),expected,source));
 test('M47 every registered function has a real result case, metadata, native future mapping and picker',()=>{
  assert.deepEqual(M47_FUNCTIONS.map(f=>f.name).sort(),cases.map(([f])=>f.split('(')[0]).sort());
- assert.equal(availableFormulaFunctions().length,278);
+ assert.ok(availableFormulaFunctions().length>=278);
  for(const f of M47_FUNCTIONS){assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
  assert.deepEqual(functionArgumentFields('TEXTJOIN',3).map(f=>f.name),['delimiter','ignore_empty','text1']);assert.equal(functionArgumentFields('DCOUNT',3)[1]!.required,false);
  validateCatalogs();for(const locale of availableLocales())assert.ok(message(locale,'formulaCategoryDatabase'));

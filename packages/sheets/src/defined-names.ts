@@ -20,8 +20,12 @@ export function validateDefinedNameProfile(book:DefinedNameBook):void{
  if(!book.definedNames?.length)return;
  const sheets=new Set(book.sheets.map(s=>s.name.toUpperCase())),tables=new Set(book.sheets.flatMap(s=>s.tables?.flatMap(t=>t.name?[t.name.toUpperCase()]:[])??[]));
  for(const d of book.definedNames){
-  assert(!isSupportedFunction(d.name)&&!tables.has(d.name.toUpperCase()),'unsupported','Defined name conflicts with function or table');
+  assert(!tables.has(d.name.toUpperCase()),'unsupported','Defined name conflicts with table');
   const ast=parseFormula(d.source);
+  // Catalog expansion must not invalidate existing static named constants
+  // and rectangles. Bare names retain their scope; calls select the known
+  // builtin. Callable/compound collisions remain protected.
+  if(isSupportedFunction(d.name))assert(['number','string','boolean','error','reference','range'].includes(ast.kind)&&!['LET','LAMBDA'].includes(d.name.toUpperCase()),'unsupported','Ambiguous defined name conflicts with a builtin function');
   assert(formulaIsSupported(ast,visibleDefinedNames(book,d.sheetId)),'unsupported','Unsupported defined name formula');
   walkFormula(ast,n=>{
    if(n.kind==='reference')assert(n.sheet!==undefined&&sheets.has(n.sheet.toUpperCase())&&n.rowAbsolute&&n.columnAbsolute,'unsupported','Defined names require sheet-qualified absolute cell references');
@@ -70,6 +74,7 @@ function workbook(s:DocumentSnapshot){assert(s.document.kind==='sheets','invalid
 export function changeDefinedName(snapshot:DocumentSnapshot,previous:Pick<DefinedName,'name'|'sheetId'>|undefined,replacement:SheetDefinedName|undefined):DocumentCommand{
  const book=workbook(snapshot),defs=(book.definedNames??[]).map(d=>({...d})),oldKey=previous?definedNameKey(previous):undefined;
  const index=oldKey===undefined?-1:defs.findIndex(d=>definedNameKey(d)===oldKey);
+ if(replacement&&definedNameKey(replacement)!==oldKey)assert(!isSupportedFunction(replacement.name),'unsupported','New defined name conflicts with a builtin function');
  assert(!previous||index>=0,'conflict','Defined name changed');
  assert(previous||replacement,'invalid','Missing name change');
  if(replacement){if(index>=0)defs[index]=replacement;else defs.push(replacement);}else defs.splice(index,1);

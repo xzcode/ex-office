@@ -88,6 +88,7 @@ export function functionArgumentSchema(name:string):FunctionArgumentSchema|undef
 const optional=(name:string)=>name.startsWith('[');
 const clean=(name:string)=>name.replace(/[\[\]]/g,'');
 const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>={
+ ADDRESS:{abs_num:'1',a1:'TRUE'},FIXED:{decimals:'2',no_commas:'FALSE'},'TEXTBEFORE':{instance_num:'1',match_mode:'0',match_end:'0'},'TEXTAFTER':{instance_num:'1',match_mode:'0',match_end:'0'},YEARFRAC:{basis:'0'},ROMAN:{form:'0'},COMPLEX:{suffix:'"i"'},
  RATE:{fv:'0',type:'0',guess:'0.1'},DB:{month:'12'},DDB:{factor:'2'},XIRR:{guess:'0.1'},TEXTJOIN:{},'WORKDAY.INTL':{weekend:'1'},'NETWORKDAYS.INTL':{weekend:'1'},
  PMT:{fv:'0',type:'0'},PV:{fv:'0',type:'0'},FV:{pv:'0',type:'0'},NPER:{fv:'0',type:'0'},IPMT:{fv:'0',type:'0'},PPMT:{fv:'0',type:'0'},IRR:{guess:'0.1'},LOG:{base:'10'},WEEKNUM:{return_type:'1'},RANK:{order:'0'},'RANK.EQ':{order:'0'},'RANK.AVG':{order:'0'},
  TOCOL:{ignore:'0',scan_by_column:'FALSE'},TOROW:{ignore:'0',scan_by_column:'FALSE'},
@@ -98,16 +99,16 @@ const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>=
 function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(functionName==='LET'&&/^name\d+$/.test(name)||functionName==='LAMBDA'&&/^parameter\d+$/.test(name))return'name';
  if(name==='calculation'||name==='lambda')return'expression';
- if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule'].includes(name))return'range-array';
+ if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule','reference','coefficients','array_x','array_y'].includes(name))return'range-array';
  if(['rate','nper','pmt','pv','fv','per','cost','salvage','life','type','guess','places','order','quart','shift_amount','base','x_num','y_num','numerator','denominator','nominal_rate','effect_rate','npery','number_chosen'].includes(name))return'number';
- if(['scan_by_column','ignore_empty','cumulative','method'].includes(name))return'logical';
+ if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas'].includes(name))return'logical';
  if(name==='ignore'||name==='wrap_count'||/^(?:col|row)_num\d+$/.test(name))return'number';
  if(/(?:^|_)array\d*$/.test(name)||/range\d*$/.test(name)||name==='include')return'range-array';
  if(/^criteria\d*$/.test(name))return'criterion';
  if(name==='serial_number'||name==='start_date'||name==='end_date')return'date';
  if(/^logical|^value_if_true/.test(name)&&!name.startsWith('value_')||['range_lookup','by_col','exactly_once'].includes(name))return'logical';
  if(/^number\d+$/.test(name))return'number-range';
- if(name==='delimiter'||/text\d*$/.test(name)||['old_text','new_text','find_text','within_text'].includes(name))return'text';
+ if(['delimiter','format_text','from_unit','to_unit','suffix','sheet_text','date_text','time_text','unit','decimal_separator','group_separator','inumber','inumber1','inumber2'].includes(name)||/text\d*$/.test(name)||['old_text','new_text','find_text','within_text'].includes(name))return'text';
  if(['number','num_digits','divisor','power','num_chars','start_num','instance_num','number_times','index_num','row_num','column_num','col_index_num','row_index_num','k','match_type','match_mode','search_mode','year','month','day','hour','minute','second','return_type','months','rows','columns','start','step','sort_index','sort_order'].includes(name)||/^sort_order\d+$/.test(name))return'number';
  return'value';
 }

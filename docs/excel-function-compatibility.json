@@ -2,9 +2,10 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 278,
-    "withBiff8Id": 156,
-    "newM47": 79
+    "registered": 367,
+    "withBiff8Id": 197,
+    "newM47": 79,
+    "newM48": 89
   },
   "entries": [
     {
@@ -16,6 +17,7 @@
       "example": "=ABS(-10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 24,
@@ -30,6 +32,7 @@
       "example": "=ACOS(0.5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 99,
@@ -44,6 +47,7 @@
       "example": "=ACOSH(2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 233,
@@ -58,6 +62,7 @@
       "example": "=ACOT(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ACOT(1)"
@@ -71,9 +76,29 @@
       "example": "=ACOTH(2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ACOTH(2)"
+    },
+    {
+      "name": "ADDRESS",
+      "category": "lookup",
+      "parameters": [
+        "row_num",
+        "column_num",
+        "[abs_num]",
+        "[a1]",
+        "[sheet_text]"
+      ],
+      "example": "=ADDRESS(2,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 219,
+      "nativeExample": "=ADDRESS(2,3)"
     },
     {
       "name": "AND",
@@ -86,10 +111,40 @@
       "example": "=AND(A1>0,B1>0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 36,
       "nativeExample": "=AND(A1>0,B1>0)"
+    },
+    {
+      "name": "ARABIC",
+      "category": "math",
+      "parameters": [
+        "text"
+      ],
+      "example": "=ARABIC(\"MCMXCIX\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.ARABIC(\"MCMXCIX\")"
+    },
+    {
+      "name": "AREAS",
+      "category": "lookup",
+      "parameters": [
+        "reference"
+      ],
+      "example": "=AREAS(A1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 75,
+      "nativeExample": "=AREAS(A1:B5)"
     },
     {
       "name": "ASIN",
@@ -100,6 +155,7 @@
       "example": "=ASIN(0.5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 98,
@@ -114,6 +170,7 @@
       "example": "=ASINH(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 232,
@@ -128,6 +185,7 @@
       "example": "=ATAN(1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 18,
@@ -143,6 +201,7 @@
       "example": "=ATAN2(1,1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 97,
@@ -157,6 +216,7 @@
       "example": "=ATANH(0.5)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 234,
@@ -173,6 +233,7 @@
       "example": "=AVEDEV(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 269,
@@ -189,10 +250,28 @@
       "example": "=AVERAGE(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 5,
       "nativeExample": "=AVERAGE(A1:A10)"
+    },
+    {
+      "name": "AVERAGEA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=AVERAGEA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 361,
+      "nativeExample": "=AVERAGEA(A1:A5)"
     },
     {
       "name": "AVERAGEIF",
@@ -205,6 +284,7 @@
       "example": "=AVERAGEIF(A1:A10,\">0\",B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=AVERAGEIF(A1:A10,\">0\",B1:B10)"
@@ -223,6 +303,7 @@
       "example": "=AVERAGEIFS(B1:B10,A1:A10,\">0\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=AVERAGEIFS(B1:B10,A1:A10,\">0\")"
@@ -236,6 +317,7 @@
       "example": "=BIN2DEC(\"1010\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=BIN2DEC(\"1010\")"
@@ -250,6 +332,7 @@
       "example": "=BIN2HEX(\"1010\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=BIN2HEX(\"1010\",4)"
@@ -264,9 +347,61 @@
       "example": "=BIN2OCT(\"1010\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=BIN2OCT(\"1010\",4)"
+    },
+    {
+      "name": "BINOM.DIST",
+      "category": "statistical",
+      "parameters": [
+        "number_s",
+        "trials",
+        "probability_s",
+        "cumulative"
+      ],
+      "example": "=BINOM.DIST(2,4,0.5,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.BINOM.DIST(2,4,0.5,TRUE)"
+    },
+    {
+      "name": "BINOM.INV",
+      "category": "statistical",
+      "parameters": [
+        "trials",
+        "probability_s",
+        "alpha"
+      ],
+      "example": "=BINOM.INV(10,0.5,0.5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.BINOM.INV(10,0.5,0.5)"
+    },
+    {
+      "name": "BINOMDIST",
+      "category": "statistical",
+      "parameters": [
+        "number_s",
+        "trials",
+        "probability_s",
+        "cumulative"
+      ],
+      "example": "=BINOMDIST(2,4,0.5,FALSE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 273,
+      "nativeExample": "=BINOMDIST(2,4,0.5,FALSE)"
     },
     {
       "name": "BITAND",
@@ -278,6 +413,7 @@
       "example": "=BITAND(6,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BITAND(6,2)"
@@ -292,6 +428,7 @@
       "example": "=BITLSHIFT(6,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BITLSHIFT(6,2)"
@@ -306,6 +443,7 @@
       "example": "=BITOR(6,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BITOR(6,2)"
@@ -320,6 +458,7 @@
       "example": "=BITRSHIFT(6,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BITRSHIFT(6,2)"
@@ -334,6 +473,7 @@
       "example": "=BITXOR(6,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BITXOR(6,2)"
@@ -348,6 +488,7 @@
       "example": "=BYCOL(A1:C3,LAMBDA(items,MAX(items)))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BYCOL(A1:C3,_xlfn.LAMBDA(_xlpm.items,MAX(_xlpm.items)))"
@@ -362,6 +503,7 @@
       "example": "=BYROW(A1:C3,LAMBDA(items,SUM(items)))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.BYROW(A1:C3,_xlfn.LAMBDA(_xlpm.items,SUM(_xlpm.items)))"
@@ -376,6 +518,7 @@
       "example": "=CEILING(7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 288,
@@ -392,6 +535,7 @@
       "example": "=CEILING.MATH(-7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CEILING.MATH(-7,2)"
@@ -406,6 +550,7 @@
       "example": "=CEILING.PRECISE(-7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CEILING.PRECISE(-7,2)"
@@ -419,6 +564,7 @@
       "example": "=CHAR(65)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 111,
@@ -436,6 +582,7 @@
       "example": "=CHOOSE(2,\"A\",\"B\",\"C\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 100,
@@ -453,6 +600,7 @@
       "example": "=CHOOSECOLS(A1:C10,3,1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CHOOSECOLS(A1:C10,3,1)"
@@ -469,6 +617,7 @@
       "example": "=CHOOSEROWS(A1:C10,1,-1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CHOOSEROWS(A1:C10,1,-1)"
@@ -482,6 +631,7 @@
       "example": "=CLEAN(\"a\"&CHAR(9)&\"b\")",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 162,
@@ -496,10 +646,41 @@
       "example": "=CODE(\"ABC\")",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 121,
       "nativeExample": "=CODE(\"ABC\")"
+    },
+    {
+      "name": "COLUMN",
+      "category": "lookup",
+      "parameters": [
+        "[reference]"
+      ],
+      "example": "=COLUMN(C1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 9,
+      "nativeExample": "=COLUMN(C1)"
+    },
+    {
+      "name": "COLUMNS",
+      "category": "lookup",
+      "parameters": [
+        "array"
+      ],
+      "example": "=COLUMNS(A1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 77,
+      "nativeExample": "=COLUMNS(A1:B5)"
     },
     {
       "name": "COMBIN",
@@ -511,6 +692,7 @@
       "example": "=COMBIN(5,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 276,
@@ -526,9 +708,26 @@
       "example": "=COMBINA(4,3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.COMBINA(4,3)"
+    },
+    {
+      "name": "COMPLEX",
+      "category": "engineering",
+      "parameters": [
+        "real_num",
+        "i_num",
+        "[suffix]"
+      ],
+      "example": "=COMPLEX(3,4)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=COMPLEX(3,4)"
     },
     {
       "name": "CONCAT",
@@ -541,6 +740,7 @@
       "example": "=CONCAT(A1:B3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CONCAT(A1:B3)"
@@ -556,10 +756,60 @@
       "example": "=CONCATENATE(A1,\" \",B1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 336,
       "nativeExample": "=CONCATENATE(A1,\" \",B1)"
+    },
+    {
+      "name": "CONFIDENCE",
+      "category": "statistical",
+      "parameters": [
+        "alpha",
+        "standard_dev",
+        "size"
+      ],
+      "example": "=CONFIDENCE(0.05,2,100)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 277,
+      "nativeExample": "=CONFIDENCE(0.05,2,100)"
+    },
+    {
+      "name": "CONFIDENCE.NORM",
+      "category": "statistical",
+      "parameters": [
+        "alpha",
+        "standard_dev",
+        "size"
+      ],
+      "example": "=CONFIDENCE.NORM(0.05,2,100)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.CONFIDENCE.NORM(0.05,2,100)"
+    },
+    {
+      "name": "CONVERT",
+      "category": "engineering",
+      "parameters": [
+        "number",
+        "from_unit",
+        "to_unit"
+      ],
+      "example": "=CONVERT(1,\"km\",\"m\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=CONVERT(1,\"km\",\"m\")"
     },
     {
       "name": "CORREL",
@@ -571,6 +821,7 @@
       "example": "=CORREL(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 307,
@@ -585,6 +836,7 @@
       "example": "=COS(PI()/3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 16,
@@ -599,6 +851,7 @@
       "example": "=COSH(1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 230,
@@ -613,6 +866,7 @@
       "example": "=COT(PI()/4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.COT(PI()/4)"
@@ -626,6 +880,7 @@
       "example": "=COTH(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.COTH(1)"
@@ -641,6 +896,7 @@
       "example": "=COUNT(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 0,
@@ -657,6 +913,7 @@
       "example": "=COUNTA(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 169,
@@ -671,6 +928,7 @@
       "example": "=COUNTBLANK(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 347,
@@ -686,6 +944,7 @@
       "example": "=COUNTIF(A1:A10,\">0\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 346,
@@ -704,6 +963,7 @@
       "example": "=COUNTIFS(A1:A10,\">0\",B1:B10,\"Yes\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=COUNTIFS(A1:A10,\">0\",B1:B10,\"Yes\")"
@@ -718,6 +978,7 @@
       "example": "=COVAR(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 308,
@@ -733,6 +994,7 @@
       "example": "=COVARIANCE.P(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.COVARIANCE.P(A1:A10,B1:B10)"
@@ -747,9 +1009,27 @@
       "example": "=COVARIANCE.S(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.COVARIANCE.S(A1:A10,B1:B10)"
+    },
+    {
+      "name": "CRITBINOM",
+      "category": "statistical",
+      "parameters": [
+        "trials",
+        "probability_s",
+        "alpha"
+      ],
+      "example": "=CRITBINOM(10,0.5,0.5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 278,
+      "nativeExample": "=CRITBINOM(10,0.5,0.5)"
     },
     {
       "name": "CSC",
@@ -760,6 +1040,7 @@
       "example": "=CSC(PI()/2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CSC(PI()/2)"
@@ -773,9 +1054,48 @@
       "example": "=CSCH(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CSCH(1)"
+    },
+    {
+      "name": "CUMIPMT",
+      "category": "financial",
+      "parameters": [
+        "rate",
+        "nper",
+        "pv",
+        "start_period",
+        "end_period",
+        "type"
+      ],
+      "example": "=CUMIPMT(0.1,2,100,1,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=CUMIPMT(0.1,2,100,1,2,0)"
+    },
+    {
+      "name": "CUMPRINC",
+      "category": "financial",
+      "parameters": [
+        "rate",
+        "nper",
+        "pv",
+        "start_period",
+        "end_period",
+        "type"
+      ],
+      "example": "=CUMPRINC(0.1,2,100,1,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=CUMPRINC(0.1,2,100,1,2,0)"
     },
     {
       "name": "DATE",
@@ -788,10 +1108,43 @@
       "example": "=DATE(2026,12,23)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 65,
       "nativeExample": "=DATE(2026,12,23)"
+    },
+    {
+      "name": "DATEDIF",
+      "category": "date",
+      "parameters": [
+        "start_date",
+        "end_date",
+        "unit"
+      ],
+      "example": "=DATEDIF(DATE(2020,1,1),DATE(2024,1,1),\"Y\")",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 351,
+      "nativeExample": "=DATEDIF(DATE(2020,1,1),DATE(2024,1,1),\"Y\")"
+    },
+    {
+      "name": "DATEVALUE",
+      "category": "date",
+      "parameters": [
+        "date_text"
+      ],
+      "example": "=DATEVALUE(\"2024-01-01\")",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 140,
+      "nativeExample": "=DATEVALUE(\"2024-01-01\")"
     },
     {
       "name": "DAVERAGE",
@@ -804,6 +1157,7 @@
       "example": "=DAVERAGE(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 42,
@@ -818,6 +1172,7 @@
       "example": "=DAY(DATE(2026,12,23))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 67,
@@ -833,6 +1188,7 @@
       "example": "=DAYS(DATE(2026,12,23),DATE(2026,12,1))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.DAYS(DATE(2026,12,23),DATE(2026,12,1))"
@@ -848,6 +1204,7 @@
       "example": "=DAYS360(DATE(2024,1,1),DATE(2024,2,1))",
       "scope": "date-serial",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 220,
@@ -866,6 +1223,7 @@
       "example": "=DB(1000,100,5,1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 247,
@@ -882,6 +1240,7 @@
       "example": "=DCOUNT(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 40,
@@ -898,6 +1257,7 @@
       "example": "=DCOUNTA(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 199,
@@ -916,6 +1276,7 @@
       "example": "=DDB(1000,100,5,1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 144,
@@ -931,6 +1292,7 @@
       "example": "=DEC2BIN(10,4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=DEC2BIN(10,4)"
@@ -945,6 +1307,7 @@
       "example": "=DEC2HEX(10,4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=DEC2HEX(10,4)"
@@ -959,6 +1322,7 @@
       "example": "=DEC2OCT(10,4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=DEC2OCT(10,4)"
@@ -972,6 +1336,7 @@
       "example": "=DEGREES(PI())",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 343,
@@ -987,6 +1352,7 @@
       "example": "=DELTA(3,3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=DELTA(3,3)"
@@ -1002,6 +1368,7 @@
       "example": "=DEVSQ(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 318,
@@ -1018,6 +1385,7 @@
       "example": "=DGET(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 235,
@@ -1034,6 +1402,7 @@
       "example": "=DMAX(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 44,
@@ -1050,10 +1419,41 @@
       "example": "=DMIN(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 43,
       "nativeExample": "=DMIN(A1:C10,\"Amount\",E1:E2)"
+    },
+    {
+      "name": "DOLLARDE",
+      "category": "financial",
+      "parameters": [
+        "fractional_dollar",
+        "fraction"
+      ],
+      "example": "=DOLLARDE(1.02,16)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=DOLLARDE(1.02,16)"
+    },
+    {
+      "name": "DOLLARFR",
+      "category": "financial",
+      "parameters": [
+        "decimal_dollar",
+        "fraction"
+      ],
+      "example": "=DOLLARFR(1.125,16)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=DOLLARFR(1.125,16)"
     },
     {
       "name": "DPRODUCT",
@@ -1066,6 +1466,7 @@
       "example": "=DPRODUCT(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 189,
@@ -1082,6 +1483,7 @@
       "example": "=DROP(A1:C10,1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.DROP(A1:C10,1)"
@@ -1097,6 +1499,7 @@
       "example": "=DSTDEV(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 45,
@@ -1113,6 +1516,7 @@
       "example": "=DSTDEVP(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 195,
@@ -1129,6 +1533,7 @@
       "example": "=DSUM(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 41,
@@ -1145,6 +1550,7 @@
       "example": "=DVAR(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 47,
@@ -1161,6 +1567,7 @@
       "example": "=DVARP(A1:C10,\"Amount\",E1:E2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 196,
@@ -1176,6 +1583,7 @@
       "example": "=EDATE(DATE(2026,12,23),1)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=EDATE(DATE(2026,12,23),1)"
@@ -1190,6 +1598,7 @@
       "example": "=EFFECT(6%,12)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=EFFECT(6%,12)"
@@ -1204,6 +1613,7 @@
       "example": "=EOMONTH(DATE(2026,12,23),0)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=EOMONTH(DATE(2026,12,23),0)"
@@ -1218,6 +1628,7 @@
       "example": "=ERF(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=ERF(1)"
@@ -1231,6 +1642,7 @@
       "example": "=ERF.PRECISE(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ERF.PRECISE(1)"
@@ -1244,6 +1656,7 @@
       "example": "=ERFC(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=ERFC(1)"
@@ -1257,6 +1670,7 @@
       "example": "=ERFC.PRECISE(1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ERFC.PRECISE(1)"
@@ -1270,6 +1684,7 @@
       "example": "=ERROR.TYPE(1/0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 261,
@@ -1284,6 +1699,7 @@
       "example": "=EVEN(-3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 279,
@@ -1299,6 +1715,7 @@
       "example": "=EXACT(A1,B1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 117,
@@ -1313,6 +1730,7 @@
       "example": "=EXP(1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 21,
@@ -1330,9 +1748,43 @@
       "example": "=EXPAND(A1:B2,3,3,0)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.EXPAND(A1:B2,3,3,0)"
+    },
+    {
+      "name": "EXPON.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "lambda",
+        "cumulative"
+      ],
+      "example": "=EXPON.DIST(2,0.5,FALSE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.EXPON.DIST(2,0.5,FALSE)"
+    },
+    {
+      "name": "EXPONDIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "lambda",
+        "cumulative"
+      ],
+      "example": "=EXPONDIST(2,0.5,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 280,
+      "nativeExample": "=EXPONDIST(2,0.5,TRUE)"
     },
     {
       "name": "FACT",
@@ -1343,6 +1795,7 @@
       "example": "=FACT(5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 184,
@@ -1357,6 +1810,7 @@
       "example": "=FACTDOUBLE(7)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=FACTDOUBLE(7)"
@@ -1368,6 +1822,7 @@
       "example": "=FALSE()",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 35,
@@ -1384,6 +1839,7 @@
       "example": "=FILTER(A1:C10,B1:B10>0,\"\")",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn._xlws.FILTER(A1:C10,B1:B10>0,\"\")"
@@ -1399,10 +1855,58 @@
       "example": "=FIND(\"x\",\"Excel\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 124,
       "nativeExample": "=FIND(\"x\",\"Excel\")"
+    },
+    {
+      "name": "FISHER",
+      "category": "statistical",
+      "parameters": [
+        "x"
+      ],
+      "example": "=FISHER(0.5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 283,
+      "nativeExample": "=FISHER(0.5)"
+    },
+    {
+      "name": "FISHERINV",
+      "category": "statistical",
+      "parameters": [
+        "y"
+      ],
+      "example": "=FISHERINV(0.5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 284,
+      "nativeExample": "=FISHERINV(0.5)"
+    },
+    {
+      "name": "FIXED",
+      "category": "text",
+      "parameters": [
+        "number",
+        "[decimals]",
+        "[no_commas]"
+      ],
+      "example": "=FIXED(1234.567,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 14,
+      "nativeExample": "=FIXED(1234.567,2)"
     },
     {
       "name": "FLOOR",
@@ -1414,6 +1918,7 @@
       "example": "=FLOOR(7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 285,
@@ -1430,6 +1935,7 @@
       "example": "=FLOOR.MATH(-7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.FLOOR.MATH(-7,2)"
@@ -1444,6 +1950,7 @@
       "example": "=FLOOR.PRECISE(-7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.FLOOR.PRECISE(-7,2)"
@@ -1459,6 +1966,7 @@
       "example": "=FORECAST(11,A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 309,
@@ -1475,6 +1983,7 @@
       "example": "=FORECAST.LINEAR(11,A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.FORECAST.LINEAR(11,A1:A10,B1:B10)"
@@ -1492,6 +2001,7 @@
       "example": "=FV(5%,10,-100)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 57,
@@ -1507,9 +2017,53 @@
       "example": "=FVSCHEDULE(100,{0.1;0.2})",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=FVSCHEDULE(100,{0.1;0.2})"
+    },
+    {
+      "name": "GAMMA",
+      "category": "statistical",
+      "parameters": [
+        "number"
+      ],
+      "example": "=GAMMA(5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.GAMMA(5)"
+    },
+    {
+      "name": "GAMMALN",
+      "category": "statistical",
+      "parameters": [
+        "x"
+      ],
+      "example": "=GAMMALN(5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 271,
+      "nativeExample": "=GAMMALN(5)"
+    },
+    {
+      "name": "GAMMALN.PRECISE",
+      "category": "statistical",
+      "parameters": [
+        "x"
+      ],
+      "example": "=GAMMALN.PRECISE(5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.GAMMALN.PRECISE(5)"
     },
     {
       "name": "GCD",
@@ -1522,6 +2076,7 @@
       "example": "=GCD(24,36)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=GCD(24,36)"
@@ -1537,6 +2092,7 @@
       "example": "=GEOMEAN(A1:A3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 319,
@@ -1552,6 +2108,7 @@
       "example": "=GESTEP(3,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=GESTEP(3,2)"
@@ -1567,6 +2124,7 @@
       "example": "=HARMEAN(A1:A3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 320,
@@ -1582,6 +2140,7 @@
       "example": "=HEX2BIN(\"A\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=HEX2BIN(\"A\",4)"
@@ -1595,6 +2154,7 @@
       "example": "=HEX2DEC(\"A\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=HEX2DEC(\"A\")"
@@ -1609,6 +2169,7 @@
       "example": "=HEX2OCT(\"A\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=HEX2OCT(\"A\",4)"
@@ -1625,6 +2186,7 @@
       "example": "=HLOOKUP(A1,B1:K3,2,FALSE)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 101,
@@ -1639,6 +2201,7 @@
       "example": "=HOUR(TIME(9,30,0))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 71,
@@ -1655,9 +2218,46 @@
       "example": "=HSTACK(A1:A3,C1:C3)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.HSTACK(A1:A3,C1:C3)"
+    },
+    {
+      "name": "HYPGEOM.DIST",
+      "category": "statistical",
+      "parameters": [
+        "sample_s",
+        "number_sample",
+        "population_s",
+        "number_pop",
+        "cumulative"
+      ],
+      "example": "=HYPGEOM.DIST(1,2,3,5,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.HYPGEOM.DIST(1,2,3,5,TRUE)"
+    },
+    {
+      "name": "HYPGEOMDIST",
+      "category": "statistical",
+      "parameters": [
+        "sample_s",
+        "number_sample",
+        "population_s",
+        "number_pop"
+      ],
+      "example": "=HYPGEOMDIST(1,2,3,5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 289,
+      "nativeExample": "=HYPGEOMDIST(1,2,3,5)"
     },
     {
       "name": "IF",
@@ -1670,6 +2270,7 @@
       "example": "=IF(A1>0,\"Yes\",\"No\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 1,
@@ -1685,6 +2286,7 @@
       "example": "=IFERROR(A1/B1,0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=IFERROR(A1/B1,0)"
@@ -1699,6 +2301,7 @@
       "example": "=IFNA(MATCH(A1,B1:B10,0),0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.IFNA(MATCH(A1,B1:B10,0),0)"
@@ -1716,9 +2319,297 @@
       "example": "=IFS(A1>10,\"A\",TRUE,\"B\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.IFS(A1>10,\"A\",TRUE,\"B\")"
+    },
+    {
+      "name": "IMABS",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMABS(\"3+4i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMABS(\"3+4i\")"
+    },
+    {
+      "name": "IMAGINARY",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMAGINARY(\"3+4i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMAGINARY(\"3+4i\")"
+    },
+    {
+      "name": "IMARGUMENT",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMARGUMENT(\"1+i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMARGUMENT(\"1+i\")"
+    },
+    {
+      "name": "IMCONJUGATE",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMCONJUGATE(\"3+4i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMCONJUGATE(\"3+4i\")"
+    },
+    {
+      "name": "IMCOS",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMCOS(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMCOS(\"0\")"
+    },
+    {
+      "name": "IMCOSH",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMCOSH(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.IMCOSH(\"0\")"
+    },
+    {
+      "name": "IMDIV",
+      "category": "engineering",
+      "parameters": [
+        "inumber1",
+        "inumber2"
+      ],
+      "example": "=IMDIV(\"4+2i\",\"2\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMDIV(\"4+2i\",\"2\")"
+    },
+    {
+      "name": "IMEXP",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMEXP(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMEXP(\"0\")"
+    },
+    {
+      "name": "IMLN",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMLN(\"1\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMLN(\"1\")"
+    },
+    {
+      "name": "IMLOG10",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMLOG10(\"100\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMLOG10(\"100\")"
+    },
+    {
+      "name": "IMLOG2",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMLOG2(\"8\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMLOG2(\"8\")"
+    },
+    {
+      "name": "IMPOWER",
+      "category": "engineering",
+      "parameters": [
+        "inumber",
+        "number"
+      ],
+      "example": "=IMPOWER(\"1+i\",2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMPOWER(\"1+i\",2)"
+    },
+    {
+      "name": "IMPRODUCT",
+      "category": "engineering",
+      "parameters": [
+        "inumber1",
+        "[inumber2]",
+        "…"
+      ],
+      "example": "=IMPRODUCT(\"1+i\",\"1-i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMPRODUCT(\"1+i\",\"1-i\")"
+    },
+    {
+      "name": "IMREAL",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMREAL(\"3+4i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMREAL(\"3+4i\")"
+    },
+    {
+      "name": "IMSIN",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMSIN(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMSIN(\"0\")"
+    },
+    {
+      "name": "IMSINH",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMSINH(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.IMSINH(\"0\")"
+    },
+    {
+      "name": "IMSQRT",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMSQRT(\"-4\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMSQRT(\"-4\")"
+    },
+    {
+      "name": "IMSUB",
+      "category": "engineering",
+      "parameters": [
+        "inumber1",
+        "inumber2"
+      ],
+      "example": "=IMSUB(\"3+4i\",\"1+i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMSUB(\"3+4i\",\"1+i\")"
+    },
+    {
+      "name": "IMSUM",
+      "category": "engineering",
+      "parameters": [
+        "inumber1",
+        "[inumber2]",
+        "…"
+      ],
+      "example": "=IMSUM(\"1+i\",\"2+3i\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=IMSUM(\"1+i\",\"2+3i\")"
+    },
+    {
+      "name": "IMTAN",
+      "category": "engineering",
+      "parameters": [
+        "inumber"
+      ],
+      "example": "=IMTAN(\"0\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.IMTAN(\"0\")"
     },
     {
       "name": "INDEX",
@@ -1731,6 +2622,7 @@
       "example": "=INDEX(A1:C10,2,3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 29,
@@ -1745,6 +2637,7 @@
       "example": "=INT(-3.2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 25,
@@ -1760,6 +2653,7 @@
       "example": "=INTERCEPT(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 311,
@@ -1779,6 +2673,7 @@
       "example": "=IPMT(5%/12,1,60,10000)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 167,
@@ -1794,6 +2689,7 @@
       "example": "=IRR(A1:A5,10%)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 62,
@@ -1808,6 +2704,7 @@
       "example": "=ISBLANK(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 129,
@@ -1822,6 +2719,7 @@
       "example": "=ISERR(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 126,
@@ -1836,6 +2734,7 @@
       "example": "=ISERROR(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 3,
@@ -1850,9 +2749,24 @@
       "example": "=ISEVEN(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=ISEVEN(A1)"
+    },
+    {
+      "name": "ISFORMULA",
+      "category": "information",
+      "parameters": [
+        "reference"
+      ],
+      "example": "=ISFORMULA(A1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.ISFORMULA(A1)"
     },
     {
       "name": "ISLOGICAL",
@@ -1863,6 +2777,7 @@
       "example": "=ISLOGICAL(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 198,
@@ -1877,6 +2792,7 @@
       "example": "=ISNA(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 2,
@@ -1891,6 +2807,7 @@
       "example": "=ISNONTEXT(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 190,
@@ -1905,6 +2822,7 @@
       "example": "=ISNUMBER(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 128,
@@ -1920,6 +2838,7 @@
       "example": "=ISO.CEILING(-7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ISO.CEILING(-7,2)"
@@ -1933,6 +2852,7 @@
       "example": "=ISODD(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=ISODD(A1)"
@@ -1946,6 +2866,7 @@
       "example": "=ISOWEEKNUM(DATE(2026,12,23))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.ISOWEEKNUM(DATE(2026,12,23))"
@@ -1962,10 +2883,26 @@
       "example": "=ISPMT(0.1,0,5,100)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 350,
       "nativeExample": "=ISPMT(0.1,0,5,100)"
+    },
+    {
+      "name": "ISREF",
+      "category": "information",
+      "parameters": [
+        "value"
+      ],
+      "example": "=ISREF(A1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 105,
+      "nativeExample": "=ISREF(A1)"
     },
     {
       "name": "ISTEXT",
@@ -1976,6 +2913,7 @@
       "example": "=ISTEXT(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 127,
@@ -1992,6 +2930,7 @@
       "example": "=KURT(A1:A4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 322,
@@ -2008,6 +2947,7 @@
       "example": "=LAMBDA(amount,amount*2)(5)",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.LAMBDA(_xlpm.amount,_xlpm.amount*2)(5)"
@@ -2022,6 +2962,7 @@
       "example": "=LARGE(A1:A10,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 325,
@@ -2038,6 +2979,7 @@
       "example": "=LCM(4,6)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=LCM(4,6)"
@@ -2052,6 +2994,7 @@
       "example": "=LEFT(\"Excel\",2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 115,
@@ -2066,6 +3009,7 @@
       "example": "=LEN(\"Excel\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 32,
@@ -2083,6 +3027,7 @@
       "example": "=LET(total,SUM(A1:A10),total*2)",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.LET(_xlpm.total,SUM(A1:A10),_xlpm.total*2)"
@@ -2096,6 +3041,7 @@
       "example": "=LN(10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 22,
@@ -2111,6 +3057,7 @@
       "example": "=LOG(8,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 109,
@@ -2125,10 +3072,78 @@
       "example": "=LOG10(100)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 23,
       "nativeExample": "=LOG10(100)"
+    },
+    {
+      "name": "LOGINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "mean",
+        "standard_dev"
+      ],
+      "example": "=LOGINV(0.5,0,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 291,
+      "nativeExample": "=LOGINV(0.5,0,1)"
+    },
+    {
+      "name": "LOGNORM.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "mean",
+        "standard_dev",
+        "cumulative"
+      ],
+      "example": "=LOGNORM.DIST(1,0,1,FALSE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.LOGNORM.DIST(1,0,1,FALSE)"
+    },
+    {
+      "name": "LOGNORM.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "mean",
+        "standard_dev"
+      ],
+      "example": "=LOGNORM.INV(0.5,0,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.LOGNORM.INV(0.5,0,1)"
+    },
+    {
+      "name": "LOGNORMDIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "mean",
+        "standard_dev"
+      ],
+      "example": "=LOGNORMDIST(1,0,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 290,
+      "nativeExample": "=LOGNORMDIST(1,0,1)"
     },
     {
       "name": "LOWER",
@@ -2139,6 +3154,7 @@
       "example": "=LOWER(\"TEXT\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 112,
@@ -2155,6 +3171,7 @@
       "example": "=MAKEARRAY(3,3,LAMBDA(rr,cc,rr*cc))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.MAKEARRAY(3,3,_xlfn.LAMBDA(_xlpm.rr,_xlpm.cc,_xlpm.rr*_xlpm.cc))"
@@ -2171,6 +3188,7 @@
       "example": "=MAP(A1:A3,LAMBDA(x,x*2))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2))"
@@ -2186,6 +3204,7 @@
       "example": "=MATCH(A1,B1:B10,0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 64,
@@ -2202,10 +3221,28 @@
       "example": "=MAX(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 7,
       "nativeExample": "=MAX(A1:A10)"
+    },
+    {
+      "name": "MAXA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=MAXA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 362,
+      "nativeExample": "=MAXA(A1:A5)"
     },
     {
       "name": "MAXIFS",
@@ -2221,6 +3258,7 @@
       "example": "=MAXIFS(B1:B10,A1:A10,\">0\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.MAXIFS(B1:B10,A1:A10,\">0\")"
@@ -2236,6 +3274,7 @@
       "example": "=MEDIAN(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 227,
@@ -2252,6 +3291,7 @@
       "example": "=MID(\"Excel\",2,3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 31,
@@ -2268,10 +3308,28 @@
       "example": "=MIN(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 6,
       "nativeExample": "=MIN(A1:A10)"
+    },
+    {
+      "name": "MINA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=MINA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 363,
+      "nativeExample": "=MINA(A1:A5)"
     },
     {
       "name": "MINIFS",
@@ -2287,6 +3345,7 @@
       "example": "=MINIFS(B1:B10,A1:A10,\">0\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.MINIFS(B1:B10,A1:A10,\">0\")"
@@ -2300,6 +3359,7 @@
       "example": "=MINUTE(TIME(9,30,0))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 72,
@@ -2316,6 +3376,7 @@
       "example": "=MIRR({-100;0;121},0.1,0.1)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 61,
@@ -2331,6 +3392,7 @@
       "example": "=MOD(7,3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 39,
@@ -2347,6 +3409,7 @@
       "example": "=MODE(A1:A4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 330,
@@ -2363,6 +3426,7 @@
       "example": "=MODE.SNGL(A1:A4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.MODE.SNGL(A1:A4)"
@@ -2376,6 +3440,7 @@
       "example": "=MONTH(DATE(2026,12,23))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 68,
@@ -2391,9 +3456,26 @@
       "example": "=MROUND(7,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=MROUND(7,2)"
+    },
+    {
+      "name": "MULTINOMIAL",
+      "category": "math",
+      "parameters": [
+        "number1",
+        "[number2]",
+        "…"
+      ],
+      "example": "=MULTINOMIAL(2,3,4)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=MULTINOMIAL(2,3,4)"
     },
     {
       "name": "N",
@@ -2404,6 +3486,7 @@
       "example": "=N(TRUE)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 131,
@@ -2416,10 +3499,45 @@
       "example": "=NA()",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 10,
       "nativeExample": "=NA()"
+    },
+    {
+      "name": "NEGBINOM.DIST",
+      "category": "statistical",
+      "parameters": [
+        "number_f",
+        "number_s",
+        "probability_s",
+        "cumulative"
+      ],
+      "example": "=NEGBINOM.DIST(2,3,0.5,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.NEGBINOM.DIST(2,3,0.5,TRUE)"
+    },
+    {
+      "name": "NEGBINOMDIST",
+      "category": "statistical",
+      "parameters": [
+        "number_f",
+        "number_s",
+        "probability_s"
+      ],
+      "example": "=NEGBINOMDIST(2,3,0.5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 292,
+      "nativeExample": "=NEGBINOMDIST(2,3,0.5)"
     },
     {
       "name": "NETWORKDAYS",
@@ -2432,6 +3550,7 @@
       "example": "=NETWORKDAYS(DATE(2026,12,1),DATE(2026,12,31),A1:A3)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=NETWORKDAYS(DATE(2026,12,1),DATE(2026,12,31),A1:A3)"
@@ -2448,6 +3567,7 @@
       "example": "=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,7),11)",
       "scope": "date-serial",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,7),11)"
@@ -2462,6 +3582,7 @@
       "example": "=NOMINAL(6%,12)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=NOMINAL(6%,12)"
@@ -2478,6 +3599,7 @@
       "example": "=NORM.DIST(0,0,1,TRUE)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.NORM.DIST(0,0,1,TRUE)"
@@ -2493,6 +3615,7 @@
       "example": "=NORM.INV(0.5,10,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.NORM.INV(0.5,10,2)"
@@ -2507,6 +3630,7 @@
       "example": "=NORM.S.DIST(0,FALSE)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.NORM.S.DIST(0,FALSE)"
@@ -2520,6 +3644,7 @@
       "example": "=NORM.S.INV(0.975)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.NORM.S.INV(0.975)"
@@ -2536,6 +3661,7 @@
       "example": "=NORMDIST(0,0,1,TRUE)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 293,
@@ -2552,6 +3678,7 @@
       "example": "=NORMINV(0.5,10,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 295,
@@ -2566,6 +3693,7 @@
       "example": "=NORMSDIST(0)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 294,
@@ -2580,6 +3708,7 @@
       "example": "=NORMSINV(0.5)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 296,
@@ -2594,6 +3723,7 @@
       "example": "=NOT(A1>0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 38,
@@ -2612,6 +3742,7 @@
       "example": "=NPER(5%,-100,500)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 58,
@@ -2629,10 +3760,27 @@
       "example": "=NPV(10%,A1:A5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 11,
       "nativeExample": "=NPV(10%,A1:A5)"
+    },
+    {
+      "name": "NUMBERVALUE",
+      "category": "text",
+      "parameters": [
+        "text",
+        "[decimal_separator]",
+        "[group_separator]"
+      ],
+      "example": "=NUMBERVALUE(\"2.500,27\",\",\",\".\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.NUMBERVALUE(\"2.500,27\",\",\",\".\")"
     },
     {
       "name": "OCT2BIN",
@@ -2644,6 +3792,7 @@
       "example": "=OCT2BIN(\"12\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=OCT2BIN(\"12\",4)"
@@ -2657,6 +3806,7 @@
       "example": "=OCT2DEC(\"12\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=OCT2DEC(\"12\")"
@@ -2671,6 +3821,7 @@
       "example": "=OCT2HEX(\"12\",4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=OCT2HEX(\"12\",4)"
@@ -2684,6 +3835,7 @@
       "example": "=ODD(-4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 298,
@@ -2700,6 +3852,7 @@
       "example": "=OR(A1>0,B1>0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 37,
@@ -2716,6 +3869,7 @@
       "example": "=PDURATION(0.1,100,121)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.PDURATION(0.1,100,121)"
@@ -2730,6 +3884,7 @@
       "example": "=PEARSON(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 312,
@@ -2745,6 +3900,7 @@
       "example": "=PERCENTILE(A1:A10,0.5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 328,
@@ -2760,6 +3916,7 @@
       "example": "=PERCENTILE.EXC(A1:A10,0.5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.PERCENTILE.EXC(A1:A10,0.5)"
@@ -2774,9 +3931,41 @@
       "example": "=PERCENTILE.INC(A1:A10,0.5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.PERCENTILE.INC(A1:A10,0.5)"
+    },
+    {
+      "name": "PERMUT",
+      "category": "math",
+      "parameters": [
+        "number",
+        "number_chosen"
+      ],
+      "example": "=PERMUT(5,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 299,
+      "nativeExample": "=PERMUT(5,2)"
+    },
+    {
+      "name": "PERMUTATIONA",
+      "category": "math",
+      "parameters": [
+        "number",
+        "number_chosen"
+      ],
+      "example": "=PERMUTATIONA(5,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.PERMUTATIONA(5,2)"
     },
     {
       "name": "PI",
@@ -2785,6 +3974,7 @@
       "example": "=PI()",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 19,
@@ -2803,10 +3993,44 @@
       "example": "=PMT(5%/12,60,10000)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 59,
       "nativeExample": "=PMT(5%/12,60,10000)"
+    },
+    {
+      "name": "POISSON",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "mean",
+        "cumulative"
+      ],
+      "example": "=POISSON(3,2,FALSE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 300,
+      "nativeExample": "=POISSON(3,2,FALSE)"
+    },
+    {
+      "name": "POISSON.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "mean",
+        "cumulative"
+      ],
+      "example": "=POISSON.DIST(3,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.POISSON.DIST(3,2,TRUE)"
     },
     {
       "name": "POWER",
@@ -2818,6 +4042,7 @@
       "example": "=POWER(2,3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 337,
@@ -2837,6 +4062,7 @@
       "example": "=PPMT(5%/12,1,60,10000)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 168,
@@ -2853,6 +4079,7 @@
       "example": "=PRODUCT(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 183,
@@ -2867,6 +4094,7 @@
       "example": "=PROPER(\"hello WORLD\")",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 114,
@@ -2885,6 +4113,7 @@
       "example": "=PV(5%,10,-100)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 56,
@@ -2900,6 +4129,7 @@
       "example": "=QUARTILE(A1:A10,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 327,
@@ -2915,6 +4145,7 @@
       "example": "=QUARTILE.EXC(A1:A10,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.QUARTILE.EXC(A1:A10,2)"
@@ -2929,6 +4160,7 @@
       "example": "=QUARTILE.INC(A1:A10,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.QUARTILE.INC(A1:A10,2)"
@@ -2943,6 +4175,7 @@
       "example": "=QUOTIENT(17,5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=QUOTIENT(17,5)"
@@ -2956,6 +4189,7 @@
       "example": "=RADIANS(180)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 342,
@@ -2972,6 +4206,7 @@
       "example": "=RANK(A1,A1:A10,0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 216,
@@ -2988,6 +4223,7 @@
       "example": "=RANK.AVG(A1,A1:A10,0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.RANK.AVG(A1,A1:A10,0)"
@@ -3003,6 +4239,7 @@
       "example": "=RANK.EQ(A1,A1:A10,0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.RANK.EQ(A1,A1:A10,0)"
@@ -3021,6 +4258,7 @@
       "example": "=RATE(2,0,100,-121)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 60,
@@ -3037,6 +4275,7 @@
       "example": "=REDUCE(0,A1:A3,LAMBDA(acc,item,acc+item))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.REDUCE(0,A1:A3,_xlfn.LAMBDA(_xlpm.acc,_xlpm.item,_xlpm.acc+_xlpm.item))"
@@ -3053,6 +4292,7 @@
       "example": "=REPLACE(\"abc\",2,1,\"X\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 119,
@@ -3068,6 +4308,7 @@
       "example": "=REPT(\"*\",3)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 30,
@@ -3083,10 +4324,27 @@
       "example": "=RIGHT(\"Excel\",2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 116,
       "nativeExample": "=RIGHT(\"Excel\",2)"
+    },
+    {
+      "name": "ROMAN",
+      "category": "math",
+      "parameters": [
+        "number",
+        "[form]"
+      ],
+      "example": "=ROMAN(1999)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 354,
+      "nativeExample": "=ROMAN(1999)"
     },
     {
       "name": "ROUND",
@@ -3098,6 +4356,7 @@
       "example": "=ROUND(1.475,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 27,
@@ -3113,6 +4372,7 @@
       "example": "=ROUNDDOWN(3.14159,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 213,
@@ -3128,10 +4388,41 @@
       "example": "=ROUNDUP(3.14159,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 212,
       "nativeExample": "=ROUNDUP(3.14159,2)"
+    },
+    {
+      "name": "ROW",
+      "category": "lookup",
+      "parameters": [
+        "[reference]"
+      ],
+      "example": "=ROW(A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 8,
+      "nativeExample": "=ROW(A5)"
+    },
+    {
+      "name": "ROWS",
+      "category": "lookup",
+      "parameters": [
+        "array"
+      ],
+      "example": "=ROWS(A1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 76,
+      "nativeExample": "=ROWS(A1:B5)"
     },
     {
       "name": "RRI",
@@ -3144,6 +4435,7 @@
       "example": "=RRI(2,100,121)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.RRI(2,100,121)"
@@ -3158,6 +4450,7 @@
       "example": "=RSQ(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 313,
@@ -3174,6 +4467,7 @@
       "example": "=SCAN(0,A1:A3,LAMBDA(acc,item,acc+item))",
       "scope": "lexical",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SCAN(0,A1:A3,_xlfn.LAMBDA(_xlpm.acc,_xlpm.item,_xlpm.acc+_xlpm.item))"
@@ -3189,6 +4483,7 @@
       "example": "=SEARCH(\"x\",\"Excel\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 82,
@@ -3203,6 +4498,7 @@
       "example": "=SEC(0)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SEC(0)"
@@ -3216,6 +4512,7 @@
       "example": "=SECH(0)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SECH(0)"
@@ -3229,6 +4526,7 @@
       "example": "=SECOND(TIME(9,30,15))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 73,
@@ -3246,9 +4544,56 @@
       "example": "=SEQUENCE(4,3,1,1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SEQUENCE(4,3,1,1)"
+    },
+    {
+      "name": "SERIESSUM",
+      "category": "math",
+      "parameters": [
+        "x",
+        "n",
+        "m",
+        "coefficients"
+      ],
+      "example": "=SERIESSUM(2,0,1,{1;2;3})",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 92,
+      "nativeExample": "=SERIESSUM(2,0,1,{1;2;3})"
+    },
+    {
+      "name": "SHEET",
+      "category": "information",
+      "parameters": [
+        "[value]"
+      ],
+      "example": "=SHEET()",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.SHEET()"
+    },
+    {
+      "name": "SHEETS",
+      "category": "information",
+      "parameters": [
+        "[reference]"
+      ],
+      "example": "=SHEETS()",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.SHEETS()"
     },
     {
       "name": "SIGN",
@@ -3259,6 +4604,7 @@
       "example": "=SIGN(-10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 26,
@@ -3273,6 +4619,7 @@
       "example": "=SIN(PI()/6)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 15,
@@ -3287,6 +4634,7 @@
       "example": "=SINH(1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 229,
@@ -3303,6 +4651,7 @@
       "example": "=SKEW(A1:A4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 323,
@@ -3319,6 +4668,7 @@
       "example": "=SKEW.P(A1:A4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SKEW.P(A1:A4)"
@@ -3334,6 +4684,7 @@
       "example": "=SLN(1000,100,5)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 142,
@@ -3349,6 +4700,7 @@
       "example": "=SLOPE(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 315,
@@ -3364,6 +4716,7 @@
       "example": "=SMALL(A1:A10,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 326,
@@ -3381,6 +4734,7 @@
       "example": "=SORT(A1:C10,2,-1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn._xlws.SORT(A1:C10,2,-1)"
@@ -3399,6 +4753,7 @@
       "example": "=SORTBY(A1:C10,B1:B10,-1)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SORTBY(A1:C10,B1:B10,-1)"
@@ -3412,6 +4767,7 @@
       "example": "=SQRT(16)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 20,
@@ -3426,6 +4782,7 @@
       "example": "=SQRTPI(4)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=SQRTPI(4)"
@@ -3441,6 +4798,7 @@
       "example": "=STANDARDIZE(10,8,2)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 297,
@@ -3457,6 +4815,7 @@
       "example": "=STDEV(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 12,
@@ -3473,6 +4832,7 @@
       "example": "=STDEV.P(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.STDEV.P(A1:A10)"
@@ -3488,9 +4848,27 @@
       "example": "=STDEV.S(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.STDEV.S(A1:A10)"
+    },
+    {
+      "name": "STDEVA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=STDEVA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 366,
+      "nativeExample": "=STDEVA(A1:A5)"
     },
     {
       "name": "STDEVP",
@@ -3503,10 +4881,44 @@
       "example": "=STDEVP(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 193,
       "nativeExample": "=STDEVP(A1:A10)"
+    },
+    {
+      "name": "STDEVPA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=STDEVPA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 364,
+      "nativeExample": "=STDEVPA(A1:A5)"
+    },
+    {
+      "name": "STEYX",
+      "category": "statistical",
+      "parameters": [
+        "known_y",
+        "known_x"
+      ],
+      "example": "=STEYX(B1:B5,A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 314,
+      "nativeExample": "=STEYX(B1:B5,A1:A5)"
     },
     {
       "name": "SUBSTITUTE",
@@ -3520,6 +4932,7 @@
       "example": "=SUBSTITUTE(A1,\"old\",\"new\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 120,
@@ -3536,6 +4949,7 @@
       "example": "=SUM(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 4,
@@ -3552,6 +4966,7 @@
       "example": "=SUMIF(A1:A10,\">0\",B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 345,
@@ -3571,6 +4986,7 @@
       "example": "=SUMIFS(B1:B10,A1:A10,\">0\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=SUMIFS(B1:B10,A1:A10,\">0\")"
@@ -3586,6 +5002,7 @@
       "example": "=SUMPRODUCT(A1:A10,B1:B10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 228,
@@ -3602,10 +5019,59 @@
       "example": "=SUMSQ(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 321,
       "nativeExample": "=SUMSQ(A1:A10)"
+    },
+    {
+      "name": "SUMX2MY2",
+      "category": "math",
+      "parameters": [
+        "array_x",
+        "array_y"
+      ],
+      "example": "=SUMX2MY2(A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 304,
+      "nativeExample": "=SUMX2MY2(A1:A5,B1:B5)"
+    },
+    {
+      "name": "SUMX2PY2",
+      "category": "math",
+      "parameters": [
+        "array_x",
+        "array_y"
+      ],
+      "example": "=SUMX2PY2(A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 305,
+      "nativeExample": "=SUMX2PY2(A1:A5,B1:B5)"
+    },
+    {
+      "name": "SUMXMY2",
+      "category": "math",
+      "parameters": [
+        "array_x",
+        "array_y"
+      ],
+      "example": "=SUMXMY2(A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 303,
+      "nativeExample": "=SUMXMY2(A1:A5,B1:B5)"
     },
     {
       "name": "SWITCH",
@@ -3622,6 +5088,7 @@
       "example": "=SWITCH(A1,1,\"A\",2,\"B\",\"C\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.SWITCH(A1,1,\"A\",2,\"B\",\"C\")"
@@ -3638,6 +5105,7 @@
       "example": "=SYD(1000,100,5,1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 143,
@@ -3652,6 +5120,7 @@
       "example": "=T(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 130,
@@ -3668,6 +5137,7 @@
       "example": "=TAKE(A1:C10,2)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TAKE(A1:C10,2)"
@@ -3681,6 +5151,7 @@
       "example": "=TAN(PI()/4)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 17,
@@ -3695,10 +5166,65 @@
       "example": "=TANH(1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 231,
       "nativeExample": "=TANH(1)"
+    },
+    {
+      "name": "TEXT",
+      "category": "text",
+      "parameters": [
+        "value",
+        "format_text"
+      ],
+      "example": "=TEXT(12.5,\"0.00\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 48,
+      "nativeExample": "=TEXT(12.5,\"0.00\")"
+    },
+    {
+      "name": "TEXTAFTER",
+      "category": "text",
+      "parameters": [
+        "text",
+        "delimiter",
+        "[instance_num]",
+        "[match_mode]",
+        "[match_end]",
+        "[if_not_found]"
+      ],
+      "example": "=TEXTAFTER(\"A-B-C\",\"-\",-1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.TEXTAFTER(\"A-B-C\",\"-\",-1)"
+    },
+    {
+      "name": "TEXTBEFORE",
+      "category": "text",
+      "parameters": [
+        "text",
+        "delimiter",
+        "[instance_num]",
+        "[match_mode]",
+        "[match_end]",
+        "[if_not_found]"
+      ],
+      "example": "=TEXTBEFORE(\"A-B-C\",\"-\",2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.TEXTBEFORE(\"A-B-C\",\"-\",2)"
     },
     {
       "name": "TEXTJOIN",
@@ -3713,6 +5239,7 @@
       "example": "=TEXTJOIN(\",\",TRUE,A1:A3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TEXTJOIN(\",\",TRUE,A1:A3)"
@@ -3728,10 +5255,26 @@
       "example": "=TIME(9,30,0)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 66,
       "nativeExample": "=TIME(9,30,0)"
+    },
+    {
+      "name": "TIMEVALUE",
+      "category": "date",
+      "parameters": [
+        "time_text"
+      ],
+      "example": "=TIMEVALUE(\"12:30:00\")",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 141,
+      "nativeExample": "=TIMEVALUE(\"12:30:00\")"
     },
     {
       "name": "TOCOL",
@@ -3744,6 +5287,7 @@
       "example": "=TOCOL(A1:C3,1,TRUE)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TOCOL(A1:C3,1,TRUE)"
@@ -3759,6 +5303,7 @@
       "example": "=TOROW(A1:C3,0,FALSE)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TOROW(A1:C3,0,FALSE)"
@@ -3772,6 +5317,7 @@
       "example": "=TRANSPOSE(A1:C2)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=TRANSPOSE(A1:C2)"
@@ -3785,10 +5331,27 @@
       "example": "=TRIM(\"  text  \")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 118,
       "nativeExample": "=TRIM(\"  text  \")"
+    },
+    {
+      "name": "TRIMMEAN",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "percent"
+      ],
+      "example": "=TRIMMEAN(A1:A5,0.4)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 331,
+      "nativeExample": "=TRIMMEAN(A1:A5,0.4)"
     },
     {
       "name": "TRUE",
@@ -3797,6 +5360,7 @@
       "example": "=TRUE()",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 34,
@@ -3812,6 +5376,7 @@
       "example": "=TRUNC(3.14159,2)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 197,
@@ -3826,6 +5391,7 @@
       "example": "=TYPE(A1)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 86,
@@ -3840,6 +5406,7 @@
       "example": "=UNICHAR(20013)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.UNICHAR(20013)"
@@ -3853,6 +5420,7 @@
       "example": "=UNICODE(\"中\")",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.UNICODE(\"中\")"
@@ -3868,6 +5436,7 @@
       "example": "=UNIQUE(A1:A10)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.UNIQUE(A1:A10)"
@@ -3881,10 +5450,26 @@
       "example": "=UPPER(\"text\")",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 113,
       "nativeExample": "=UPPER(\"text\")"
+    },
+    {
+      "name": "VALUE",
+      "category": "text",
+      "parameters": [
+        "text"
+      ],
+      "example": "=VALUE(\"12.5\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 33,
+      "nativeExample": "=VALUE(\"12.5\")"
     },
     {
       "name": "VAR",
@@ -3897,6 +5482,7 @@
       "example": "=VAR(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 46,
@@ -3913,6 +5499,7 @@
       "example": "=VAR.P(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.VAR.P(A1:A10)"
@@ -3928,9 +5515,27 @@
       "example": "=VAR.S(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.VAR.S(A1:A10)"
+    },
+    {
+      "name": "VARA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=VARA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 367,
+      "nativeExample": "=VARA(A1:A5)"
     },
     {
       "name": "VARP",
@@ -3943,10 +5548,28 @@
       "example": "=VARP(A1:A10)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 194,
       "nativeExample": "=VARP(A1:A10)"
+    },
+    {
+      "name": "VARPA",
+      "category": "statistical",
+      "parameters": [
+        "value1",
+        "[value2]",
+        "…"
+      ],
+      "example": "=VARPA(A1:A5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 365,
+      "nativeExample": "=VARPA(A1:A5)"
     },
     {
       "name": "VLOOKUP",
@@ -3960,6 +5583,7 @@
       "example": "=VLOOKUP(A1,B1:D10,2,FALSE)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 102,
@@ -3976,6 +5600,7 @@
       "example": "=VSTACK(A1:C2,A4:C6)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.VSTACK(A1:C2,A4:C6)"
@@ -3990,6 +5615,7 @@
       "example": "=WEEKDAY(DATE(2026,12,23),2)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 70,
@@ -4005,9 +5631,45 @@
       "example": "=WEEKNUM(DATE(2026,12,23),2)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=WEEKNUM(DATE(2026,12,23),2)"
+    },
+    {
+      "name": "WEIBULL",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "cumulative"
+      ],
+      "example": "=WEIBULL(2,2,3,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 302,
+      "nativeExample": "=WEIBULL(2,2,3,TRUE)"
+    },
+    {
+      "name": "WEIBULL.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "cumulative"
+      ],
+      "example": "=WEIBULL.DIST(2,2,3,FALSE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=_xlfn.WEIBULL.DIST(2,2,3,FALSE)"
     },
     {
       "name": "WORKDAY",
@@ -4020,6 +5682,7 @@
       "example": "=WORKDAY(DATE(2026,12,23),5,A1:A3)",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=WORKDAY(DATE(2026,12,23),5,A1:A3)"
@@ -4036,6 +5699,7 @@
       "example": "=WORKDAY.INTL(DATE(2024,1,5),1,11)",
       "scope": "date-serial",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.WORKDAY.INTL(DATE(2024,1,5),1,11)"
@@ -4051,6 +5715,7 @@
       "example": "=WRAPCOLS(A1:A7,3,0)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.WRAPCOLS(A1:A7,3,0)"
@@ -4066,6 +5731,7 @@
       "example": "=WRAPROWS(A1:A7,3,0)",
       "scope": "dynamic-array",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.WRAPROWS(A1:A7,3,0)"
@@ -4081,6 +5747,7 @@
       "example": "=XIRR(A1:A3,B1:B3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=XIRR(A1:A3,B1:B3)"
@@ -4099,6 +5766,7 @@
       "example": "=XLOOKUP(A1,B1:B10,C1:C10,\"\",0,1)",
       "scope": "lookup-search",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.XLOOKUP(A1,B1:B10,C1:C10,\"\",0,1)"
@@ -4115,6 +5783,7 @@
       "example": "=XMATCH(A1,B1:B10,0,1)",
       "scope": "lookup-search",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.XMATCH(A1,B1:B10,0,1)"
@@ -4130,6 +5799,7 @@
       "example": "=XNPV(0.1,A1:A3,B1:B3)",
       "scope": "scalar-range",
       "firstM47": true,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=XNPV(0.1,A1:A3,B1:B3)"
@@ -4145,6 +5815,7 @@
       "example": "=XOR(A1>0,B1>0)",
       "scope": "scalar-range",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.XOR(A1>0,B1>0)"
@@ -4158,10 +5829,27 @@
       "example": "=YEAR(DATE(2026,12,23))",
       "scope": "date-serial",
       "firstM47": false,
+      "firstM48": false,
       "xlsx": "implemented-bounded",
       "xls": "native-function-id",
       "biff8Id": 69,
       "nativeExample": "=YEAR(DATE(2026,12,23))"
+    },
+    {
+      "name": "YEARFRAC",
+      "category": "date",
+      "parameters": [
+        "start_date",
+        "end_date",
+        "[basis]"
+      ],
+      "example": "=YEARFRAC(DATE(2024,1,1),DATE(2025,1,1),3)",
+      "scope": "date-serial",
+      "firstM47": false,
+      "firstM48": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-encoded",
+      "nativeExample": "=YEARFRAC(DATE(2024,1,1),DATE(2025,1,1),3)"
     }
   ]
 }
