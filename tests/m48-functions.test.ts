@@ -53,7 +53,7 @@ function check(v:ReturnType<typeof run>,expected:Expected,source:string){
 for(const [source,expected]of cases)test('M48 '+source,()=>check(run('='+source),expected,source));
 test('M48 every new registry name has an actual result; formula exchange and wizard metadata',()=>{
  assert.deepEqual(M48_FUNCTIONS.map(f=>f.name).sort(),cases.map(([f])=>f.split('(')[0]).sort());
- assert.equal(availableFormulaFunctions().length,367);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,197);
+ assert.ok(availableFormulaFunctions().length>=367);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,197);
  for(const f of M48_FUNCTIONS){assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
  assert.deepEqual(functionArgumentFields('ADDRESS',5).map(f=>f.name),['row_num','column_num','abs_num','a1','sheet_text']);
  validateCatalogs();

@@ -1338,11 +1338,13 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const close=button('close','sheet-statistics-close',()=>dialog.close(),false);dialog.append(table,close);dialog.addEventListener('close',()=>{dialog.remove();scroll.focus();},{once:true});root2.append(dialog);dialog.showModal();
   },false);
   status.append(statsButton);
-  status.append(selectedSummary, calcStatus, button("sheetRecalculate", "sheet-recalculate", () => {
+  const recalcButton=button("sheetRecalculate", "sheet-recalculate", () => {
     state2.calculatedRevision = void 0;
     recalculate(host, state2, true);
     paint();
-  }, false), button("sheetCancelCalculation", "sheet-cancel-calculation", () => {
+  }, false);
+  recalcButton.setAttribute('aria-keyshortcuts','F9');
+  status.append(selectedSummary, calcStatus, recalcButton, button("sheetCancelCalculation", "sheet-cancel-calculation", () => {
     releaseSheetCalculation();
     state2.calculationError = true;
     paint();
@@ -1958,6 +1960,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if (event.target === editor || host.composing() || event.isComposing || root2.querySelector('.office-context-menu')) return;
     if(argumentPicker){event.preventDefault();event.stopPropagation();if(event.key==='Escape')argumentPicker.cancel();else if(event.key==='Enter')argumentPicker.finish();else if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','PageDown','PageUp','Tab'].includes(event.key))move(event.shiftKey&&event.key==='Tab'?'ArrowLeft':event.key,event.shiftKey&&event.key!=='Tab');return;}
     if(fillGesture&&event.key==='Escape'){event.preventDefault();cancelFill();return;}
+    if(event.key==='F9'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!editing&&!formulaDirty&&!addressDirty){event.preventDefault();event.stopPropagation();recalcButton.click();return;}
     if(event.shiftKey&&event.key==='F3'&&!host.readOnly){event.preventDefault();guard(()=>formulaAssistant.openLibrary(formula));return;}
     if(contextMenuShortcut(event)){event.preventDefault();event.stopPropagation();showSheetContext(contextAnchor(scroll));return;}
     if((event.altKey||event.metaKey)&&event.code==='Equal'&&!event.ctrlKey&&!event.shiftKey&&!host.readOnly&&!filterResult){event.preventDefault();autoSum.click();return;}
