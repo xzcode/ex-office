@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 367,
+    "registered": 369,
     "withBiff8Id": 197,
     "newM47": 79,
-    "newM48": 89
+    "newM48": 89,
+    "newM49": 2
   },
   "entries": [
     {
@@ -2629,6 +2630,21 @@
       "nativeExample": "=INDEX(A1:C10,2,3)"
     },
     {
+      "name": "INDIRECT",
+      "category": "lookup",
+      "parameters": [
+        "ref_text",
+        "[a1]"
+      ],
+      "example": "=INDIRECT(\"A1\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "INT",
       "category": "math",
       "parameters": [
@@ -3840,6 +3856,24 @@
       "xls": "native-function-id",
       "biff8Id": 298,
       "nativeExample": "=ODD(-4)"
+    },
+    {
+      "name": "OFFSET",
+      "category": "lookup",
+      "parameters": [
+        "reference",
+        "rows",
+        "cols",
+        "[height]",
+        "[width]"
+      ],
+      "example": "=OFFSET(A1,1,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "OR",

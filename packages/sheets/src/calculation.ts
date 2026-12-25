@@ -100,8 +100,8 @@ interface PendingValue { kind: 'pending'; reason: CalculationReason; state: 'sta
 interface LambdaValue {sheetId:string;kind:'lambda-value';parameters:readonly string[];body:FormulaNode;environment:Environment}
 interface Binding {value?:EvaluationValue;read?:()=>EvaluationValue;reading?:boolean}
 type Environment=ReadonlyMap<string,Binding>;
-type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle} | ArrayValue | LambdaValue;
-interface ParsedCell { source: string; ast?: FormulaNode; unsupported?: boolean }
+type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle; dynamicReference?:true} | ArrayValue | LambdaValue;
+interface ParsedCell { source: string; ast?: FormulaNode; unsupported?: boolean; dynamicReference?:boolean }
 interface FormulaEntry { sheetId: string; row: number; column: number; parsed: ParsedCell }
 interface SheetIndexState { keys: string[]; formulaKeys: string[]; all: SparseSheetIndex; formulas: SparseSheetIndex }
 type Dependencies = Map<string, Set<string>>;
@@ -225,7 +225,7 @@ const num = (value: number): NumberValue | ErrorValue => Number.isFinite(value) 
 const error = (value: FormulaError): ErrorValue => ({ kind: "error", value });
 const bool = (value: boolean): BooleanValue => ({ kind: "boolean", value });
 const pending = (reason: CalculationReason = "dependency", state: PendingValue["state"] = "stale"): PendingValue => ({ kind: "pending", reason, state });
-function scalar(value: EvaluationValue): CalculatedValue | PendingValue {
+function baseScalar(value: EvaluationValue): CalculatedValue | PendingValue {
   if(value.kind==='array-value')return value.array.values.length===1?value.array.values[0]!:pending('unsupported-syntax','unsupported');
   if(value.kind==='lambda-value')return error('#CALC!');
   return value.kind === "range-value" ? pending("unsupported-syntax", "unsupported") : value;
@@ -433,6 +433,7 @@ export class WorkbookCalculator {
           item = { source: value.source };
           try {
             item.ast = parseFormula(value.source, { cancellation: options.cancellation });
+            walkFormula(item.ast,node=>{tick();if(node.kind==='call'&&['INDIRECT','OFFSET'].includes(canonicalFunctionName(node.name)))item!.dynamicReference=true;});
           } catch (failure) {
             if (!(failure instanceof OfficeError) || !["unsupported", "invalid"].includes(failure.code)) throw failure;
             item.unsupported = true;
@@ -495,7 +496,13 @@ export class WorkbookCalculator {
       tick();
       if (!dirty.has(owner)) { dirty.add(owner); queue.push(owner); }
     }
-    const dynamicWorkbook=namedWorkbook||[...parsed.values()].some(item=>!!item.ast&&formulaMayReturnArray(item.ast))||[...this.#results.values()].some(cell=>!!cell.spill);
+    const dynamicReferenceWorkbook=[...parsed.values()].some(item=>item.dynamicReference)||(document.definedNames??[]).some(d=>{
+      let found=false;
+      walkFormula(parseFormula(d.source,{cancellation:options.cancellation}),node=>{tick();if(node.kind==='call'&&['INDIRECT','OFFSET'].includes(canonicalFunctionName(node.name)))found=true;});
+      return found;
+    });
+    if(dynamicReferenceWorkbook)for(const key of formulaEntries.keys())dirty.add(key);
+    const dynamicWorkbook=dynamicReferenceWorkbook||namedWorkbook||[...parsed.values()].some(item=>!!item.ast&&formulaMayReturnArray(item.ast))||[...this.#results.values()].some(cell=>!!cell.spill);
     // Spill extents are data-dependent. Until all participating dependencies
     // have a stable derived coordinate index, recalculate this profile as a
     // unit. Scalar-only workbooks retain the existing sparse dirty graph.
@@ -548,6 +555,10 @@ export class WorkbookCalculator {
         return fresh.state==='unsupported'||fresh.state==='stale'?pending():blank;
       }
       return cell?.value??blank;
+    };
+    const scalar=(value:EvaluationValue):CalculatedValue|PendingValue=>{
+      if(value.kind==='range-value'&&value.dynamicReference&&value.range.row1===value.range.row2&&value.range.column1===value.range.column2)return getCell(value.range.sheetId,value.range.row1,value.range.column1,stack.length);
+      return baseScalar(value);
     };
     const materialize=(value:EvaluationValue,depth:number):CalculationArray|PendingValue=>{
       if(value.kind==='pending')return value;
@@ -681,6 +692,55 @@ export class WorkbookCalculator {
       try{return evaluate(ast,d.sheetId??'',owner,depth+1,emptyEnvironment);}
       finally{activeNames.delete(key);}
     };
+    // Reference-returning functions are restricted to this workbook and to
+    // single rectangular A1 references. Never evaluate ref_text as a formula.
+    const dynamicReference=(name:string,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      const invalid=()=>error('#REF!');
+      const argument=(i:number)=>scalar(evaluate(args[i]!,sheetId,owner,depth+1,environment));
+      const isMissing=(i:number)=>!args[i]||args[i]!.kind==='missing';
+      const result=(r:Rectangle):EvaluationValue=>r.row1<1||r.column1<1||r.row2>maxRows||r.column2>maxColumns?invalid():{kind:'range-value',range:r,dynamicReference:true};
+      const asReference=(node:FormulaNode):Rectangle|ErrorValue|PendingValue=>{
+        if(node.kind==='reference'||node.kind==='range')return rectangle(node,sheetId,owner)??invalid();
+        if(node.kind==='name'&&!environment.has(formulaLocalName(node.name))){
+          const d=resolveDefinedName(document,node.name,sheetId);
+          if(!d)return invalid();
+          const ast=parseFormula(d.source);
+          if(ast.kind==='reference'||ast.kind==='range')return rectangle(ast,d.sheetId??'',owner)??invalid();
+          return error('#VALUE!');
+        }
+        if(node.kind==='call'&&['INDIRECT','OFFSET'].includes(canonicalFunctionName(node.name))){
+          const v=evaluate(node,sheetId,owner,depth+1,environment);
+          return v.kind==='range-value'?v.range:v.kind==='error'||v.kind==='pending'?v:error('#VALUE!');
+        }
+        return error('#VALUE!');
+      };
+      if(name==='INDIRECT'){
+        if(args.length<1||args.length>2||isMissing(0))return error('#VALUE!');
+        const ref=argument(0);if(ref.kind==='pending'||ref.kind==='error')return ref;
+        if(!isMissing(1)){const mode=argument(1);if(mode.kind==='pending'||mode.kind==='error')return mode;const a1=logical(mode);if(typeof a1!=='boolean')return a1;if(!a1)return pending('unsupported-syntax','unsupported');}
+        if(ref.kind!=='string'||!ref.value||ref.value.length>8191)return invalid();
+        // The parser is a tokenizer here, not an evaluator. No arbitrary
+        // calls, external workbooks, unions or executable text are admitted.
+        let ast:FormulaNode;
+        try{ast=parseFormula('='+ref.value,{cancellation:options.cancellation});}
+        catch(failure){if(failure instanceof OfficeError&&['unsupported','invalid'].includes(failure.code))return invalid();throw failure;}
+        if(ast.kind!=='reference'&&ast.kind!=='range'&&ast.kind!=='name')return invalid();
+        const r=asReference(ast);return 'kind'in r?r:result(r);
+      }
+      if(args.length<3||args.length>5||isMissing(0)||isMissing(1)||isMissing(2))return error('#VALUE!');
+      const base=asReference(args[0]!);if('kind'in base)return base;
+      const values:number[]=[];
+      for(let i=1;i<5;i++){
+        if(isMissing(i)){values.push(i===3?rowCount(base):columnCount(base));continue;}
+        const value=argument(i);if(value.kind==='pending'||value.kind==='error')return value;
+        const n=numeric(value);if(typeof n!=='number')return n;
+        if(!Number.isSafeInteger(Math.trunc(n)))return invalid();values.push(Math.trunc(n));
+      }
+      const [rows,cols,height,width]=values as [number,number,number,number];
+      if(height<=0||width<=0)return error('#VALUE!');
+      const row1=base.row1+rows,column1=base.column1+cols;
+      return result({...base,row1,column1,row2:row1+height-1,column2:column1+width-1,owner});
+    };
     const evaluateReferenceFunction=(name:string,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
       const spec=M48_BY_NAME.get(name)!;
       if(args.length<spec.min||args.length>spec.max)return error('#VALUE!');
@@ -704,8 +764,15 @@ export class WorkbookCalculator {
         arg=parseFormula(d.source);argSheet=d.sheetId??'';
         if(arg.kind!=='reference'&&arg.kind!=='range')return pending('unsupported-syntax','unsupported');
       }
-      if(arg.kind==='reference'||arg.kind==='range'){
-        const r=rectangle(arg,argSheet,owner);
+      let dynamicRange:Rectangle|undefined;
+      if(arg.kind==='call'&&['INDIRECT','OFFSET'].includes(canonicalFunctionName(arg.name))){
+        const v=evaluate(arg,argSheet,owner,depth+1,environment);
+        if(v.kind==='pending')return v;
+        if(v.kind==='error')return ['ISREF','ISFORMULA'].includes(name)?bool(false):v;
+        if(v.kind==='range-value')dynamicRange=v.range;
+      }
+      if(dynamicRange||arg.kind==='reference'||arg.kind==='range'){
+        const r=dynamicRange??(arg.kind==='reference'||arg.kind==='range'?rectangle(arg,argSheet,owner):undefined);
         if(!r)return name==='ISREF'||name==='ISFORMULA'?bool(false):error('#REF!');
         if(name==='ISREF')return bool(true);
         if(name==='AREAS'||name==='SHEETS')return num(1);
@@ -809,6 +876,7 @@ export class WorkbookCalculator {
         if(node.args.length!==0)return error('#VALUE!');
         return name==='NA'?error('#N/A'):bool(name==='TRUE');
       }
+      if(name==='INDIRECT'||name==='OFFSET')return dynamicReference(name,node.args,sheetId,owner,depth,environment);
       const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name);
       if(extension)return extension.mode==='context'?evaluateReferenceFunction(name,node.args,sheetId,owner,depth,environment):evaluateM37(extension,node.args,sheetId,owner,depth,environment);
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
@@ -1617,7 +1685,8 @@ export class WorkbookCalculator {
     }:evaluateNode;
     const valueResult=(value:EvaluationValue,depth:number,dynamic=false):MutableResult=>{
       if(value.kind==='range-value'){
-        const grid=materialize(value,depth);value='kind'in grid?grid:asArrayValue(grid);
+        if(value.dynamicReference&&rowCount(value.range)===1&&columnCount(value.range)===1)value=scalar(value);
+        else{const grid=materialize(value,depth);value='kind'in grid?grid:asArrayValue(grid);}
       }
       if(value.kind==='array-value'){
         const array=freezeArray(value.array,tick),first=array.values[0]!;
@@ -1788,7 +1857,7 @@ export class WorkbookCalculator {
       previewKey=position?calculationKey(sheetId,position.row,position.column):undefined;previewCycle=false;inPreview=true;
       try{
         if(position&&previewKey){
-          if(namedWorkbook)for(const key of formulaEntries.keys()){tick();previewAffected.add(key);}
+          if(namedWorkbook||dynamicReferenceWorkbook)for(const key of formulaEntries.keys()){tick();previewAffected.add(key);}
           const queue=[previewKey,...rangeIndex.query(sheetId,position.row,position.column,tick)];
           for(const key of queue)previewAffected.add(key);
           for(let at=0;at<queue.length;at++)for(const dependent of [...reverse.get(queue[at]!)??[],...derivedReverse.get(queue[at]!)??[]]){
