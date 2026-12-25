@@ -9,6 +9,8 @@ import { PdfReader, PDF_EMBEDDABLE_FONT_FAMILIES, PDF_LIMITS, assertPdfFontFamil
 import { BrowserParagraphShaper } from './native-writer-shaper.js';
 import {writerParagraphRule,writerListMarker} from './writer-paragraph-decoration.js';
 import { CanvasFontMetrics } from './font-metrics.js';
+import {layoutSheetsPrint} from '@office-ex/sheets';
+import {renderSheetPrintPage,verifySheetPrintText} from './sheets-print-page.js';
 import { createSlideSceneElement, overflowingSlideText } from './slides-scene-dom.js';
 
 const css = (value: number): string => value / EMU_PER_CSS_PIXEL + 'px';
@@ -51,7 +53,7 @@ async function decodedImages(root: HTMLElement): Promise<void> {
 
 export async function prepareDocumentPdfOutput(snapshot: DocumentSnapshot, container: HTMLElement): Promise<PdfOutputInfo> {
   const model = snapshot.document;
-  assert(model.kind !== 'sheets', 'unsupported', 'pdf.sheets-print-rules-unavailable');
+
   const sizes: { width: number; height: number }[] = [], warnings = new Set<string>();
   container.replaceChildren(); container.className = 'office-print-document'; container.dataset.revision = String(snapshot.revision); container.dataset.contentId = snapshot.contentId;
   // Validate every used text face and every codepoint before anything is printed.
@@ -60,7 +62,7 @@ export async function prepareDocumentPdfOutput(snapshot: DocumentSnapshot, conta
       if (block.type === 'paragraph') paragraphFonts(model, block);
       else if (block.type === 'table') for (const row of block.rows) for (const cell of row.cells) for (const paragraph of cell.blocks) { assert(paragraph.type === 'paragraph', 'unsupported', 'Nested table printing is unsupported'); paragraphFonts(model, paragraph); }
     }
-  } else for (const slide of model.slides) for (const shape of walkSlideScene(buildSlideScene(snapshot, slide.id).shapes,true)){
+  } else if(model.kind==='slides') for (const slide of model.slides) for (const shape of walkSlideScene(buildSlideScene(snapshot, slide.id).shapes,true)){
     if(shape.type==='table'){fontStyle(shape.font);for(const f of Object.values(shape.table.formats??{})){if(f.textStyle)fontStyle({...shape.font,...f.textStyle});for(const p of f.richText??[]){if(p.endStyle)fontStyle({...shape.font,...p.endStyle});for(const r of p.runs)fontStyle({...shape.font,...r.style});}}for(const row of shape.table.cells)for(const text of row)assertPdfTextCoverage(text);}
     if(shape.type==='text')for (const paragraph of shape.paragraphs) { fontStyle(paragraph.style); if(paragraph.marker){fontStyle(paragraph.marker.style);assertPdfTextCoverage(paragraph.marker.text);} for (const run of paragraph.runs) { fontStyle(run.style); assertPdfTextCoverage(run.text); } }
   }
@@ -94,6 +96,10 @@ export async function prepareDocumentPdfOutput(snapshot: DocumentSnapshot, conta
         clip.dataset.story=story.kind;clip.dataset.storyVariant=story.variant??'default';clip.dataset.storyParagraph=String(story.paragraphIndex??0);clip.append(shaper.render(model,story.paragraph,story.paragraphWidth));page.append(clip);
       }
     }
+  } else if(model.kind==='sheets'){
+    const layout=layoutSheetsPrint(snapshot,{now:()=>performance.now(),deadline:performance.now()+10000});
+    for(const p of layout.pages){const width=p.width/EMU_PER_CSS_PIXEL,height=p.height/EMU_PER_CSS_PIXEL,page=createPage(container,sizes.length,width,height);sizes.push({width,height});renderSheetPrintPage(page,p,model.defaultTextStyle,true);}
+    for(const warning of layout.warnings)warnings.add(warning);
   } else {
     assert(model.slides.length <= PDF_LIMITS.pages, 'limit', 'PDF slide budget exceeded');
     for (const slide of model.slides) {
@@ -104,6 +110,7 @@ export async function prepareDocumentPdfOutput(snapshot: DocumentSnapshot, conta
     }
   }
   await decodedImages(container); await document.fonts.ready;
+  if(model.kind==='sheets')verifySheetPrintText(container);
   if (model.kind === 'slides') for (const page of container.children) if (overflowingSlideText(page as HTMLElement).length) warnings.add('slides.text-overflow');
   assert(sizes.length > 0 && sizes.length <= PDF_LIMITS.pages, 'limit', 'Invalid PDF output page count');
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

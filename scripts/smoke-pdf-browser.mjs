@@ -71,6 +71,11 @@ try {
   await capture(join(output, 'slides-print.png'));
   assert.equal(await page.evaluate(() => window.pdfSmoke.blockedFont()), 'pdf.font-not-approved');
   assert.equal(await page.evaluate(() => window.pdfSmoke.sheetsBlocked()), 'pdf.sheets-print-rules-unavailable'); checks.push({ name: 'Unreviewed fonts and Sheets export blocked' });
+  const sheets=await page.evaluate(()=>window.pdfSmoke.sheetsPrint());
+  assert.equal(sheets.pages,2);assert.equal(await page.locator('[data-print-cell="A1"]').count(),2);
+  assert.deepEqual(await page.locator('[data-print-story="footer"]').allTextContents(),['Page 1 / 2','Page 2 / 2']);
+  await exportPdf(join(output,'sheets.pdf'));await capture(join(output,'sheets-print.png'));
+  checks.push({name:'Sheets real paginated PDF with repeating titles and page fields',pages:sheets.pages});
   await page.evaluate(bytes => window.pdfSmoke.open(bytes), [...writerBytes]);
   await page.waitForSelector('#pdf-workspace[data-loaded="true"]');
   const selection = await page.evaluate(() => { const text = document.querySelector('.pdf-text-layer'); const range = document.createRange(); range.selectNodeContents(text); getSelection().removeAllRanges(); getSelection().addRange(range); return { selected: getSelection().toString(), text: text.textContent, spans: text.children.length, size: [text.clientWidth,text.clientHeight], visible: getComputedStyle(text).display, html: text.innerHTML.slice(0,1200), errors: window.pdfSmoke.errors() }; });
@@ -82,7 +87,7 @@ try {
   checks.push({ name: 'Page navigation and zoom' });
   await page.evaluate(() => window.pdfSmoke.detach()); await page.evaluate(() => window.pdfSmoke.reattach()); await page.waitForSelector('#pdf-workspace[data-loaded="true"]'); checks.push({ name: 'Tab detach retains reader and reattaches safely' });
   await capture(join(output, 'pdf-reader.png'));
-  await writeFile(join(output, 'projection.json'), JSON.stringify({ writer, slides }, null, 2)+'\n');
+  await writeFile(join(output, 'projection.json'), JSON.stringify({ writer, slides, sheets }, null, 2)+'\n');
   const python = process.env.PYTHON ?? 'python';
   execFileSync(python, ['tests/pdf_interop.py', 'generate', output]);
   const encrypted = await readFile(join(output, 'encrypted.pdf')), encryptedEmpty = await readFile(join(output, 'encrypted-empty.pdf')), actionBytes = await readFile(join(output, 'actions.pdf'));
@@ -96,7 +101,7 @@ try {
   checks.push({ name: 'Independent PDF reader verifies page sizes, images, full pagination text and embedded Unicode fonts' });
   const runtime = browser ? { browser: await browser.version() } : await electron.evaluate(() => ({ electron: process.versions.electron, chromium: process.versions.chrome }));
   const evidence = { timestamp: new Date().toISOString(), ...runtime, headless: true, sandbox: true, csp, checks, externalRequests: external, pageErrors: errors, consoleErrors, writer, slides, artifacts: {} };
-  for (const name of ['writer.pdf', 'slides.pdf', 'slides-print.png', 'pdf-reader.png']) evidence.artifacts[name] = createHash('sha256').update(await readFile(join(output, name))).digest('hex');
+  for (const name of ['writer.pdf', 'slides.pdf', 'sheets.pdf','sheets-print.png', 'slides-print.png', 'pdf-reader.png']) evidence.artifacts[name] = createHash('sha256').update(await readFile(join(output, name))).digest('hex');
   await writeFile(join(output, 'result.json'), JSON.stringify(evidence, null, 2) + '\n');
   console.log(JSON.stringify({ checks: checks.length, output: relative(base, output), writerPages: writer.pages, slidesPages: slides.pages, consoleErrors }, null, 2));
 } finally { if (browser) await browser.close(); if (electron) await electron.close(); await new Promise(resolve => server.close(resolve)); }

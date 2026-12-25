@@ -372,7 +372,7 @@ async function exportPdf(candidate:unknown,owner:BrowserWindow){
   try{
     const output=await printPdf({kind:'document',bytes:request.bytes,documentId:request.documentId,revision:request.revision,contentId:request.contentId},'export',owner);
     assertOwner();
-    const name=request.title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/\.(?:oex|docx?|pptx?)$/i,'').slice(0,160)||'Untitled';
+    const name=request.title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/\.(?:oex|docx?|xlsx?|pptx?)$/i,'').slice(0,160)||'Untitled';
     const chosen=await dialog.showSaveDialog(owner,{defaultPath:name+'.pdf',filters:[{name:t('pdfDocument'),extensions:['pdf']}],properties:['showOverwriteConfirmation','createDirectory']});
     assertOwner();if(chosen.canceled||!chosen.filePath)return null;
     if(extname(chosen.filePath).toLowerCase()!=='.pdf')throw new OfficeError('invalid','PDF destination must use the PDF extension');

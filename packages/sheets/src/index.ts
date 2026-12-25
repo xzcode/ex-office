@@ -29,3 +29,7 @@ export * from './conditional-formatting.js';
 export * from './pivot-tables.js';
 
 export * from './protection.js';
+
+export * from './advanced-data.js';
+
+export * from './print-layout.js';

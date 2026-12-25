@@ -272,7 +272,7 @@ function documentView(tab:Tab):void{
   if(!tab.recoveryCopy&&!tab.sourceOverlay&&model.kind==='writer'&&(tab.format==='doc'||tab.format==='docx')){const convert=button(t(tab.format==='doc'?'convertDocx':'convertDoc'),()=>run(()=>convertWriter(tab)));convert.id='convert-writer';header.append(convert);}
   if(!tab.recoveryCopy&&!tab.sourceOverlay&&model.kind==='sheets'&&(tab.format==='xls'||tab.format==='xlsx')){const convert=button(t(tab.format==='xls'?'convertXlsx':'convertXls'),()=>run(()=>convertSheets(tab)));convert.id='convert-sheets';if(tab.inspection?.sheetsTemplateConversionBlocked){convert.disabled=true;convert.title=t('conversionBoundary');}header.append(convert);}
   if(!tab.recoveryCopy&&!tab.sourceOverlay&&model.kind==='slides'&&(tab.format==='ppt'||tab.format==='pptx')){const convert=button(t(tab.format==='ppt'?'convertPptx':'convertPpt'),()=>run(()=>convertSlides(tab)));convert.id='convert-slides';if(tab.inspection?.slidesTemplateConversionBlocked){convert.disabled=true;convert.title=t('errorUnsupported');}header.append(convert);}
-  if(model.kind==='writer'||model.kind==='slides'){const output=button(t('pdfExport'),()=>run(()=>exportCurrentPdf(tab)));output.id='export-pdf';const print=button(t('pdfPrint'),()=>run(()=>printCurrent(tab)));print.id='print-document';header.append(output,print);}for(const b of header.querySelectorAll<HTMLButtonElement>('button'))decorateOfficeButton(b,b.id==='print-document'?'print':b.id==='export-pdf'?'page':'copy');content.append(header);
+  if(model.kind==='writer'||model.kind==='slides'||model.kind==='sheets'){const output=button(t('pdfExport'),()=>run(()=>exportCurrentPdf(tab)));output.id='export-pdf';const print=button(t('pdfPrint'),()=>run(()=>printCurrent(tab)));print.id='print-document';header.append(output,print);}for(const b of header.querySelectorAll<HTMLButtonElement>('button'))decorateOfficeButton(b,b.id==='print-document'?'print':b.id==='export-pdf'?'page':'copy');content.append(header);
   if(tab.sourceOverlay){
     const warning=text('section','','editable-copy-banner');warning.id='source-overlay-banner';warning.setAttribute('role','status');
     const info=text('div','');info.append(text('strong',t('sourceOverlayTitle')),text('p',t('sourceOverlayNotice')));
@@ -372,7 +372,6 @@ async function convertSlides(tab:Tab):Promise<void>{
 async function exportCurrentPdf(tab:Tab|undefined):Promise<void>{
   if(!tab?.session||tab.busy||composing||tab.session.saveState==='saving'||!flushInputs())return;
   const snapshot=tab.session.snapshot();
-  if(snapshot.document.kind==='sheets')throw new OfficeError('unsupported',t('pdfSheetsBlocked'));
   await syncTabs();tab.busy=true;chrome();
   try{
     const bytes=await task<Uint8Array>(tab.id+'-export','serialize',{document:snapshot.document});
@@ -383,7 +382,6 @@ async function exportCurrentPdf(tab:Tab|undefined):Promise<void>{
 async function printCurrent(tab:Tab|undefined):Promise<void>{
   if(!tab||tab.busy||composing||tab.session?.saveState==='saving'||!flushInputs())return;
   const snapshot=tab.session?.snapshot();
-  if(snapshot?.document.kind==='sheets')throw new OfficeError('unsupported',t('pdfSheetsBlocked'));
   if(!snapshot&&!tab.pdfState)return;
   await syncTabs();tab.busy=true;chrome();
   try{

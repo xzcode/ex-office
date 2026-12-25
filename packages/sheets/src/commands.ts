@@ -239,6 +239,7 @@ function dimensions2(snapshot:DocumentSnapshot, sheetId:string, axis:Axis, start
   assert(!book(snapshot).sheets.some(s=>s.pivot&&(s.id===sheetId||s.pivot.sourceSheetId===sheetId)),'unsupported','Remove dependent pivot tables before changing source/output worksheet structure');
   const index = sheetIndex(snapshot, sheetId), target = book(snapshot).sheets[index], dimension = axis === "rows" ? "row" : "column", size = axis === "rows" ? "rowCount" : "columnCount", maximum = axis === "rows" ? 1048576 : 16384;
   assert(!target.tables?.length&&!target.autoFilter,'unsupported','Clear native filters and convert tables to ranges before changing worksheet structure');
+  assert(!target.print?.area&&!target.print?.repeatRows&&!target.print?.repeatColumns&&!target.print?.rowBreaks&&!target.print?.columnBreaks,'unsupported','Clear print ranges, titles and manual breaks before changing worksheet structure');
   assert(Number.isSafeInteger(start) && start >= 1 && Number.isSafeInteger(count) && count >= 1 && start + count - 1 <= maximum, "invalid", "Invalid row or column operation");
   const refers = (ref:FormulaReference, scopeId:string) => ref.sheet === void 0 ? scopeId === sheetId : ref.sheet.toLowerCase() === target.name.toLowerCase();
   // A relative validation expression is anchored to the first target. Moving
