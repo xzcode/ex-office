@@ -623,3 +623,9 @@ M48 exact-source CI 51741083146 passed verify/interop and Windows, macOS, Linux 
 M49 isolated real Linux sandboxed native grid smoke passed F9, dynamic references, volatile formula and XLSX save. Full platform CI remains required.
 
 Final M49 local check 915/915 passed; exact source platform CI remains required.
+
+### 2026-12-25 — M49 accepted; M50 probability and financial expansion
+
+M49 exact-source CI 51768991835 passed verify/interop and Windows/macOS/Linux packaging/installation; PR #38 merged ff972edf6285d69432559ac0e8eca65b3e708631. M50 adds 36 bounded names (409 registry names total): beta/gamma/chi-square/F/Student t distribution families, CONFIDENCE.T and eight discounted-security/T-bill calculations. Ten independently confirmed BIFF8 IDs (207 total). Focused M48–M50 113/113, independent SciPy numerical oracle, XlsxWriter/openpyxl/xlrd two-date-system native interop, TypeScript/architecture/build and real sandboxed Linux grid dependent recalc/native save passed. See M50-STATISTICAL-FINANCIAL.md for numerical/financial boundaries. Exact-source three-platform CI and reference Excel remain open. No public release/version change.
+
+Final M50 full local check 921/921 passed; exact-source platform CI remains required.

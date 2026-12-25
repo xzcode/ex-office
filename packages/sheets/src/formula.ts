@@ -7,6 +7,7 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue } from '@office-ex/core';
 import { numberFormatter } from './intl-cache.js';
 import { DATE_FUNCTIONS } from './date-functions.js';
+import {M50_NAMES,M50_FUTURE_NAMES,M50_BY_NAME} from './m50-catalog.js';
 import {M48_NAMES,M48_FUTURE_NAMES,M48_BY_NAME} from './m48-catalog.js';
 import {M47_NAMES,M47_FUTURE_NAMES,M47_BY_NAME} from './m47-catalog.js';
 import { M37_NAMES,M37_FUTURE_NAMES,M37_BY_NAME } from './m37-catalog.js';
@@ -37,12 +38,12 @@ interface Separators { readonly decimal: string; readonly argument: string }
 export const ARRAY_SHAPE_FUNCTIONS = Object.freeze(['TAKE','DROP','HSTACK','VSTACK','CHOOSECOLS','CHOOSEROWS','EXPAND','TOCOL','TOROW','WRAPROWS','WRAPCOLS'] as const);
 export const HIGHER_ORDER_FUNCTIONS = Object.freeze(['MAP','REDUCE','SCAN','BYROW','BYCOL','MAKEARRAY'] as const);
 export const ARRAY_FUNCTIONS = Object.freeze(['FILTER','SORT','UNIQUE','SEQUENCE','TRANSPOSE','SORTBY', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS] as const);
-export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA', ...M37_NAMES,...M47_NAMES,...M48_NAMES,'INDIRECT','OFFSET','NOW','TODAY','RAND','RANDBETWEEN']);
+export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA', ...M37_NAMES,...M47_NAMES,...M48_NAMES,...M50_NAMES,'INDIRECT','OFFSET','NOW','TODAY','RAND','RANDBETWEEN']);
 var functions = new Set(SUPPORTED_FUNCTIONS);
 /** These functions were added after the base SpreadsheetML function set.
  * Only known implemented names are normalized; unknown source formula names
  * and their extension prefixes must remain opaque for safe preservation. */
-export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS, ...M37_FUTURE_NAMES,...M47_FUTURE_NAMES,...M48_FUTURE_NAMES] as const);
+export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS, ...M37_FUTURE_NAMES,...M47_FUTURE_NAMES,...M48_FUTURE_NAMES,...M50_FUTURE_NAMES] as const);
 const futureFunctions = new Set<string>(FUTURE_FUNCTIONS);
 export function canonicalFunctionName(name:string):string {
   const upper=name.toUpperCase();
@@ -399,7 +400,7 @@ export function formulaMayReturnArray(ast:FormulaNode):boolean {
   if(['ROW','COLUMN','ISFORMULA'].includes(name))return ast.args.some(formulaMayReturnArray);
   if(['IF','IFERROR','IFNA','IFS','SWITCH','CHOOSE','INDEX'].includes(name))return ast.args.some(formulaMayReturnArray);
   const aggregators=['SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
-  return !aggregators.includes(name)&&(M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name))?.mode!=='range'&&ast.args.some(formulaMayReturnArray);
+  return !aggregators.includes(name)&&(M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name))?.mode!=='range'&&ast.args.some(formulaMayReturnArray);
 }
 /** Static shape analysis is deliberately broad for invalidation. It must not
  * turn ordinary scalar lookup/aggregation formulas into native array formulas.

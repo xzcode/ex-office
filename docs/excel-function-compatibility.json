@@ -2,11 +2,12 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 373,
-    "withBiff8Id": 197,
+    "registered": 409,
+    "withBiff8Id": 207,
     "newM47": 79,
     "newM48": 89,
-    "newM49": 6
+    "newM49": 6,
+    "newM50": 36
   },
   "entries": [
     {
@@ -310,6 +311,87 @@
       "nativeExample": "=AVERAGEIFS(B1:B10,A1:A10,\">0\")"
     },
     {
+      "name": "BETA.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "cumulative",
+        "[A]",
+        "[B]"
+      ],
+      "example": "=BETA.DIST(0.5,2,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "BETA.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "alpha",
+        "beta",
+        "[A]",
+        "[B]"
+      ],
+      "example": "=BETA.INV(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "BETADIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "[A]",
+        "[B]"
+      ],
+      "example": "=BETADIST(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 270,
+      "nativeExample": "=BETADIST(0.5,2,2)"
+    },
+    {
+      "name": "BETAINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "alpha",
+        "beta",
+        "[A]",
+        "[B]"
+      ],
+      "example": "=BETAINV(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 272,
+      "nativeExample": "=BETAINV(0.5,2,2)"
+    },
+    {
       "name": "BIN2DEC",
       "category": "engineering",
       "parameters": [
@@ -572,6 +654,107 @@
       "nativeExample": "=CHAR(65)"
     },
     {
+      "name": "CHIDIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom"
+      ],
+      "example": "=CHIDIST(2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 274,
+      "nativeExample": "=CHIDIST(2,2)"
+    },
+    {
+      "name": "CHIINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=CHIINV(0.5,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 275,
+      "nativeExample": "=CHIINV(0.5,2)"
+    },
+    {
+      "name": "CHISQ.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom",
+        "cumulative"
+      ],
+      "example": "=CHISQ.DIST(2,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "CHISQ.DIST.RT",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom"
+      ],
+      "example": "=CHISQ.DIST.RT(2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "CHISQ.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=CHISQ.INV(0.5,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "CHISQ.INV.RT",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=CHISQ.INV.RT(0.5,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "CHOOSE",
       "category": "lookup",
       "parameters": [
@@ -795,6 +978,23 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CONFIDENCE.NORM(0.05,2,100)"
+    },
+    {
+      "name": "CONFIDENCE.T",
+      "category": "statistical",
+      "parameters": [
+        "alpha",
+        "standard_dev",
+        "size"
+      ],
+      "example": "=CONFIDENCE.T(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "CONVERT",
@@ -1393,6 +1593,25 @@
       "nativeExample": "=DGET(A1:C10,\"Amount\",E1:E2)"
     },
     {
+      "name": "DISC",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "pr",
+        "redemption",
+        "[basis]"
+      ],
+      "example": "=DISC(DATE(2024,1,1),DATE(2024,7,1),95,100,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "DMAX",
       "category": "database",
       "parameters": [
@@ -1788,6 +2007,75 @@
       "nativeExample": "=EXPONDIST(2,0.5,TRUE)"
     },
     {
+      "name": "F.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom1",
+        "deg_freedom2",
+        "cumulative"
+      ],
+      "example": "=F.DIST(1,2,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "F.DIST.RT",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom1",
+        "deg_freedom2"
+      ],
+      "example": "=F.DIST.RT(1,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "F.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom1",
+        "deg_freedom2"
+      ],
+      "example": "=F.INV(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "F.INV.RT",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom1",
+        "deg_freedom2"
+      ],
+      "example": "=F.INV.RT(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "FACT",
       "category": "math",
       "parameters": [
@@ -1830,6 +2118,25 @@
       "nativeExample": "=FALSE()"
     },
     {
+      "name": "FDIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom1",
+        "deg_freedom2"
+      ],
+      "example": "=FDIST(1,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 281,
+      "nativeExample": "=FDIST(1,2,2)"
+    },
+    {
       "name": "FILTER",
       "category": "lookup",
       "parameters": [
@@ -1861,6 +2168,25 @@
       "xls": "native-function-id",
       "biff8Id": 124,
       "nativeExample": "=FIND(\"x\",\"Excel\")"
+    },
+    {
+      "name": "FINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom1",
+        "deg_freedom2"
+      ],
+      "example": "=FINV(0.5,2,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 282,
+      "nativeExample": "=FINV(0.5,2,2)"
     },
     {
       "name": "FISHER",
@@ -2036,6 +2362,80 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.GAMMA(5)"
+    },
+    {
+      "name": "GAMMA.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "cumulative"
+      ],
+      "example": "=GAMMA.DIST(2,1,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "GAMMA.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "alpha",
+        "beta"
+      ],
+      "example": "=GAMMA.INV(0.5,1,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "GAMMADIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "alpha",
+        "beta",
+        "cumulative"
+      ],
+      "example": "=GAMMADIST(2,1,2,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 286,
+      "nativeExample": "=GAMMADIST(2,1,2,TRUE)"
+    },
+    {
+      "name": "GAMMAINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "alpha",
+        "beta"
+      ],
+      "example": "=GAMMAINV(0.5,1,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 287,
+      "nativeExample": "=GAMMAINV(0.5,1,2)"
     },
     {
       "name": "GAMMALN",
@@ -2674,6 +3074,25 @@
       "xls": "native-function-id",
       "biff8Id": 311,
       "nativeExample": "=INTERCEPT(A1:A10,B1:B10)"
+    },
+    {
+      "name": "INTRATE",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "investment",
+        "redemption",
+        "[basis]"
+      ],
+      "example": "=INTRATE(DATE(2024,1,1),DATE(2024,7,1),95,100,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "IPMT",
@@ -4115,6 +4534,25 @@
       "nativeExample": "=PPMT(5%/12,1,60,10000)"
     },
     {
+      "name": "PRICEDISC",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "discount",
+        "redemption",
+        "[basis]"
+      ],
+      "example": "=PRICEDISC(DATE(2024,1,1),DATE(2024,7,1),0.05,100,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "PRODUCT",
       "category": "math",
       "parameters": [
@@ -4336,6 +4774,25 @@
       "xls": "native-function-id",
       "biff8Id": 60,
       "nativeExample": "=RATE(2,0,100,-121)"
+    },
+    {
+      "name": "RECEIVED",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "investment",
+        "discount",
+        "[basis]"
+      ],
+      "example": "=RECEIVED(DATE(2024,1,1),DATE(2024,7,1),95,0.05,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "REDUCE",
@@ -5200,6 +5657,87 @@
       "nativeExample": "=T(A1)"
     },
     {
+      "name": "T.DIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom",
+        "cumulative"
+      ],
+      "example": "=T.DIST(1,1,TRUE)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "T.DIST.2T",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom"
+      ],
+      "example": "=T.DIST.2T(1,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "T.DIST.RT",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom"
+      ],
+      "example": "=T.DIST.RT(1,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "T.INV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=T.INV(0.75,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "T.INV.2T",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=T.INV.2T(0.5,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "TAKE",
       "category": "lookup",
       "parameters": [
@@ -5244,6 +5782,76 @@
       "xls": "native-function-id",
       "biff8Id": 231,
       "nativeExample": "=TANH(1)"
+    },
+    {
+      "name": "TBILLEQ",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "discount"
+      ],
+      "example": "=TBILLEQ(DATE(2024,1,1),DATE(2024,4,1),0.05)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "TBILLPRICE",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "discount"
+      ],
+      "example": "=TBILLPRICE(DATE(2024,1,1),DATE(2024,4,1),0.05)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "TBILLYIELD",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "pr"
+      ],
+      "example": "=TBILLYIELD(DATE(2024,1,1),DATE(2024,4,1),98)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "TDIST",
+      "category": "statistical",
+      "parameters": [
+        "x",
+        "deg_freedom",
+        "tails"
+      ],
+      "example": "=TDIST(1,1,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 301,
+      "nativeExample": "=TDIST(1,1,2)"
     },
     {
       "name": "TEXT",
@@ -5348,6 +5956,24 @@
       "xls": "native-function-id",
       "biff8Id": 141,
       "nativeExample": "=TIMEVALUE(\"12:30:00\")"
+    },
+    {
+      "name": "TINV",
+      "category": "statistical",
+      "parameters": [
+        "probability",
+        "deg_freedom"
+      ],
+      "example": "=TINV(0.5,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 332,
+      "nativeExample": "=TINV(0.5,1)"
     },
     {
       "name": "TOCOL",
@@ -5935,6 +6561,25 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=YEARFRAC(DATE(2024,1,1),DATE(2025,1,1),3)"
+    },
+    {
+      "name": "YIELDDISC",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "pr",
+        "redemption",
+        "[basis]"
+      ],
+      "example": "=YIELDDISC(DATE(2024,1,1),DATE(2024,7,1),95,100,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     }
   ]
 }
