@@ -37,7 +37,7 @@ export interface FormulaAssistantHost{
  options():{mode:'canonical'|'regional';locale:string};composing():boolean;
  beginArguments():FormulaArgumentSession;
 }
-const categoryKeys:Record<FormulaFunctionCategory,MessageKey>={math:'formulaCategoryMath',statistical:'formulaCategoryStatistical',logical:'formulaCategoryLogical',lookup:'formulaCategoryLookup',text:'formulaCategoryText',information:'formulaCategoryInformation',date:'formulaCategoryDate',financial:'formulaCategoryFinancial',engineering:'formulaCategoryEngineering'};
+const categoryKeys:Record<FormulaFunctionCategory,MessageKey>={math:'formulaCategoryMath',statistical:'formulaCategoryStatistical',logical:'formulaCategoryLogical',lookup:'formulaCategoryLookup',text:'formulaCategoryText',information:'formulaCategoryInformation',date:'formulaCategoryDate',financial:'formulaCategoryFinancial',engineering:'formulaCategoryEngineering',database:'formulaCategoryDatabase'};
 const scopeKeys:Record<string,MessageKey>={'lookup-linear':'formulaScopeLookup','lookup-search':'formulaScopeLookup','date-serial':'formulaScopeDate','dynamic-array':'formulaScopeArray',lexical:'formulaScopeLexical'};
 const scopeKey=(f:FormulaFunctionInfo):MessageKey=>scopeKeys[f.scope]??'formulaScopeBasic';
 const argumentKindKeys:Record<FunctionArgumentKind,MessageKey>={value:'formulaArgumentsTypeValue',number:'formulaArgumentsTypeNumber','number-range':'formulaArgumentsTypeNumberRange',text:'formulaArgumentsTypeText',logical:'formulaArgumentsTypeLogical','range-array':'formulaArgumentsTypeRangeArray',criterion:'formulaArgumentsTypeCriterion',date:'formulaArgumentsTypeDate',name:'formulaArgumentsTypeName',expression:'formulaArgumentsTypeExpression'};

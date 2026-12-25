@@ -8,6 +8,10 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {M48_BY_NAME,type M48Function} from './m48-catalog.js';
+import {evaluateM48Scalar,evaluateM48Range,m48Collection,m48Dense} from './m48-evaluator.js';
+import {M47_BY_NAME,type M47Function} from './m47-catalog.js';
+import {evaluateM47Scalar,evaluateM47Range,m47Collection,m47Dense,type M47Input} from './m47-evaluator.js';
 import { evaluateM37Scalar,evaluateM37Range,m37Collection,m37IsPaired,type M37Input,type M37Result } from './m37-evaluator.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
 import { parseFormula, serializeFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
@@ -615,11 +619,12 @@ export class WorkbookCalculator {
       }finally{lambdaDepth--;}
     };
     // Keep the extended family out of the recursive evaluator's large stack frame.
-    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
-      const name=extension.name,n=args.length;
+    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>|M47Function|M48Function,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      const name=extension.name,n=args.length,isM47=M47_BY_NAME.has(name),isM48=M48_BY_NAME.has(name);
       if(n<extension.min||n>extension.max)return error('#VALUE!');
       for(let i=0;i<extension.min;i++)if(args[i]?.kind==='missing'){
         // PV/FV/NPER permit omitted periodic payments when the other balance is supplied.
+        if((name==='DCOUNT'||name==='DCOUNTA')&&i===1||name==='RATE'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
         if((name==='PV'||name==='FV')&&i===2&&args[3]&&args[3].kind!=='missing'||name==='NPER'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
         return error('#VALUE!');
       }
@@ -627,20 +632,23 @@ export class WorkbookCalculator {
       if(extension.mode==='scalar'){
         const values:EvaluationValue[]=[];
         for(const arg of args){const value=arg.kind==='missing'?blank:evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;values.push(value);}
-        const operation=(items:readonly CalculatedValue[])=>finish(evaluateM37Scalar(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
+        const operation=(items:readonly CalculatedValue[])=>finish((isM48?evaluateM48Scalar:isM47?evaluateM47Scalar:evaluateM37Scalar)(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
         return lift(values,depth,operation);
       }
-      const inputs:M37Input[]=[];
+      const inputs:M47Input[]=[];
       for(const [i,arg]of args.entries()){
         if(arg.kind==='missing'){inputs.push({value:undefined,reference:false});continue;}
         const value=evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;
-        if(!m37Collection(name,i)){
+        if(isM47&&extension.category==='database'&&i===2&&value.kind==='range-value'){
+          const r=value.range;for(const entry of rangeEntries(r)){tick();if(sheets.get(r.sheetId)?.cells[entry.row+':'+entry.column]?.value.kind==='formula')return pending('unsupported-syntax','unsupported');}
+        }
+        if(!(isM48?m48Collection(name,i):isM47?m47Collection(name,i):m37Collection(name,i))){
           const v=scalar(value);if(v.kind==='pending')return v;inputs.push({value:v,reference:arg.kind==='reference'});continue;
         }
         if(value.kind==='range-value'){
-          if(m37IsPaired(name)){
+          if(isM48?m48Dense(name,i):isM47?m47Dense(name,i):m37IsPaired(name)){
             const array=materialize(value,depth);if('kind'in array)return array;
-            inputs.push({values:array.values,reference:true});
+            inputs.push({values:array.values,reference:true,rows:array.rows,columns:array.columns});
           }else{
             const r=value.range,values:CalculatedValue[]=[];
             for(const item of rangeEntries(r)){
@@ -650,16 +658,16 @@ export class WorkbookCalculator {
             }
             inputs.push({values,reference:true});
           }
-        }else if(value.kind==='array-value')inputs.push({values:value.array.values,reference:true});
+        }else if(value.kind==='array-value')inputs.push({values:value.array.values,reference:true,rows:value.array.rows,columns:value.array.columns});
         else{const v=scalar(value);if(v.kind==='pending')return v;inputs.push({value:v,reference:arg.kind==='reference'});}
       }
-      return finish(evaluateM37Range(name,inputs,document.dateSystem??'1900',tick));
+      return finish(isM48?evaluateM48Range(name,inputs,tick):isM47?evaluateM47Range(name,inputs,document.dateSystem??'1900',tick,v=>{const c=compileCriterion(v,tick);return typeof c==='function'?c:undefined;}):evaluateM37Range(name,inputs,document.dateSystem??'1900',tick));
     };
     const liftedFunctions=new Set(['ABS','ROUND','NOT','INT','MOD','ROUNDUP','ROUNDDOWN','TRUNC','SIGN','SQRT','POWER','LEN','LEFT','RIGHT','MID','UPPER','LOWER','TRIM','EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT','ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT','N','T','ERROR.TYPE','ISEVEN','ISODD','IFS','SWITCH',...DATE_FUNCTIONS]);
     const nameAsts=new Map<string,FormulaNode>();
     const activeNames=new Set<string>();
     const namedLambdaCall=(ast:FormulaNode,sheetId:string):boolean=>{
-      if(ast.kind!=='call'||ast.explicitBuiltin)return false;
+      if(ast.kind!=='call'||ast.explicitBuiltin||isSupportedFunction(ast.name))return false;
       const d=resolveDefinedName(document,ast.name,sheetId);if(!d)return false;
       let body=nameAsts.get(definedNameKey(d));if(!body){body=parseFormula(d.source);nameAsts.set(definedNameKey(d),body);}
       return body.kind==='call'&&canonicalFunctionName(body.name)==='LAMBDA';
@@ -672,6 +680,62 @@ export class WorkbookCalculator {
       activeNames.add(key);
       try{return evaluate(ast,d.sheetId??'',owner,depth+1,emptyEnvironment);}
       finally{activeNames.delete(key);}
+    };
+    const evaluateReferenceFunction=(name:string,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      const spec=M48_BY_NAME.get(name)!;
+      if(args.length<spec.min||args.length>spec.max)return error('#VALUE!');
+      let arg:FormulaNode|undefined=args[0],argSheet=sheetId;
+      if(arg?.kind==='missing')arg=undefined;
+      if(!arg){
+        if(name==='SHEETS')return num(document.sheets.length);
+        if(name==='SHEET'){const i=document.sheets.findIndex(s=>s.id===sheetId);return i<0?error('#VALUE!'):num(i+1);}
+        if(name==='ROW'||name==='COLUMN'){
+          const pos=formulaEntries.get(owner);
+          if(pos)return num(name==='ROW'?pos.row:pos.column);
+          if(inPreview&&previewKey){const [r,c]=previewKey.split('!')[1]!.split(':').map(Number);return num(name==='ROW'?r!:c!);}
+          return pending('unsupported-syntax','unsupported');
+        }
+        return error('#VALUE!');
+      }
+      if(arg.kind==='name'){
+        if(environment.has(formulaLocalName(arg.name)))return pending('unsupported-syntax','unsupported');
+        const d=resolveDefinedName(document,arg.name,sheetId);
+        if(!d)return pending('unsupported-syntax','unsupported');
+        arg=parseFormula(d.source);argSheet=d.sheetId??'';
+        if(arg.kind!=='reference'&&arg.kind!=='range')return pending('unsupported-syntax','unsupported');
+      }
+      if(arg.kind==='reference'||arg.kind==='range'){
+        const r=rectangle(arg,argSheet,owner);
+        if(!r)return name==='ISREF'||name==='ISFORMULA'?bool(false):error('#REF!');
+        if(name==='ISREF')return bool(true);
+        if(name==='AREAS'||name==='SHEETS')return num(1);
+        if(name==='SHEET')return num(document.sheets.findIndex(s=>s.id===r.sheetId)+1);
+        if(name==='ROWS')return num(rowCount(r));
+        if(name==='COLUMNS')return num(columnCount(r));
+        if(name==='ISFORMULA'){
+          const rows=rowCount(r),columns=columnCount(r);checkArraySize(rows,columns,maxArrayCells);
+          const values:CalculatedValue[]=[];
+          for(let row=r.row1;row<=r.row2;row++)for(let col=r.column1;col<=r.column2;col++){tick();values.push(bool(sheets.get(r.sheetId)?.cells[row+':'+col]?.value.kind==='formula'));}
+          return values.length===1?values[0]!:asArrayValue({rows,columns,values});
+        }
+        const rows=name==='ROW'?rowCount(r):1,columns=name==='COLUMN'?columnCount(r):1;
+        checkArraySize(rows,columns,maxArrayCells);const values:CalculatedValue[]=[];
+        for(let i=0;i<rows*columns;i++){tick();values.push(num((name==='ROW'?r.row1:r.column1)+i));}
+        return values.length===1?values[0]!:asArrayValue({rows,columns,values});
+      }
+      // Spill shape needs real recalculation; this profile only represents
+      // literal rectangular references and ordinary value/array expressions.
+      if(arg.kind==='spill')return pending('unsupported-syntax','unsupported');
+      if(name==='ISREF'||name==='ISFORMULA'){
+        // Reference-returning functions require separate native ref semantics.
+        if(arg.kind==='call'||arg.kind==='invoke')return pending('unsupported-syntax','unsupported');
+        return bool(false);
+      }
+      if(name==='ROW'||name==='COLUMN'||name==='AREAS')return error('#VALUE!');
+      const value=evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending'||value.kind==='error')return value;
+      if(name==='ROWS'||name==='COLUMNS'){const grid=gridView(value,depth);if('kind'in grid)return grid;return num(name==='ROWS'?grid.rows:grid.columns);}
+      if(name==='SHEET'){const v=scalar(value);if(v.kind==='pending'||v.kind==='error')return v;if(v.kind!=='string')return error('#VALUE!');const id=names.get(v.value.toLowerCase());return id?num(document.sheets.findIndex(s=>s.id===id)+1):error('#N/A');}
+      return error('#VALUE!');
     };
     const evaluateNode = (node: FormulaNode, sheetId: string, owner: string, depth: number, environment:Environment=emptyEnvironment, noLift=false): EvaluationValue => {
       tick();
@@ -736,7 +800,7 @@ export class WorkbookCalculator {
       }
       const local=!node.explicitBuiltin?environment.get(formulaLocalName(node.name)):undefined;
       if(local)return callLambda(readBinding(local),node.args,sheetId,owner,depth,environment);
-      const defined=!node.explicitBuiltin?resolveDefinedName(document,node.name,sheetId):undefined;
+      const defined=!node.explicitBuiltin&&!isSupportedFunction(node.name)?resolveDefinedName(document,node.name,sheetId):undefined;
       if(defined)return callLambda(evaluateDefined(defined,owner,depth+1),node.args,sheetId,owner,depth,environment);
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
@@ -745,8 +809,8 @@ export class WorkbookCalculator {
         if(node.args.length!==0)return error('#VALUE!');
         return name==='NA'?error('#N/A'):bool(name==='TRUE');
       }
-      const extension=M37_BY_NAME.get(name);
-      if(extension)return evaluateM37(extension,node.args,sheetId,owner,depth,environment);
+      const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name);
+      if(extension)return extension.mode==='context'?evaluateReferenceFunction(name,node.args,sheetId,owner,depth,environment):evaluateM37(extension,node.args,sheetId,owner,depth,environment);
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
       if(name==='LET'){
         if(node.args.length<3||node.args.length>253||node.args.length%2!==1)return error('#VALUE!');
@@ -1623,7 +1687,7 @@ export class WorkbookCalculator {
       const entry=formulaEntries.get(key);if(!entry?.parsed.ast)return {state:'unsupported',reason:'unsupported-syntax'};
       previewActive.add(key);
       try{
-        let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,'@preview',depth),depth,formulaExplicitArrayResult(entry.parsed.ast));
+        let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,key,depth),depth,formulaExplicitArrayResult(entry.parsed.ast));
         if(result.array&&physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
         previewCache.set(key,Object.freeze(result));return result;
       }finally{previewActive.delete(key);}

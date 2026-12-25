@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import {revealControl} from './ribbon-test-controls.mjs';
+import {verifyM48Functions,verifySavedM48Functions} from './m48-functions-check.mjs';
 
 /** Native worker/grid coverage; derived values must never become source cells. */
 export async function verifyM34DynamicArrays(page){
@@ -73,6 +74,22 @@ export async function verifyM34DynamicArrays(page){
  await type('AE16','=BITOR(6,1)');await values({AE16:'7'});
  await type('AA17','=IRR({-100;110})');await values({AA17:'0.1'});
  await type('AB17','=GCD(24,36)');await values({AB17:'12'});
+ // M47: rectangular database criteria and new category, argument wizard,
+ // native calculation and recalculation after editing a precedent.
+ const pasteM47=async(at,txt)=>{await go(at);await scroll.evaluate((node,text)=>{const data=new DataTransfer();data.setData('text/plain',text);node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},txt);};
+ await pasteM47('AH1','Region\tProduct\tAmount\nEast\tA\t10\nWest\tA\t20\nEast\tB\t30');
+ await pasteM47('AL1','Region\tAmount\nEast\t>=20');
+ await go('AC17');await page.locator('#sheets-insert-function').click();await dialog.waitFor({state:'visible'});
+ await page.locator('#sheets-function-category').selectOption('database');await page.locator('#sheets-function-search').fill('DSUM');
+ await page.locator('#sheets-function-list').selectOption('DSUM');await page.locator('#sheets-function-insert').click();
+ await page.locator('#sheets-function-arg-0').fill('AH1:AJ4');await page.locator('#sheets-function-arg-1').fill('"Amount"');await page.locator('#sheets-function-arg-2').fill('AL1:AM2');
+ await page.waitForFunction(()=>document.getElementById('sheets-function-result')?.dataset.state==='valid'&&document.getElementById('sheets-function-result')?.textContent==='30');
+ await apply.click();await dialog.waitFor({state:'hidden'});await values({AC17:'30'});
+ await type('AJ4','50');await go('AC17');await values({AC17:'50'});
+ await type('AD17','=NORM.S.DIST(0,TRUE)');await values({AD17:'0.5'});
+ await type('AE17','=TEXTJOIN("-",TRUE,{"A";"B";"C"})');await values({AE17:'A-B-C'});
+
+ await verifyM48Functions(page);
  // M38: create an absolute named range, call and rename a workbook LAMBDA.
  const names=page.locator('#sheet-name-manager-dialog');
  const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
@@ -286,6 +303,7 @@ export async function verifyM34DynamicArrays(page){
 }
 
 export function verifySavedM34DynamicArrays(document){
+ verifySavedM48Functions(document);
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
  const advanced=document.sheets.find(s=>s.cells['21:3']?.value.source==='=A21*B21');
@@ -352,7 +370,7 @@ export function verifySavedM34DynamicArrays(document){
   '13:27':'=SCAN(0,AA10#,LAMBDA(acc,item,acc+item))','13:29':'=BYROW(AA13#,LAMBDA(items,SUM(items)))',
   '16:27':'=PMT(0,4,100)','16:28':'=DEC2BIN(10,5)','16:29':'=PERCENTILE.INC(AA1#,0.5)',
   '16:30':'=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))','16:31':'=BITOR(6,1)',
-  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)','19:29':'=1/0'
+  '17:27':'=IRR({-100;110})','17:28':'=GCD(24,36)','17:29':'=DSUM(AH1:AJ4,"Amount",AL1:AM2)','17:30':'=NORM.S.DIST(0,TRUE)','17:31':'=TEXTJOIN("-",TRUE,{"A";"B";"C"})','19:27':'=SUM(M38Numbers)','19:28':'=M38TRIPLERENAMED(4)','19:29':'=1/0'
  })){
   assert.equal(sheet.cells[key]?.value.kind,'formula',key);assert.equal(sheet.cells[key].value.source,source,key);
  }

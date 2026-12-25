@@ -72,11 +72,15 @@ test('M38 usage and atomic rename preserve lexical parameters and scope; in-use 
  assert.ok(session.undo());
  assert.deepEqual(session.snapshot().document,before.document);
 });
-test('M38 validates profile, refuses relative references, built-ins, duplicate scope and legacy conversion',()=>{
+test('M38 validates profile, refuses relative references, ambiguous callable names, new builtin names, duplicate scope and legacy conversion',()=>{
  const d=fixture();
- for(const invalid of [{name:'A1',source:'=1'},{name:'SUM',source:'=1'},{name:'Tax',source:'=1'},{name:'BadRel',source:'=Data!A1'},{name:'BadExternal',source:"='[external.xlsx]Data'!$A$1"}]){
+ for(const invalid of [{name:'A1',source:'=1'},{name:'SUM',source:'=LAMBDA(x,x+1)'},{name:'Tax',source:'=1'},{name:'BadRel',source:'=Data!A1'},{name:'BadExternal',source:"='[external.xlsx]Data'!$A$1"}]){
   const next=structuredClone(d);next.definedNames!.push(invalid);assert.throws(()=>validateDefinedNameProfile(next));
  }
+ // Static imported names remain readable after function expansion; new
+ // colliding names and ambiguous callable definitions are still guarded.
+ const session=new DocumentSession(d);
+ assert.throws(()=>changeDefinedName(session.snapshot(),undefined,{name:'SUM',source:'=1'}),/conflicts with a builtin/i);
  assert.throws(()=>writeLegacyXls(d),/defined names/i);
  validateCatalogs();validateDocument(d);
 });
