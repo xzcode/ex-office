@@ -8,6 +8,8 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {M47_BY_NAME,type M47Function} from './m47-catalog.js';
+import {evaluateM47Scalar,evaluateM47Range,m47Collection,m47Dense,type M47Input} from './m47-evaluator.js';
 import { evaluateM37Scalar,evaluateM37Range,m37Collection,m37IsPaired,type M37Input,type M37Result } from './m37-evaluator.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
 import { parseFormula, serializeFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
@@ -615,11 +617,12 @@ export class WorkbookCalculator {
       }finally{lambdaDepth--;}
     };
     // Keep the extended family out of the recursive evaluator's large stack frame.
-    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
-      const name=extension.name,n=args.length;
+    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>|M47Function,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      const name=extension.name,n=args.length,isM47=M47_BY_NAME.has(name);
       if(n<extension.min||n>extension.max)return error('#VALUE!');
       for(let i=0;i<extension.min;i++)if(args[i]?.kind==='missing'){
         // PV/FV/NPER permit omitted periodic payments when the other balance is supplied.
+        if((name==='DCOUNT'||name==='DCOUNTA')&&i===1||name==='RATE'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
         if((name==='PV'||name==='FV')&&i===2&&args[3]&&args[3].kind!=='missing'||name==='NPER'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
         return error('#VALUE!');
       }
@@ -627,20 +630,23 @@ export class WorkbookCalculator {
       if(extension.mode==='scalar'){
         const values:EvaluationValue[]=[];
         for(const arg of args){const value=arg.kind==='missing'?blank:evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;values.push(value);}
-        const operation=(items:readonly CalculatedValue[])=>finish(evaluateM37Scalar(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
+        const operation=(items:readonly CalculatedValue[])=>finish((isM47?evaluateM47Scalar:evaluateM37Scalar)(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
         return lift(values,depth,operation);
       }
-      const inputs:M37Input[]=[];
+      const inputs:M47Input[]=[];
       for(const [i,arg]of args.entries()){
         if(arg.kind==='missing'){inputs.push({value:undefined,reference:false});continue;}
         const value=evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;
-        if(!m37Collection(name,i)){
+        if(isM47&&extension.category==='database'&&i===2&&value.kind==='range-value'){
+          const r=value.range;for(const entry of rangeEntries(r)){tick();if(sheets.get(r.sheetId)?.cells[entry.row+':'+entry.column]?.value.kind==='formula')return pending('unsupported-syntax','unsupported');}
+        }
+        if(!(isM47?m47Collection(name,i):m37Collection(name,i))){
           const v=scalar(value);if(v.kind==='pending')return v;inputs.push({value:v,reference:arg.kind==='reference'});continue;
         }
         if(value.kind==='range-value'){
-          if(m37IsPaired(name)){
+          if(isM47?m47Dense(name,i):m37IsPaired(name)){
             const array=materialize(value,depth);if('kind'in array)return array;
-            inputs.push({values:array.values,reference:true});
+            inputs.push({values:array.values,reference:true,rows:array.rows,columns:array.columns});
           }else{
             const r=value.range,values:CalculatedValue[]=[];
             for(const item of rangeEntries(r)){
@@ -650,10 +656,10 @@ export class WorkbookCalculator {
             }
             inputs.push({values,reference:true});
           }
-        }else if(value.kind==='array-value')inputs.push({values:value.array.values,reference:true});
+        }else if(value.kind==='array-value')inputs.push({values:value.array.values,reference:true,rows:value.array.rows,columns:value.array.columns});
         else{const v=scalar(value);if(v.kind==='pending')return v;inputs.push({value:v,reference:arg.kind==='reference'});}
       }
-      return finish(evaluateM37Range(name,inputs,document.dateSystem??'1900',tick));
+      return finish(isM47?evaluateM47Range(name,inputs,document.dateSystem??'1900',tick,v=>{const c=compileCriterion(v,tick);return typeof c==='function'?c:undefined;}):evaluateM37Range(name,inputs,document.dateSystem??'1900',tick));
     };
     const liftedFunctions=new Set(['ABS','ROUND','NOT','INT','MOD','ROUNDUP','ROUNDDOWN','TRUNC','SIGN','SQRT','POWER','LEN','LEFT','RIGHT','MID','UPPER','LOWER','TRIM','EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT','ISNUMBER','ISTEXT','ISLOGICAL','ISBLANK','ISERROR','ISERR','ISNA','ISNONTEXT','N','T','ERROR.TYPE','ISEVEN','ISODD','IFS','SWITCH',...DATE_FUNCTIONS]);
     const nameAsts=new Map<string,FormulaNode>();
@@ -745,7 +751,7 @@ export class WorkbookCalculator {
         if(node.args.length!==0)return error('#VALUE!');
         return name==='NA'?error('#N/A'):bool(name==='TRUE');
       }
-      const extension=M37_BY_NAME.get(name);
+      const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name);
       if(extension)return evaluateM37(extension,node.args,sheetId,owner,depth,environment);
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
       if(name==='LET'){
