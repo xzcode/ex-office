@@ -1208,7 +1208,11 @@
         "scripts/m49-volatile-check.mjs",
         "tests/m50-statistical-financial.test.ts",
         "tests/m50_interop.py",
-        "scripts/m50-stat-fin-check.mjs"
+        "scripts/m50-stat-fin-check.mjs",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1251,7 +1255,8 @@
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
-        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1322,7 +1327,11 @@
         "scripts/m49-volatile-check.mjs",
         "tests/m50-statistical-financial.test.ts",
         "tests/m50_interop.py",
-        "scripts/m50-stat-fin-check.mjs"
+        "scripts/m50-stat-fin-check.mjs",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1358,7 +1367,8 @@
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
-        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1773,7 +1783,11 @@
         "docs/M30-M31-FORMULAS-AND-BRANDING.md",
         "tests/m31-formula-assistance.test.ts",
         "tests/m31-date-functions.test.ts",
-        "tests/m31-native-formulas.test.ts"
+        "tests/m31-native-formulas.test.ts",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs"
       ],
       "spec": "docs/specs/09-i18n.md",
       "implementationPaths": [
@@ -1786,7 +1800,8 @@
       ],
       "remainingScope": [
         "德法公式别名及地区输入语法已有测试；地区数字、日期、显示、完整本地化与跨地区不变量需后续恢复和验收。",
-        "M31 assistance respects the current canonical/regional separators and already validated aliases. Numeric date calculation uses the source 1900/1904 system independently of UI/host locale; ambiguous date strings and complete localization of all Excel function names remain unsupported."
+        "M31 assistance respects the current canonical/regional separators and already validated aliases. Numeric date calculation uses the source 1900/1904 system independently of UI/host locale; ambiguous date strings and complete localization of all Excel function names remain unsupported.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open."
       ]
     },
     {
