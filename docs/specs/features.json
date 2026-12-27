@@ -1205,7 +1205,10 @@
         "tests/m49-dynamic-references.test.ts",
         "tests/m49-volatile-functions.test.ts",
         "tests/m49_interop.py",
-        "scripts/m49-volatile-check.mjs"
+        "scripts/m49-volatile-check.mjs",
+        "tests/m50-statistical-financial.test.ts",
+        "tests/m50_interop.py",
+        "scripts/m50-stat-fin-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1247,7 +1250,8 @@
         "M47 candidate: 79 bounded new function names and 39 native BIFF8 IDs; source/calendar/database criteria/precision/coercion limits, remaining modern/legacy functions and reference Excel/three-platform acceptance remain open.",
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
-        "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open."
+        "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
       ]
     },
     {
@@ -1315,7 +1319,10 @@
         "tests/m49-dynamic-references.test.ts",
         "tests/m49-volatile-functions.test.ts",
         "tests/m49_interop.py",
-        "scripts/m49-volatile-check.mjs"
+        "scripts/m49-volatile-check.mjs",
+        "tests/m50-statistical-financial.test.ts",
+        "tests/m50_interop.py",
+        "scripts/m50-stat-fin-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1350,7 +1357,8 @@
         "M47 candidate: 79 bounded new function names and 39 native BIFF8 IDs; source/calendar/database criteria/precision/coercion limits, remaining modern/legacy functions and reference Excel/three-platform acceptance remain open.",
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
-        "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open."
+        "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
       ]
     },
     {

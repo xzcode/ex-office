@@ -97,6 +97,10 @@ const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>=
  VLOOKUP:{range_lookup:'TRUE'},HLOOKUP:{range_lookup:'TRUE'},TRUNC:{num_digits:'0'},LEFT:{num_chars:'1'},RIGHT:{num_chars:'1'},FIND:{start_num:'1'},SEARCH:{start_num:'1'},WEEKDAY:{return_type:'1'}
 };
 function argumentKind(functionName:string,name:string):FunctionArgumentKind{
+ if(['settlement','maturity'].includes(name))return'date';
+ if(['probability','alpha','beta','deg_freedom','deg_freedom1','deg_freedom2','tails','standard_dev','size','investment','redemption','discount','pr','basis'].includes(name))return'number';
+ if(['BETADIST','BETAINV','BETA.DIST','BETA.INV'].includes(functionName)&&['x','A','B'].includes(name))return'number';
+
  if(functionName==='LET'&&/^name\d+$/.test(name)||functionName==='LAMBDA'&&/^parameter\d+$/.test(name))return'name';
  if(name==='calculation'||name==='lambda')return'expression';
  if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule','reference','coefficients','array_x','array_y'].includes(name))return'range-array';

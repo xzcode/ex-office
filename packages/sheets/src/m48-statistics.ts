@@ -14,7 +14,7 @@ const logSqrtTwoPi=0.9189385332046727;
 // Lanczos approximation derived from the convergent gamma integral. Use
 // positive real arguments here; reflect only in GAMMA's scalar kernel.
 const coeff=[676.5203681218851,-1259.1392167224028,771.3234287776531,-176.6150291621406,12.507343278686905,-0.13857109526572012,9.984369578019572e-6,1.5056327351493116e-7];
-function logGamma(z:number):number{
+export function logGamma(z:number):number{
  if(z<0.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-logGamma(1-z);
  z--;let a=0.9999999999998099;for(let i=0;i<coeff.length;i++)a+=coeff[i]!/(z+i+1);
  const t=z+7.5;return logSqrtTwoPi+(z+0.5)*Math.log(t)-t+Math.log(a);
