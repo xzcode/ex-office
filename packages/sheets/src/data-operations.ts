@@ -4,6 +4,7 @@ import {assert,assertCellAddress} from '@office-ex/contracts';
 import {cloneData,patchCommand,type Cell,type CellValue,type DocumentSnapshot,type DocumentCommand,type DeepReadonly,type SheetAutoFilter,type SheetTable,type SheetFilterCriterion,type SheetFilterOperator} from '@office-ex/core';
 import {assertCellRange,inside,overlap,contains,setCells,shiftFormula,type CellRange,type CellEdit} from './commands.js';
 import {calculationKey,type CalculationCell,type CalculatedValue} from './calculation.js';
+import {matchesRowCriterion} from './row-filter.js';
 
 type Sheet=Extract<DocumentSnapshot['document'],{kind:'sheets'}>['sheets'][number];
 function sheetOf(snapshot:DocumentSnapshot,sheetId:string):Sheet {
@@ -99,12 +100,6 @@ export type FilterOperator=SheetFilterOperator;
 export type FilterCriterion=SheetFilterCriterion;
 export interface DataFilter {range:CellRange;criteria:readonly FilterCriterion[]}
 export interface FilterResult {hidden:Set<number>;matching:number;total:number}
-function filterValue(value:DeepReadonly<CellValue>|undefined):string {
- if(!value||value.kind==='blank')return '';
- if(value.kind==='formula')return value.source;
- if(value.kind==='boolean')return value.value?'TRUE':'FALSE';
- return String(value.value);
-}
 /** Filtered rows are view-only state. Do not overwrite manual row hiding,
  * mutate cell data or make claims about Excel AutoFilter serialization. */
 export function filterDataRows(snapshot:DocumentSnapshot,sheetId:string,filter:DataFilter):FilterResult {
@@ -119,15 +114,7 @@ export function filterDataRows(snapshot:DocumentSnapshot,sheetId:string,filter:D
   if(operator==='greater'||operator==='less'){
    assert(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())&&Number.isFinite(Number(value)),'invalid','Enter a valid numeric comparison');
   }
-  const needle=value.toLowerCase();
-  return (r:number)=>{
-   const v=sheet.cells[r+':'+column]?.value,text=filterValue(v);
-   if(operator==='blank')return text==='';
-   if(operator==='notBlank')return text!=='';
-   if(operator==='contains')return text.toLowerCase().includes(needle);
-   if(operator==='equal')return text.toLowerCase()===needle;
-   return v?.kind==='number'&&(operator==='greater'?v.value>Number(value):v.value<Number(value));
-  };
+  return (r:number)=>matchesRowCriterion(sheet.cells[r+':'+column]?.value,criterion);
  });
  const hidden=new Set<number>();let matching=0;
  for(let r=start;r<end;r++){if(checks.every(check=>check(r)))matching++;else hidden.add(r);}

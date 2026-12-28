@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 317,
+  "presentInRegistry": 320,
   "unimplementedBaselineNames": [
     "ACCRINT",
     "AMORDEGRC",
@@ -21,7 +21,6 @@
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEVALUE",
-    "DOLLAR",
     "ECMA.CEILING",
     "FINDB",
     "GETPIVOTDATA",
@@ -30,7 +29,6 @@
     "JIS",
     "LEFTB",
     "LENB",
-    "LOOKUP",
     "MIDB",
     "ODDFPRICE",
     "ODDFYIELD",
@@ -40,16 +38,12 @@
     "REPLACEB",
     "RIGHTB",
     "RTD",
-    "SEARCHB",
-    "SUBTOTAL"
+    "SEARCHB"
   ],
   "additionalPriorityModernNames": [
     "FORMULATEXT",
     "ISOMITTED",
-    "TEXTSPLIT",
     "RANDARRAY",
-    "SUBTOTAL",
-    "AGGREGATE",
     "ACCRINT",
     "FILTERXML",
     "WEBSERVICE",

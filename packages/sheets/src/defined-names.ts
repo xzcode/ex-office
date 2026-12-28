@@ -22,10 +22,16 @@ export function validateDefinedNameProfile(book:DefinedNameBook):void{
  for(const d of book.definedNames){
   assert(!tables.has(d.name.toUpperCase()),'unsupported','Defined name conflicts with table');
   const ast=parseFormula(d.source);
-  // Catalog expansion must not invalidate existing static named constants
-  // and rectangles. Bare names retain their scope; calls select the known
-  // builtin. Callable/compound collisions remain protected.
-  if(isSupportedFunction(d.name))assert(['number','string','boolean','error','reference','range'].includes(ast.kind)&&!['LET','LAMBDA'].includes(d.name.toUpperCase()),'unsupported','Ambiguous defined name conflicts with a builtin function');
+  // Catalog expansion must not invalidate existing non-callable named
+  // values. Bare identifiers retain their scope; calls select the builtin.
+  // Admit only proven value-producing expression forms, not arbitrary
+  // expressions that may return a LAMBDA or call a scoped definition.
+  if(isSupportedFunction(d.name)){
+   const valueOnlyCalls=new Set(['SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','PRODUCT','SUBTOTAL','AGGREGATE','MEDIAN','STDEV','STDEVP','VAR','VARP']);
+   const valueOnly=['number','string','boolean','error','reference','range','unary','binary','array'].includes(ast.kind)||
+    ast.kind==='call'&&valueOnlyCalls.has(canonicalFunctionName(ast.name));
+   assert(valueOnly&&!['LET','LAMBDA'].includes(d.name.toUpperCase()),'unsupported','Ambiguous defined name conflicts with a builtin function');
+  }
   assert(formulaIsSupported(ast,visibleDefinedNames(book,d.sheetId)),'unsupported','Unsupported defined name formula');
   walkFormula(ast,n=>{
    if(n.kind==='reference')assert(n.sheet!==undefined&&sheets.has(n.sheet.toUpperCase())&&n.rowAbsolute&&n.columnAbsolute,'unsupported','Defined names require sheet-qualified absolute cell references');

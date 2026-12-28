@@ -5,18 +5,20 @@
 import {assert} from '@office-ex/contracts';
 import {committedPathsBetween,validateCell,assertPlainData,validateSheetDefinedNames,type CellValue} from '@office-ex/core';
 import type {CalculationWorkbook,WorkbookSnapshot} from './calculation.js';
-type CalculationGeometry=Pick<CalculationWorkbook['sheets'][number],'merges'|'tables'>;
+import {copyVisibility,sameVisibility,validateVisibility,type CalculationVisibility} from './calculation-visibility.js';
+type CalculationGeometry=Pick<CalculationWorkbook['sheets'][number],'merges'|'tables'>&CalculationVisibility;
 type BlockRange={readonly row:number;readonly column:number;readonly rowCount:number;readonly columnCount:number};
 function sameRange(a:BlockRange,b:BlockRange):boolean{return a.row===b.row&&a.column===b.column&&a.rowCount===b.rowCount&&a.columnCount===b.columnCount;}
 function sameGeometry(a:CalculationGeometry,b:CalculationGeometry):boolean{
  const am=a.merges??[],bm=b.merges??[],at=a.tables??[],bt=b.tables??[];
- return am.length===bm.length&&at.length===bt.length&&am.every((r,i)=>sameRange(r,bm[i]!))&&at.every((t,i)=>sameRange(t.range,bt[i]!.range));
+ return sameVisibility(a,b)&&am.length===bm.length&&at.length===bt.length&&am.every((r,i)=>sameRange(r,bm[i]!))&&at.every((t,i)=>sameRange(t.range,bt[i]!.range));
 }
 function geometry(sheet:CalculationGeometry):CalculationGeometry{
  const copy=(r:BlockRange)=>({row:r.row,column:r.column,rowCount:r.rowCount,columnCount:r.columnCount});
- return {...sheet.merges?.length?{merges:sheet.merges.map(copy)}:{},...sheet.tables?.length?{tables:sheet.tables.map(t=>({range:copy(t.range)}))}:{}};
+ return {...copyVisibility(sheet),...sheet.merges?.length?{merges:sheet.merges.map(copy)}:{},...sheet.tables?.length?{tables:sheet.tables.map(t=>({range:copy(t.range)}))}:{}};
 }
 function validateGeometry(sheet:CalculationGeometry):void{
+ validateVisibility(sheet);
  const valid=(r:BlockRange)=>r&&[r.row,r.column,r.rowCount,r.columnCount].every(v=>Number.isSafeInteger(v)&&v>=1)&&r.row+r.rowCount-1<=1048576&&r.column+r.columnCount-1<=16384;
  assert(sheet.merges===undefined||Array.isArray(sheet.merges)&&sheet.merges.length<=10000&&sheet.merges.every(valid),'invalid','Invalid calculation merge geometry');
  assert(sheet.tables===undefined||Array.isArray(sheet.tables)&&sheet.tables.length<=10000&&sheet.tables.every(t=>t&&valid(t.range)),'invalid','Invalid calculation table geometry');

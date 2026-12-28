@@ -15,6 +15,7 @@ for (const entry of [...manifest.files, ...manifest.notices]) {
   const target = join(directory, entry.file);
   const local = await readFile(target).catch(error => { if(error.code === 'ENOENT') return undefined; throw error; });
   if (local) { if (!valid(local, entry)) throw new Error(`Unexpected existing resource: ${entry.file}; remove it and retry`); continue; }
+  if(process.argv.includes('--offline'))throw new Error(`Missing verified offline resource: ${entry.file}`);
   let bytes;
   for (let attempt=1;attempt<=4;attempt++) {
     let response;

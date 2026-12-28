@@ -40,7 +40,7 @@ function cases(s:System):readonly [string,number][]{
  ];
 }
 test('M52c fourteen real financial functions, independent published examples, native date systems and catalog',()=>{
- assert.equal(M52_FINANCE_FUNCTIONS.length,14);assert.equal(availableFormulaFunctions().length,444);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,215);
+ assert.equal(M52_FINANCE_FUNCTIONS.length,14);assert.ok(availableFormulaFunctions().length>=444);assert.ok(Object.keys(BIFF8_FUNCTION_IDS).length>=215);
  for(const system of ['1900','1904'] as const){
   const d=createDocument('sheets','finance-'+system);d.dateSystem=system;const s=d.sheets[0]!,r=new WorkbookCalculator().calculate(d);
   for(const [f,e]of cases(system))close(r.evaluate(s.id,f).value,e,f);

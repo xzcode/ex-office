@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 444,
-    "withBiff8Id": 215,
+    "registered": 449,
+    "withBiff8Id": 217,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 35
+    "newM52": 40
   },
   "entries": [
     {
@@ -122,6 +122,26 @@
       "xls": "native-function-id",
       "biff8Id": 219,
       "nativeExample": "=ADDRESS(2,3)"
+    },
+    {
+      "name": "AGGREGATE",
+      "category": "math",
+      "parameters": [
+        "function_num",
+        "options",
+        "ref1",
+        "[ref2]",
+        "…"
+      ],
+      "example": "=AGGREGATE(9,7,A1:A10)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "AND",
@@ -1815,6 +1835,25 @@
       "xls": "native-function-id",
       "biff8Id": 43,
       "nativeExample": "=DMIN(A1:C10,\"Amount\",E1:E2)"
+    },
+    {
+      "name": "DOLLAR",
+      "category": "text",
+      "parameters": [
+        "number",
+        "[decimals]"
+      ],
+      "example": "=DOLLAR(1234.567,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 13,
+      "nativeExample": "=DOLLAR(1234.567,2)"
     },
     {
       "name": "DOLLARDE",
@@ -3881,6 +3920,24 @@
       "xls": "native-function-id",
       "biff8Id": 290,
       "nativeExample": "=LOGNORMDIST(1,0,1)"
+    },
+    {
+      "name": "LOOKUP",
+      "category": "lookup",
+      "parameters": [
+        "lookup_value",
+        "lookup_vector",
+        "[result_vector]"
+      ],
+      "example": "=LOOKUP(2,A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "LOWER",
@@ -5979,6 +6036,27 @@
       "nativeExample": "=SUBSTITUTE(A1,\"old\",\"new\")"
     },
     {
+      "name": "SUBTOTAL",
+      "category": "math",
+      "parameters": [
+        "function_num",
+        "ref1",
+        "[ref2]",
+        "…"
+      ],
+      "example": "=SUBTOTAL(109,A1:A10)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 344,
+      "nativeExample": "=SUBTOTAL(109,A1:A10)"
+    },
+    {
       "name": "SUM",
       "category": "math",
       "parameters": [
@@ -6453,6 +6531,27 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.TEXTJOIN(\",\",TRUE,A1:A3)"
+    },
+    {
+      "name": "TEXTSPLIT",
+      "category": "text",
+      "parameters": [
+        "text",
+        "[col_delimiter]",
+        "[row_delimiter]",
+        "[ignore_empty]",
+        "[match_mode]",
+        "[pad_with]"
+      ],
+      "example": "=TEXTSPLIT(\"a,b;c,d\",\",\",\";\")",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "TIME",

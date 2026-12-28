@@ -104,6 +104,8 @@ function argumentKind(functionName:string,name:string):FunctionArgumentKind{
 
  if(functionName==='LET'&&/^name\d+$/.test(name)||functionName==='LAMBDA'&&/^parameter\d+$/.test(name))return'name';
  if(name==='calculation'||name==='lambda')return'expression';
+ if(['lookup_vector','result_vector','col_delimiter','row_delimiter'].includes(name)||/^ref\d+$/.test(name))return'range-array';
+ if(['function_num','options','decimals'].includes(name))return'number';
  if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule','reference','coefficients','array_x','array_y'].includes(name))return'range-array';
  if(['rate','nper','pmt','pv','fv','per','cost','salvage','life','type','guess','places','order','quart','shift_amount','base','x_num','y_num','numerator','denominator','nominal_rate','effect_rate','npery','number_chosen'].includes(name))return'number';
  if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas','no_switch'].includes(name))return'logical';

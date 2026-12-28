@@ -8,6 +8,10 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {M52_UTILITY_NAMES} from './m52-utility-catalog.js';
+import {aggregateValues,lookupUtility,splitText,dollarText} from './m52-utility-evaluator.js';
+import {sameVisibility,type CalculationVisibility} from './calculation-visibility.js';
+import {matchesRowCriterion} from './row-filter.js';
 import {M52_FINANCE_BY_NAME,type M52FinanceFunction} from './m52-finance-catalog.js';
 import {evaluateM52Finance} from './m52-finance-evaluator.js';
 import {M52_ARRAY_BY_NAME} from './m52-array-catalog.js';
@@ -39,10 +43,10 @@ export interface CalculationWorkbook {
  readonly kind:'sheets';
  readonly documentId:string;
  readonly dateSystem?:'1900'|'1904';
- readonly sheets:readonly {readonly id:string;readonly name:string;readonly cells:Readonly<Record<string,{readonly value:CellValue}>>;
+ readonly sheets:readonly (CalculationVisibility&{readonly id:string;readonly name:string;readonly cells:Readonly<Record<string,{readonly value:CellValue}>>;
    readonly merges?:readonly CalculationRegion[];
    readonly tables?:readonly {readonly range:CalculationRegion}[];
- }[];
+ })[];
 }
 export interface CalculationRegion {readonly row:number;readonly column:number;readonly rowCount:number;readonly columnCount:number}
 type SheetSnapshot = CalculationWorkbook['sheets'][number];
@@ -398,7 +402,7 @@ export class WorkbookCalculator {
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
     validateDefinedNameProfile(document);
     const namedWorkbook=!!document.definedNames?.length;
-    const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
+    const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameVisibility(s,next)||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
     const changed = new Set<string>();
     const formulaEntries = new Map<string, FormulaEntry>();
     const parsed = new Map<string, ParsedCell>(), sheetIndexes = new Map<string, SheetIndexState>();
@@ -512,6 +516,12 @@ export class WorkbookCalculator {
       walkFormula(parseFormula(d.source,{cancellation:options.cancellation}),node=>{tick();if(node.kind==='call'&&volatileFunctions.has(canonicalFunctionName(node.name)))found=true;});
       return found;
     }))for(const key of formulaEntries.keys())dirty.add(key);
+    if(changed.size&&document.sheets.some(s=>!!s.autoFilter?.criteria.length)){
+      for(const [key,item]of parsed){
+        let contextual=false;if(item.ast)walkFormula(item.ast,n=>{tick();if(n.kind==='call'&&['SUBTOTAL','AGGREGATE'].includes(canonicalFunctionName(n.name)))contextual=true;});
+        if(contextual)dirty.add(key);
+      }
+    }
     const queue = [...dirty];
     for (let head = 0; head < queue.length; head++) for (const owner of reverse.get(queue[head]) ?? []) {
       tick();
@@ -966,6 +976,104 @@ export class WorkbookCalculator {
       }
       if(volatileFunctions.has(name))return volatileValue(name,node,sheetId,owner,depth,environment);
       if(name==='INDIRECT'||name==='OFFSET')return dynamicReference(name,node.args,sheetId,owner,depth,environment);
+      if(name==='SUBTOTAL'||name==='AGGREGATE'||name==='LOOKUP'||name==='TEXTSPLIT'||name==='DOLLAR'){
+        const args=node.args,n=args.length;
+        const missing=(i:number)=>i>=n||args[i]!.kind==='missing';
+        const value=(i:number)=>scalar(evaluate(args[i]!,sheetId,owner,depth+1,environment));
+        const number=(i:number,fallback:number):number|ErrorValue|PendingValue=>{
+          if(missing(i))return fallback;const v=value(i);return v.kind==='pending'?v:numeric(v);
+        };
+        const flag=(i:number,fallback:boolean):boolean|ErrorValue|PendingValue=>{
+          if(missing(i))return fallback;const v=value(i);return v.kind==='pending'?v:logical(v);
+        };
+        const grid=(i:number)=>materialize(evaluate(args[i]!,sheetId,owner,depth+1,environment),depth);
+        const finishUtility=(r:ReturnType<typeof aggregateValues>):EvaluationValue=>r.kind==='unsupported'?pending('unsupported-syntax','unsupported'):r;
+        if(name==='DOLLAR'){
+          if(n<1||n>2||missing(0))return error('#VALUE!');
+          const d=number(1,2);if(typeof d!=='number')return d;
+          const v=evaluate(args[0]!,sheetId,owner,depth+1,environment);
+          return lift([v],depth,items=>{const a=numeric(items[0]!);return typeof a==='number'?finishUtility(dollarText(a,d)) as CalculatedValue|PendingValue:a;});
+        }
+        if(name==='LOOKUP'){
+          if(n<2||n>3||missing(0)||missing(1))return error('#VALUE!');
+          const k=grid(1);if('kind'in k)return k;
+          const result=missing(2)?undefined:grid(2);if(result&&'kind'in result)return result;
+          const v=evaluate(args[0]!,sheetId,owner,depth+1,environment);
+          return lift([v],depth,items=>finishUtility(lookupUtility(items[0]!,k,result,tick)) as CalculatedValue|PendingValue);
+        }
+        if(name==='TEXTSPLIT'){
+          if(n<2||n>6||missing(0)||missing(1)&&missing(2))return error('#VALUE!');
+          const source=value(0);if(source.kind==='pending'||source.kind==='error')return source;
+          const columns=missing(1)?undefined:grid(1);if(columns&&'kind'in columns)return columns;
+          const rows=missing(2)?undefined:grid(2);if(rows&&'kind'in rows)return rows;
+          const ignore=flag(3,false),mode=number(4,0);
+          if(typeof ignore!=='boolean')return ignore;if(typeof mode!=='number')return mode;if(mode!==0&&mode!==1)return error('#VALUE!');
+          const pad=missing(5)?error('#N/A'):value(5);if(pad.kind==='pending')return pad;
+          const result=splitText(source,columns,rows,ignore,mode===1,pad,tick,maxArrayCells);
+          return 'kind'in result?result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result:asArrayValue(result);
+        }
+        const subtotal=name==='SUBTOTAL',first=subtotal?1:2;
+        if(n<first+1||n>255||missing(0))return error('#VALUE!');
+        const f=number(0,0);if(typeof f!=='number')return f;
+        const raw=Math.trunc(f),code=subtotal&&raw>=101?raw-100:raw;
+        if(code<1||code>(subtotal?11:19)||subtotal&&raw!==code&&raw!==code+100)return error('#VALUE!');
+        const o=subtotal?0:number(1,0);if(typeof o!=='number')return o;
+        const option=Math.trunc(o);if(option<0||option>7)return error('#VALUE!');
+        const ignoreHidden=subtotal?raw>=101:[1,3,5,7].includes(option),ignoreErrors=!subtotal&&[2,3,6,7].includes(option),ignoreNested=subtotal||option<4;
+        if(!subtotal&&code>=14&&(n!==4||missing(3)))return error('#VALUE!');
+        const k=!subtotal&&code>=14?number(3,0):undefined;
+        if(k!==undefined&&typeof k!=='number')return k;
+        const output:CalculatedValue[]=[];
+        const append=(v:CalculatedValue)=>{assert(output.length<maxArrayCells,'limit','Aggregate collection budget exceeded');output.push(v);};
+        const filteredRows=new Map<string,Map<number,boolean>>();
+        for(let i=first;i<(code>=14?3:n);i++){
+          if(missing(i))return error('#VALUE!');
+          let arg=args[i]!,argSheet=sheetId;
+          if(arg.kind==='name'&&!environment.has(formulaLocalName(arg.name))){
+            const d=resolveDefinedName(document,arg.name,sheetId);if(!d)return pending('unsupported-syntax','unsupported');
+            arg=parseFormula(d.source);argSheet=d.sheetId??'';
+          }
+          if(arg.kind!=='reference'&&arg.kind!=='range'){
+            if(subtotal)return pending('unsupported-syntax','unsupported');
+            const evaluated=evaluate(args[i]!,sheetId,owner,depth+1,environment);
+            if(evaluated.kind==='range-value')return pending('unsupported-syntax','unsupported');
+            const g=materialize(evaluated,depth);if('kind'in g)return g;
+            if(g.values.length===1&&g.values[0]!.kind==='string')return pending('unsupported-syntax','unsupported');
+            for(const item of g.values){tick();append(item);}continue;
+          }
+          const r=rectangle(arg,argSheet,owner);if(!r)return error('#REF!');
+          const sheet=sheets.get(r.sheetId)!;
+          const filter=sheet.autoFilter;
+          const filterMemo=filteredRows.get(r.sheetId)??new Map<number,boolean>();filteredRows.set(r.sheetId,filterMemo);
+          for(const entry of rangeEntries(r)){
+            tick();if(ignoreHidden&&sheet.rows?.[String(entry.row)]?.hidden)continue;
+            // Native filters apply to complete rows; formula filter keys
+            // need the reference-Excel visibility model and stay guarded.
+            if(filter?.criteria.length&&entry.row>filter.range.row&&entry.row<filter.range.row+filter.range.rowCount){
+              let visible=filterMemo.get(entry.row);
+              if(visible===undefined){
+                visible=true;
+                for(const criterion of filter.criteria){
+                  tick();const source=sheet.cells[entry.row+':'+criterion.column]?.value;
+                  if(source?.kind==='formula')return pending('unsupported-syntax','unsupported');
+                  if(!matchesRowCriterion(source,criterion))visible=false;
+                }
+                filterMemo.set(entry.row,visible);
+              }
+              if(!visible)continue;
+            }
+            if(ignoreNested){
+              const ast=parsed.get(calculationKey(r.sheetId,entry.row,entry.column))?.ast;
+              let nested=false;
+              if(ast)walkFormula(ast,n=>{tick();if(n.kind==='call'&&(canonicalFunctionName(n.name)==='SUBTOTAL'||!subtotal&&canonicalFunctionName(n.name)==='AGGREGATE'))nested=true;});
+              if(nested)continue;
+            }
+            const item=getCell(r.sheetId,entry.row,entry.column,depth+1);
+            if(item.kind==='pending')return item;append(item);
+          }
+        }
+        return finishUtility(aggregateValues(code,output,ignoreErrors,k,tick));
+      }
       const matrixSpec=M52_ARRAY_BY_NAME.get(name);
       if(matrixSpec){
         if(node.args.length<matrixSpec.min||node.args.length>matrixSpec.max)return error('#VALUE!');
