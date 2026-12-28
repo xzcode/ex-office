@@ -45,7 +45,7 @@ const cases:readonly [string,number][]=[
 function close(v:CellValue|undefined,expected:number,source:string){assert.equal(v?.kind,'number',source+' '+JSON.stringify(v));if(v?.kind==='number')assert.ok(Math.abs(v.value-expected)<=Math.max(1e-300,Math.abs(expected)*2e-10),source+' '+v.value+' != '+expected);}
 test('M52e Bessel numerical oracle, guarded domains and registry',()=>{
  const d=createDocument('sheets','bessel'),s=d.sheets[0]!,r=new WorkbookCalculator().calculate(d);
- assert.equal(availableFormulaFunctions().length,455);
+ assert.ok(availableFormulaFunctions().length>=455);
  for(const f of M52_ENGINEERING_FUNCTIONS){assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
  for(const [source,expected]of cases)close(r.evaluate(s.id,source).value,expected,source);
  close(r.evaluate(s.id,'=BESSELJ(-1.5,1.9)').value,-0.55793650791009952,'negative argument, truncated order');

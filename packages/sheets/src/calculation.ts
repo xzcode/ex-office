@@ -8,6 +8,8 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {getPivotData} from './m52-pivot-query.js';
+import {convertWidth,bahtText} from './m52-width-baht.js';
 import {bessel} from './m52-bessel.js';
 import {M52_UTILITY_NAMES} from './m52-utility-catalog.js';
 import {aggregateValues,lookupUtility,splitText,dollarText} from './m52-utility-evaluator.js';
@@ -518,9 +520,10 @@ export class WorkbookCalculator {
       walkFormula(parseFormula(d.source,{cancellation:options.cancellation}),node=>{tick();if(node.kind==='call'&&volatileFunctions.has(canonicalFunctionName(node.name)))found=true;});
       return found;
     }))for(const key of formulaEntries.keys())dirty.add(key);
-    if(changed.size&&document.sheets.some(s=>!!s.autoFilter?.criteria.length)){
+    const filters=document.sheets.some(s=>!!s.autoFilter?.criteria.length),pivots=document.sheets.some(s=>!!s.pivot);
+    if(changed.size&&(filters||pivots)){
       for(const [key,item]of parsed){
-        let contextual=false;if(item.ast)walkFormula(item.ast,n=>{tick();if(n.kind==='call'&&['SUBTOTAL','AGGREGATE'].includes(canonicalFunctionName(n.name)))contextual=true;});
+        let contextual=false;if(item.ast)walkFormula(item.ast,n=>{tick();if(n.kind==='call'&&(filters&&['SUBTOTAL','AGGREGATE'].includes(canonicalFunctionName(n.name))||pivots&&canonicalFunctionName(n.name)==='GETPIVOTDATA'))contextual=true;});
         if(contextual)dirty.add(key);
       }
     }
@@ -1005,6 +1008,49 @@ export class WorkbookCalculator {
       }
       if(volatileFunctions.has(name))return volatileValue(name,node,sheetId,owner,depth,environment);
       if(name==='INDIRECT'||name==='OFFSET')return dynamicReference(name,node.args,sheetId,owner,depth,environment);
+      if(['ASC','JIS','DBCS','BAHTTEXT','LENB','LEFTB','RIGHTB','MIDB','FINDB','SEARCHB','REPLACEB'].includes(name)){
+        const args=node.args,n=args.length;
+        const search=name==='FINDB'||name==='SEARCHB',side=name==='LEFTB'||name==='RIGHTB';
+        if(search?n<2||n>3:side?n<1||n>2:name==='MIDB'?n!==3:name==='REPLACEB'?n!==4:n!==1)return error('#VALUE!');
+        if(args[0]?.kind==='missing')return error('#VALUE!');
+        const values=args.map(arg=>evaluate(arg,sheetId,owner,depth+1,environment));
+        return lift(values,depth,items=>{
+          for(const v of items)if(v.kind==='error')return v;
+          const text=(i:number)=>textValue(items[i]!);
+          const integer=(i:number,fallback:number)=>{
+            if(i>=items.length||args[i]?.kind==='missing')return fallback;
+            const x=numeric(items[i]!);return typeof x==='number'?Math.trunc(x):x;
+          };
+          const out=(value:string):CalculatedValue=>value.length<=32767?{kind:'string',value}:error('#VALUE!');
+          if(name==='ASC'||name==='JIS'||name==='DBCS')return out(convertWidth(text(0),name!=='ASC',tick));
+          if(name==='BAHTTEXT'){
+            const x=numeric(items[0]!);if(typeof x!=='number')return x;
+            const result=bahtText(x);return result===undefined?pending('unsupported-syntax','unsupported'):out(result);
+          }
+          // DBCS byte counts depend on Excel editing language, which XLSX
+          // does not persist reliably. ASCII is identical in all profiles.
+          const s=text(0);
+          if(!/^[\x00-\x7f]*$/.test(s)||search&&!/^[\x00-\x7f]*$/.test(text(1))||name==='REPLACEB'&&!/^[\x00-\x7f]*$/.test(text(3)))return pending('unsupported-syntax','unsupported');
+          if(name==='LENB')return num(s.length);
+          if(search){
+            const start=integer(2,1);if(typeof start!=='number')return start;
+            const hay=text(1);
+            if(start<1||start>hay.length+Number(!s.length))return error('#VALUE!');
+            if(name==='SEARCHB'&&/[*?~]/.test(s)){
+              const matcher=wildcardMatcher(s,tick,true);
+              for(let i=start-1;i<hay.length;i++){for(let j=i;j<hay.length;j++)tick();if(matcher(hay.slice(i)))return num(i+1);}
+              return error('#VALUE!');
+            }
+            const pos=(name==='SEARCHB'?hay.toUpperCase():hay).indexOf(name==='SEARCHB'?s.toUpperCase():s,start-1);
+            return pos<0?error('#VALUE!'):num(pos+1);
+          }
+          const first=integer(1,1);if(typeof first!=='number')return first;
+          if(side)return first<0?error('#VALUE!'):out(name==='LEFTB'?s.slice(0,first):s.slice(Math.max(0,s.length-first)));
+          const count=integer(2,0);if(typeof count!=='number')return count;
+          if(first<1||count<0)return error('#VALUE!');
+          return out(name==='MIDB'?s.slice(first-1,first-1+count):s.slice(0,first-1)+text(3)+s.slice(first-1+count));
+        });
+      }
       if(['BESSELJ','BESSELI','BESSELK','BESSELY'].includes(name)){
         if(node.args.length!==2||node.args.some(a=>a.kind==='missing'))return error('#VALUE!');
         const values=node.args.map(arg=>evaluate(arg,sheetId,owner,depth+1,environment));
@@ -1012,6 +1058,53 @@ export class WorkbookCalculator {
           const x=numeric(items[0]!),n=numeric(items[1]!);if(typeof x!=='number')return x;if(typeof n!=='number')return n;
           const result=bessel(name,x,n,tick);return result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result;
         });
+      }
+      if(name==='CELL'||name==='GETPIVOTDATA'){
+        const args=node.args,n=args.length,pivot=name==='GETPIVOTDATA';
+        if(pivot?n<2||n>254||n%2!==0:n<1||n>2)return error('#VALUE!');
+        if(!args[0]||args[0].kind==='missing')return error('#VALUE!');
+        const kind=scalar(evaluate(args[0],sheetId,owner,depth+1,environment));
+        if(kind.kind==='pending'||kind.kind==='error')return kind;
+        if(!args[1]||args[1].kind==='missing')return pivot?error('#REF!'):pending('unsupported-syntax','unsupported');
+        let arg:FormulaNode=args[1],argSheet=sheetId;
+        if(arg.kind==='name'){
+          if(environment.has(formulaLocalName(arg.name)))return pending('unsupported-syntax','unsupported');
+          const d=resolveDefinedName(document,arg.name,sheetId);if(!d)return error('#REF!');
+          arg=parseFormula(d.source);argSheet=d.sheetId??'';
+        }
+        if(arg.kind!=='reference'&&arg.kind!=='range')return pending('unsupported-syntax','unsupported');
+        const r=rectangle(arg,argSheet,owner);if(!r)return error('#REF!');
+        const sheet=sheets.get(r.sheetId);if(!sheet)return error('#REF!');
+        if(pivot){
+          const pairs:[CalculatedValue,CalculatedValue][]=[];
+          for(let i=2;i<n;i+=2){
+            if(args[i]!.kind==='missing'||args[i+1]!.kind==='missing')return error('#VALUE!');
+            const a=scalar(evaluate(args[i]!,sheetId,owner,depth+1,environment)),b=scalar(evaluate(args[i+1]!,sheetId,owner,depth+1,environment));
+            if(a.kind==='pending'||a.kind==='error')return a;if(b.kind==='pending'||b.kind==='error')return b;
+            pairs.push([a,b]);
+          }
+          const v=getPivotData(document,sheet,r,kind,pairs,tick);return v.kind==='unsupported'?pending('unsupported-syntax','unsupported'):v;
+        }
+        if(kind.kind!=='string')return error('#VALUE!');
+        const type=kind.value.toLowerCase(),row=r.row1,col=r.column1;
+        if(type==='row')return num(row);if(type==='col')return num(col);
+        if(type==='address'){
+          if(r.sheetId!==sheetId)return pending('unsupported-syntax','unsupported');
+          let c=col,label='';while(c>0){tick();c--;label=String.fromCharCode(65+c%26)+label;c=Math.floor(c/26);}
+          return {kind:'string',value:'$'+label+'$'+row};
+        }
+        if(type==='type'){
+          const source=sheet.cells[row+':'+col]?.value;
+          if(!source||source.kind==='blank'){
+            const actual=getCell(r.sheetId,row,col,depth+1);
+            if(actual.kind==='pending')return actual;
+            return {kind:'string',value:actual.kind==='blank'?'b':'v'};
+          }
+          return {kind:'string',value:source.kind==='string'?'l':'v'};
+        }
+        if(type==='contents'){const v=getCell(r.sheetId,row,col,depth+1);return v.kind==='blank'?num(0):v;}
+        if(['filename','format','color','parentheses','prefix','protect','width'].includes(type))return pending('unsupported-syntax','unsupported');
+        return error('#VALUE!');
       }
       if(name==='FORMULATEXT'){
         if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');

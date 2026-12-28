@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 455,
-    "withBiff8Id": 217,
+    "registered": 468,
+    "withBiff8Id": 227,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 46
+    "newM52": 59
   },
   "entries": [
     {
@@ -190,6 +190,24 @@
       "nativeExample": "=AREAS(A1:B5)"
     },
     {
+      "name": "ASC",
+      "category": "text",
+      "parameters": [
+        "text"
+      ],
+      "example": "=ASC(\"ＡＢＣカタカナ\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 214,
+      "nativeExample": "=ASC(\"ＡＢＣカタカナ\")"
+    },
+    {
       "name": "ASIN",
       "category": "math",
       "parameters": [
@@ -350,6 +368,24 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=AVERAGEIFS(B1:B10,A1:A10,\">0\")"
+    },
+    {
+      "name": "BAHTTEXT",
+      "category": "text",
+      "parameters": [
+        "number"
+      ],
+      "example": "=BAHTTEXT(1234)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 368,
+      "nativeExample": "=BAHTTEXT(1234)"
     },
     {
       "name": "BESSELI",
@@ -746,6 +782,23 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CEILING.PRECISE(-7,2)"
+    },
+    {
+      "name": "CELL",
+      "category": "information",
+      "parameters": [
+        "info_type",
+        "[reference]"
+      ],
+      "example": "=CELL(\"address\",A1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "CHAR",
@@ -1690,6 +1743,24 @@
       "nativeExample": "=DB(1000,100,5,1)"
     },
     {
+      "name": "DBCS",
+      "category": "text",
+      "parameters": [
+        "text"
+      ],
+      "example": "=DBCS(\"ABCｶﾀｶﾅ\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 215,
+      "nativeExample": "=DBCS(\"ABCｶﾀｶﾅ\")"
+    },
+    {
       "name": "DCOUNT",
       "category": "database",
       "parameters": [
@@ -2486,6 +2557,26 @@
       "nativeExample": "=FIND(\"x\",\"Excel\")"
     },
     {
+      "name": "FINDB",
+      "category": "text",
+      "parameters": [
+        "find_text",
+        "within_text",
+        "[start_num]"
+      ],
+      "example": "=FINDB(\"c\",\"Excel\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 205,
+      "nativeExample": "=FINDB(\"c\",\"Excel\")"
+    },
+    {
       "name": "FINV",
       "category": "statistical",
       "parameters": [
@@ -2881,6 +2972,26 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=GESTEP(3,2)"
+    },
+    {
+      "name": "GETPIVOTDATA",
+      "category": "lookup",
+      "parameters": [
+        "data_field",
+        "pivot_table",
+        "[field1]",
+        "[item1]",
+        "…"
+      ],
+      "example": "=GETPIVOTDATA(\"Sales\",A3,\"Region\",\"East\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "GROWTH",
@@ -3742,6 +3853,22 @@
       "nativeExample": "=ISTEXT(A1)"
     },
     {
+      "name": "JIS",
+      "category": "text",
+      "parameters": [
+        "text"
+      ],
+      "example": "=JIS(\"ABCｶﾀｶﾅ\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "KURT",
       "category": "statistical",
       "parameters": [
@@ -3823,6 +3950,25 @@
       "nativeExample": "=LEFT(\"Excel\",2)"
     },
     {
+      "name": "LEFTB",
+      "category": "text",
+      "parameters": [
+        "text",
+        "[num_bytes]"
+      ],
+      "example": "=LEFTB(\"Excel\",2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 208,
+      "nativeExample": "=LEFTB(\"Excel\",2)"
+    },
+    {
       "name": "LEN",
       "category": "text",
       "parameters": [
@@ -3836,6 +3982,24 @@
       "xls": "native-function-id",
       "biff8Id": 32,
       "nativeExample": "=LEN(\"Excel\")"
+    },
+    {
+      "name": "LENB",
+      "category": "text",
+      "parameters": [
+        "text"
+      ],
+      "example": "=LENB(\"Excel\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 211,
+      "nativeExample": "=LENB(\"Excel\")"
     },
     {
       "name": "LET",
@@ -4213,6 +4377,26 @@
       "xls": "native-function-id",
       "biff8Id": 31,
       "nativeExample": "=MID(\"Excel\",2,3)"
+    },
+    {
+      "name": "MIDB",
+      "category": "text",
+      "parameters": [
+        "text",
+        "start_num",
+        "num_bytes"
+      ],
+      "example": "=MIDB(\"Excel\",2,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 210,
+      "nativeExample": "=MIDB(\"Excel\",2,3)"
     },
     {
       "name": "MIN",
@@ -5500,6 +5684,27 @@
       "nativeExample": "=REPLACE(\"abc\",2,1,\"X\")"
     },
     {
+      "name": "REPLACEB",
+      "category": "text",
+      "parameters": [
+        "old_text",
+        "start_num",
+        "num_bytes",
+        "new_text"
+      ],
+      "example": "=REPLACEB(\"Excel\",1,2,\"A\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 207,
+      "nativeExample": "=REPLACEB(\"Excel\",1,2,\"A\")"
+    },
+    {
       "name": "REPT",
       "category": "text",
       "parameters": [
@@ -5530,6 +5735,25 @@
       "xls": "native-function-id",
       "biff8Id": 116,
       "nativeExample": "=RIGHT(\"Excel\",2)"
+    },
+    {
+      "name": "RIGHTB",
+      "category": "text",
+      "parameters": [
+        "text",
+        "[num_bytes]"
+      ],
+      "example": "=RIGHTB(\"Excel\",2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 209,
+      "nativeExample": "=RIGHTB(\"Excel\",2)"
     },
     {
       "name": "ROMAN",
@@ -5689,6 +5913,26 @@
       "xls": "native-function-id",
       "biff8Id": 82,
       "nativeExample": "=SEARCH(\"x\",\"Excel\")"
+    },
+    {
+      "name": "SEARCHB",
+      "category": "text",
+      "parameters": [
+        "find_text",
+        "within_text",
+        "[start_num]"
+      ],
+      "example": "=SEARCHB(\"C\",\"Excel\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 206,
+      "nativeExample": "=SEARCHB(\"C\",\"Excel\")"
     },
     {
       "name": "SEC",
