@@ -8,8 +8,10 @@ export async function verifyM52Statistics(page){
  for(const [at,v]of [['BC20','1'],['BC21','2'],['BC22','3'],['BC23','4'],['BD20','0.1'],['BD21','0.2'],['BD22','0.3'],['BD23','0.4']])await type(at,v);
  await go('BD24');await formula.fill('=PERCENTRANK.');
  await page.locator('#sheets-function-suggestions').waitFor({state:'visible'});
- await scroll.evaluate(el=>{el.scrollTop+=24;el.dispatchEvent(new Event('scroll'));});
+ const originalTop=await scroll.evaluate(el=>{const top=el.scrollTop;el.scrollTop+=24;el.dispatchEvent(new Event('scroll'));return top;});
  assert.equal(await formula.evaluate(el=>document.activeElement===el),true);
+ await page.locator('#sheets-function-suggestions').waitFor({state:'visible',timeout:2000});
+ await scroll.evaluate((el,top)=>{el.scrollTop=top;el.dispatchEvent(new Event('scroll'));},originalTop);
  await page.locator('#sheets-function-suggestions').waitFor({state:'visible',timeout:2000});
  await page.locator('[data-function="PERCENTRANK.INC"]').click();assert.equal(await formula.inputValue(),'=PERCENTRANK.INC(');
  await formula.press('Escape');await formula.press('Escape');

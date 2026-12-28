@@ -1216,7 +1216,11 @@
         "docs/M52-STATISTICAL-TESTS.md",
         "tests/m52-statistical-tests.test.ts",
         "tests/m52_interop.py",
-        "scripts/m52-statistics-check.mjs"
+        "scripts/m52-statistics-check.mjs",
+        "docs/M52-MATRIX-REGRESSION.md",
+        "tests/m52-matrix-regression.test.ts",
+        "tests/m52_matrix_interop.py",
+        "scripts/m52-matrix-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1261,7 +1265,8 @@
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
         "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
         "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
-        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open."
+        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1340,7 +1345,11 @@
         "docs/M52-STATISTICAL-TESTS.md",
         "tests/m52-statistical-tests.test.ts",
         "tests/m52_interop.py",
-        "scripts/m52-statistics-check.mjs"
+        "scripts/m52-statistics-check.mjs",
+        "docs/M52-MATRIX-REGRESSION.md",
+        "tests/m52-matrix-regression.test.ts",
+        "tests/m52_matrix_interop.py",
+        "scripts/m52-matrix-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1378,7 +1387,8 @@
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
         "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
         "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
-        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open."
+        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open."
       ]
     },
     {

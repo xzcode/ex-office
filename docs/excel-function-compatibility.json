@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 421,
-    "withBiff8Id": 213,
+    "registered": 430,
+    "withBiff8Id": 214,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 12
+    "newM52": 21
   },
   "entries": [
     {
@@ -2370,6 +2370,23 @@
       "nativeExample": "=_xlfn.FORECAST.LINEAR(11,A1:A10,B1:B10)"
     },
     {
+      "name": "FREQUENCY",
+      "category": "statistical",
+      "parameters": [
+        "data_array",
+        "bins_array"
+      ],
+      "example": "=FREQUENCY(A1:A10,B1:B3)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "FTEST",
       "category": "statistical",
       "parameters": [
@@ -2586,6 +2603,25 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=GESTEP(3,2)"
+    },
+    {
+      "name": "GROWTH",
+      "category": "statistical",
+      "parameters": [
+        "known_y",
+        "[known_x]",
+        "[new_x]",
+        "[const]"
+      ],
+      "example": "=GROWTH(A1:A5,B1:B5,C1:C3)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "HARMEAN",
@@ -3541,6 +3577,25 @@
       "nativeExample": "=_xlfn.LET(_xlpm.total,SUM(A1:A10),_xlpm.total*2)"
     },
     {
+      "name": "LINEST",
+      "category": "statistical",
+      "parameters": [
+        "known_y",
+        "[known_x]",
+        "[const]",
+        "[stats]"
+      ],
+      "example": "=LINEST(A1:A5,B1:B5)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "LN",
       "category": "math",
       "parameters": [
@@ -3585,6 +3640,25 @@
       "xls": "native-function-id",
       "biff8Id": 23,
       "nativeExample": "=LOG10(100)"
+    },
+    {
+      "name": "LOGEST",
+      "category": "statistical",
+      "parameters": [
+        "known_y",
+        "[known_x]",
+        "[const]",
+        "[stats]"
+      ],
+      "example": "=LOGEST(A1:A5,B1:B5)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "LOGINV",
@@ -3772,6 +3846,24 @@
       "nativeExample": "=_xlfn.MAXIFS(B1:B10,A1:A10,\">0\")"
     },
     {
+      "name": "MDETERM",
+      "category": "math",
+      "parameters": [
+        "array"
+      ],
+      "example": "=MDETERM({1,2;3,4})",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 163,
+      "nativeExample": "=MDETERM(A1:B2)"
+    },
+    {
       "name": "MEDIAN",
       "category": "statistical",
       "parameters": [
@@ -3874,6 +3966,22 @@
       "nativeExample": "=MINUTE(TIME(9,30,0))"
     },
     {
+      "name": "MINVERSE",
+      "category": "math",
+      "parameters": [
+        "array"
+      ],
+      "example": "=MINVERSE({1,2;3,4})",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "MIRR",
       "category": "financial",
       "parameters": [
@@ -3889,6 +3997,23 @@
       "xls": "native-function-id",
       "biff8Id": 61,
       "nativeExample": "=MIRR({-100;0;121},0.1,0.1)"
+    },
+    {
+      "name": "MMULT",
+      "category": "math",
+      "parameters": [
+        "array1",
+        "array2"
+      ],
+      "example": "=MMULT({1,2;3,4},{5;6})",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "MOD",
@@ -3984,6 +4109,22 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=MULTINOMIAL(2,3,4)"
+    },
+    {
+      "name": "MUNIT",
+      "category": "math",
+      "parameters": [
+        "dimension"
+      ],
+      "example": "=MUNIT(3)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "N",
@@ -6201,6 +6342,25 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=TRANSPOSE(A1:C2)"
+    },
+    {
+      "name": "TREND",
+      "category": "statistical",
+      "parameters": [
+        "known_y",
+        "[known_x]",
+        "[new_x]",
+        "[const]"
+      ],
+      "example": "=TREND(A1:A5,B1:B5,C1:C3)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "TRIM",

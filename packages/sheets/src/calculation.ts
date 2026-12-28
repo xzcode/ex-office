@@ -8,6 +8,8 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {M52_ARRAY_BY_NAME} from './m52-array-catalog.js';
+import {evaluateM52Array} from './m52-array-evaluator.js';
 import {M52_BY_NAME,type M52Function} from './m52-catalog.js';
 import {evaluateM52Range,m52Collection,m52Dense} from './m52-evaluator.js';
 import {M50_BY_NAME,type M50Function} from './m50-catalog.js';
@@ -962,6 +964,18 @@ export class WorkbookCalculator {
       }
       if(volatileFunctions.has(name))return volatileValue(name,node,sheetId,owner,depth,environment);
       if(name==='INDIRECT'||name==='OFFSET')return dynamicReference(name,node.args,sheetId,owner,depth,environment);
+      const matrixSpec=M52_ARRAY_BY_NAME.get(name);
+      if(matrixSpec){
+        if(node.args.length<matrixSpec.min||node.args.length>matrixSpec.max)return error('#VALUE!');
+        const inputs:(CalculationArray|undefined)[]=[];
+        for(const [i,arg]of node.args.entries()){
+          if(arg.kind==='missing'){if(i<matrixSpec.min)return error('#VALUE!');inputs.push(undefined);continue;}
+          const value=evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending'||value.kind==='error')return value;
+          const grid=materialize(value,depth);if('kind'in grid)return grid;inputs.push(grid);
+        }
+        const result=evaluateM52Array(name,inputs,tick,maxArrayCells);
+        return 'kind'in result?result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result:asArrayValue(result);
+      }
       const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name)??M52_BY_NAME.get(name);
       if(extension)return extension.mode==='context'?evaluateReferenceFunction(name,node.args,sheetId,owner,depth,environment):evaluateM37(extension,node.args,sheetId,owner,depth,environment);
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
