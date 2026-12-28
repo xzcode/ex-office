@@ -21,7 +21,7 @@ function close(v:CellValue|undefined,x:number,label:string){
  if(v?.kind==='number')assert.ok(Math.abs(v.value-x)<=Math.max(1e-11,Math.abs(x)*3e-9),label+': '+v.value+' != '+x);
 }
 test('M52b all 9 matrix/regression registry names and canonical exchange',()=>{
- assert.equal(M52_ARRAY_FUNCTIONS.length,9);assert.equal(availableFormulaFunctions().length,430);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,214);
+ assert.equal(M52_ARRAY_FUNCTIONS.length,9);assert.ok(availableFormulaFunctions().length>=430);assert.ok(Object.keys(BIFF8_FUNCTION_IDS).length>=214);
  for(const f of M52_ARRAY_FUNCTIONS){assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
 });
 test('M52b matrix determinant, inverse, multiplication, identity and invalid inputs',()=>{

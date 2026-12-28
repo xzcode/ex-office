@@ -1220,7 +1220,11 @@
         "docs/M52-MATRIX-REGRESSION.md",
         "tests/m52-matrix-regression.test.ts",
         "tests/m52_matrix_interop.py",
-        "scripts/m52-matrix-check.mjs"
+        "scripts/m52-matrix-check.mjs",
+        "docs/M52-BONDS-DEPRECIATION.md",
+        "tests/m52-finance.test.ts",
+        "tests/m52_finance_interop.py",
+        "scripts/m52-finance-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1266,7 +1270,8 @@
         "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
         "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
         "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
-        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open."
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
+        "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1349,7 +1354,11 @@
         "docs/M52-MATRIX-REGRESSION.md",
         "tests/m52-matrix-regression.test.ts",
         "tests/m52_matrix_interop.py",
-        "scripts/m52-matrix-check.mjs"
+        "scripts/m52-matrix-check.mjs",
+        "docs/M52-BONDS-DEPRECIATION.md",
+        "tests/m52-finance.test.ts",
+        "tests/m52_finance_interop.py",
+        "scripts/m52-finance-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1388,7 +1397,8 @@
         "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
         "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
         "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
-        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open."
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
+        "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open."
       ]
     },
     {

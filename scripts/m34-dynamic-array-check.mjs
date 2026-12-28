@@ -6,6 +6,7 @@ import {verifyM49Volatile,verifySavedM49Volatile} from './m49-volatile-check.mjs
 import {verifyM50StatFin,verifySavedM50StatFin} from './m50-stat-fin-check.mjs';
 import {verifyM52Statistics,verifySavedM52Statistics} from './m52-statistics-check.mjs';
 import {verifyM52Matrix,verifySavedM52Matrix} from './m52-matrix-check.mjs';
+import {verifyM52Finance,verifySavedM52Finance} from './m52-finance-check.mjs';
 
 /** Native worker/grid coverage; derived values must never become source cells. */
 export async function verifyM34DynamicArrays(page){
@@ -98,6 +99,7 @@ export async function verifyM34DynamicArrays(page){
  await verifyM50StatFin(page);
  await verifyM52Statistics(page);
  await verifyM52Matrix(page);
+ await verifyM52Finance(page);
  // M38: create an absolute named range, call and rename a workbook LAMBDA.
  const names=page.locator('#sheet-name-manager-dialog');
  const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
@@ -316,6 +318,7 @@ export function verifySavedM34DynamicArrays(document){
  verifySavedM50StatFin(document);
  verifySavedM52Statistics(document);
  verifySavedM52Matrix(document);
+ verifySavedM52Finance(document);
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
  const advanced=document.sheets.find(s=>s.cells['21:3']?.value.source==='=A21*B21');

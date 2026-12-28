@@ -4,6 +4,7 @@ import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 const directory = resolve(dirname(fileURLToPath(import.meta.url)), '../assets/fonts');
 const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -14,11 +15,32 @@ for (const entry of [...manifest.files, ...manifest.notices]) {
   const target = join(directory, entry.file);
   const local = await readFile(target).catch(error => { if(error.code === 'ENOENT') return undefined; throw error; });
   if (local) { if (!valid(local, entry)) throw new Error(`Unexpected existing resource: ${entry.file}; remove it and retry`); continue; }
-  const response = await fetch(entry.source, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
-  if (!response.ok || !response.body) throw new Error(`Font resource unavailable: ${entry.file}: ${response.status}`);
-  const chunks = []; let length = 0;
-  for await (const chunk of response.body) { length += chunk.byteLength; if(length > entry.bytes) throw new Error(`Resource exceeds pinned size: ${entry.file}`); chunks.push(chunk); }
-  const bytes = Buffer.concat(chunks);
+  let bytes;
+  for (let attempt=1;attempt<=4;attempt++) {
+    let response;
+    try { response=await fetch(entry.source,{redirect:'error',signal:AbortSignal.timeout(120_000)}); }
+    catch(error) {
+      if(attempt===4)throw error;
+      console.warn(`Font transport failure for ${entry.file}; retry ${attempt}/3`);
+      await delay(1000*2**(attempt-1));continue;
+    }
+    if(!response.ok||!response.body){
+      const status=response.status;await response.body?.cancel().catch(()=>{});
+      if(attempt===4||!(status===408||status===429||status>=500&&status<=599))throw new Error(`Font resource unavailable: ${entry.file}: ${status}`);
+      console.warn(`Font HTTP ${status} for ${entry.file}; retry ${attempt}/3`);
+      await delay(1000*2**(attempt-1));continue;
+    }
+    const chunks=[];let length=0;
+    try {
+      for await(const chunk of response.body){length+=chunk.byteLength;if(length>entry.bytes)throw new Error(`Resource exceeds pinned size: ${entry.file}`);chunks.push(chunk);}
+    } catch(error) {
+      if(length>entry.bytes||attempt===4)throw error;
+      console.warn(`Font stream interrupted for ${entry.file}; retry ${attempt}/3`);
+      await delay(1000*2**(attempt-1));continue;
+    }
+    bytes=Buffer.concat(chunks);break;
+  }
+  if(!bytes)throw new Error(`Font resource unavailable: ${entry.file}`);
   if (!valid(bytes, entry)) throw new Error(`Resource hash mismatch: ${entry.file}`);
   const temporary = `${target}.${process.pid}.tmp`;
   try { await writeFile(temporary, bytes, { flag:'wx' }); await rename(temporary, target); } finally { await rm(temporary, { force:true }); }

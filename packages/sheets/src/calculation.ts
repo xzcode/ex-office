@@ -8,6 +8,8 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {M52_FINANCE_BY_NAME,type M52FinanceFunction} from './m52-finance-catalog.js';
+import {evaluateM52Finance} from './m52-finance-evaluator.js';
 import {M52_ARRAY_BY_NAME} from './m52-array-catalog.js';
 import {evaluateM52Array} from './m52-array-evaluator.js';
 import {M52_BY_NAME,type M52Function} from './m52-catalog.js';
@@ -669,8 +671,8 @@ export class WorkbookCalculator {
       }finally{lambdaDepth--;}
     };
     // Keep the extended family out of the recursive evaluator's large stack frame.
-    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>|M47Function|M48Function|M50Function|M52Function,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
-      const name=extension.name,n=args.length,isM47=M47_BY_NAME.has(name),isM48=M48_BY_NAME.has(name),isM50=M50_BY_NAME.has(name),isM52=M52_BY_NAME.has(name);
+    const evaluateM37=(extension:NonNullable<ReturnType<typeof M37_BY_NAME.get>>|M47Function|M48Function|M50Function|M52Function|M52FinanceFunction,args:readonly FormulaNode[],sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
+      const name=extension.name,n=args.length,isM47=M47_BY_NAME.has(name),isM48=M48_BY_NAME.has(name),isM50=M50_BY_NAME.has(name),isM52=M52_BY_NAME.has(name),isM52Finance=M52_FINANCE_BY_NAME.has(name);
       if(n<extension.min||n>extension.max)return error('#VALUE!');
       for(let i=0;i<extension.min;i++)if(args[i]?.kind==='missing'){
         // PV/FV/NPER permit omitted periodic payments when the other balance is supplied.
@@ -682,7 +684,7 @@ export class WorkbookCalculator {
       if(extension.mode==='scalar'){
         const values:EvaluationValue[]=[];
         for(const arg of args){const value=arg.kind==='missing'?blank:evaluate(arg,sheetId,owner,depth+1,environment);if(value.kind==='pending')return value;values.push(value);}
-        const operation=(items:readonly CalculatedValue[])=>finish((isM50?evaluateM50Scalar:isM48?evaluateM48Scalar:isM47?evaluateM47Scalar:evaluateM37Scalar)(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
+        const operation=(items:readonly CalculatedValue[])=>finish((isM52Finance?evaluateM52Finance:isM50?evaluateM50Scalar:isM48?evaluateM48Scalar:isM47?evaluateM47Scalar:evaluateM37Scalar)(name,items.map((v,i)=>args[i]!.kind==='missing'?undefined:v),document.dateSystem??'1900',tick));
         return lift(values,depth,operation);
       }
       const inputs:M47Input[]=[];
@@ -976,7 +978,7 @@ export class WorkbookCalculator {
         const result=evaluateM52Array(name,inputs,tick,maxArrayCells);
         return 'kind'in result?result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result:asArrayValue(result);
       }
-      const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name)??M52_BY_NAME.get(name);
+      const extension=M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name)??M52_BY_NAME.get(name)??M52_FINANCE_BY_NAME.get(name);
       if(extension)return extension.mode==='context'?evaluateReferenceFunction(name,node.args,sheetId,owner,depth,environment):evaluateM37(extension,node.args,sheetId,owner,depth,environment);
       if (node.args.length === 0 || node.args.length > 255) return error("#VALUE!");
       if(name==='LET'){
