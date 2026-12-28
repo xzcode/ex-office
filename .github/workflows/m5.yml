@@ -80,8 +80,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: gh run download "$GITHUB_RUN_ID" --name office-ex-verified-fonts --dir assets/fonts
-      - run: npm run setup:fonts -- --offline
+        run: gh run download "$GITHUB_RUN_ID" --name office-ex-verified-fonts --dir out/verified-fonts
+      - run: npm run setup:fonts -- --offline --source-dir=out/verified-fonts
       - run: npm run setup:desktop
       - name: Linux desktop runtime and PDF inspection dependencies
         if: runner.os == 'Linux'

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {isSupportedFunction,canonicalFunctionName} from './formula.js';
+import {M52_ENGINEERING_FUNCTIONS} from './m52-engineering-catalog.js';
 import {M52_UTILITY_FUNCTIONS} from './m52-utility-catalog.js';
 import {M52_FINANCE_FUNCTIONS} from './m52-finance-catalog.js';
 import {M52_ARRAY_FUNCTIONS} from './m52-array-catalog.js';
@@ -149,7 +150,7 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['BYCOL','logical','array, lambda','=BYCOL(A1:C3,LAMBDA(items,MAX(items)))','lexical'],
  ['MAKEARRAY','logical','rows, columns, lambda','=MAKEARRAY(3,3,LAMBDA(rr,cc,rr*cc))','lexical']
 ];
-export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze([...rows,...[...M37_FUNCTIONS,...M47_FUNCTIONS,...M48_FUNCTIONS,...M50_FUNCTIONS,...M52_FUNCTIONS,...M52_ARRAY_FUNCTIONS,...M52_FINANCE_FUNCTIONS,...M52_UTILITY_FUNCTIONS].map(f=>[f.name,f.category,f.parameters,f.example,f.category==='date'||'date'in f&&f.date?'date-serial':'array'in f&&f.array?'dynamic-array':'scalar-range'] as const)].map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
+export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze([...rows,...[...M37_FUNCTIONS,...M47_FUNCTIONS,...M48_FUNCTIONS,...M50_FUNCTIONS,...M52_FUNCTIONS,...M52_ARRAY_FUNCTIONS,...M52_FINANCE_FUNCTIONS,...M52_UTILITY_FUNCTIONS,...M52_ENGINEERING_FUNCTIONS].map(f=>[f.name,f.category,f.parameters,f.example,f.category==='date'||'date'in f&&f.date?'date-serial':'array'in f&&f.array?'dynamic-array':'scalar-range'] as const)].map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
 export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date','financial','engineering','database']);
 export function formulaFunctionInfo(name:string):FormulaFunctionInfo|undefined{return FORMULA_FUNCTION_CATALOG.find(f=>f.name===canonicalFunctionName(name)&&isSupportedFunction(f.name));}
 /** Only implemented entries are offered; metadata is not proof of full Excel parity. */

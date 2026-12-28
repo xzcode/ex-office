@@ -93,7 +93,7 @@ const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>=
  RATE:{fv:'0',type:'0',guess:'0.1'},DB:{month:'12'},DDB:{factor:'2'},XIRR:{guess:'0.1'},TEXTJOIN:{},'WORKDAY.INTL':{weekend:'1'},'NETWORKDAYS.INTL':{weekend:'1'},
  PMT:{fv:'0',type:'0'},PV:{fv:'0',type:'0'},FV:{pv:'0',type:'0'},NPER:{fv:'0',type:'0'},IPMT:{fv:'0',type:'0'},PPMT:{fv:'0',type:'0'},IRR:{guess:'0.1'},LOG:{base:'10'},WEEKNUM:{return_type:'1'},RANK:{order:'0'},'RANK.EQ':{order:'0'},'RANK.AVG':{order:'0'},
  TOCOL:{ignore:'0',scan_by_column:'FALSE'},TOROW:{ignore:'0',scan_by_column:'FALSE'},
- SEQUENCE:{rows:'1',columns:'1',start:'1',step:'1'},SORT:{sort_index:'1',sort_order:'1',by_col:'FALSE'},UNIQUE:{by_col:'FALSE',exactly_once:'FALSE'},
+ RANDARRAY:{rows:'1',columns:'1',min:'0',max:'1',whole_number:'FALSE'},SEQUENCE:{rows:'1',columns:'1',start:'1',step:'1'},SORT:{sort_index:'1',sort_order:'1',by_col:'FALSE'},UNIQUE:{by_col:'FALSE',exactly_once:'FALSE'},
  XLOOKUP:{match_mode:'0',search_mode:'1'},XMATCH:{match_mode:'0',search_mode:'1'},MATCH:{match_type:'1'},
  VLOOKUP:{range_lookup:'TRUE'},HLOOKUP:{range_lookup:'TRUE'},TRUNC:{num_digits:'0'},LEFT:{num_chars:'1'},RIGHT:{num_chars:'1'},FIND:{start_num:'1'},SEARCH:{start_num:'1'},WEEKDAY:{return_type:'1'}
 };
@@ -108,7 +108,7 @@ function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(['function_num','options','decimals'].includes(name))return'number';
  if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule','reference','coefficients','array_x','array_y'].includes(name))return'range-array';
  if(['rate','nper','pmt','pv','fv','per','cost','salvage','life','type','guess','places','order','quart','shift_amount','base','x_num','y_num','numerator','denominator','nominal_rate','effect_rate','npery','number_chosen'].includes(name))return'number';
- if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas','no_switch'].includes(name))return'logical';
+ if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas','no_switch','whole_number'].includes(name))return'logical';
  if(name==='ignore'||name==='wrap_count'||/^(?:col|row)_num\d+$/.test(name))return'number';
  if(/(?:^|_)array\d*$/.test(name)||/range\d*$/.test(name)||name==='include')return'range-array';
  if(/^criteria\d*$/.test(name))return'criterion';

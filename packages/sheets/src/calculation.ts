@@ -8,9 +8,10 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {bessel} from './m52-bessel.js';
 import {M52_UTILITY_NAMES} from './m52-utility-catalog.js';
 import {aggregateValues,lookupUtility,splitText,dollarText} from './m52-utility-evaluator.js';
-import {sameVisibility,type CalculationVisibility} from './calculation-visibility.js';
+import {sameVisibility,hiddenFormulaKeys,type CalculationVisibility} from './calculation-visibility.js';
 import {matchesRowCriterion} from './row-filter.js';
 import {M52_FINANCE_BY_NAME,type M52FinanceFunction} from './m52-finance-catalog.js';
 import {evaluateM52Finance} from './m52-finance-evaluator.js';
@@ -26,7 +27,7 @@ import {M47_BY_NAME,type M47Function} from './m47-catalog.js';
 import {evaluateM47Scalar,evaluateM47Range,m47Collection,m47Dense,type M47Input} from './m47-evaluator.js';
 import { evaluateM37Scalar,evaluateM37Range,m37Collection,m37IsPaired,type M37Input,type M37Result } from './m37-evaluator.js';
 const dateFunctions:ReadonlySet<string> = new Set(DATE_FUNCTIONS);
-const volatileFunctions:ReadonlySet<string>=new Set(['NOW','TODAY','RAND','RANDBETWEEN']);
+const volatileFunctions:ReadonlySet<string>=new Set(['NOW','TODAY','RAND','RANDBETWEEN','RANDARRAY']);
 import { parseFormula, serializeFormula, walkFormula, isSupportedFunction, canonicalFunctionName, formulaLocalName, isFormulaLocalName, formulaMayReturnArray, formulaExplicitArrayResult, ARRAY_FUNCTIONS, ARRAY_SHAPE_FUNCTIONS, HIGHER_ORDER_FUNCTIONS, type FormulaNode, type FormulaReference, type FormulaRange, type FormulaError } from './formula.js';
 import { ARRAY_CELL_LIMIT, checkArraySize, createArray, arrayAt, asArrayValue, freezeArray, type CalculationArray, type ArrayValue } from './array-values.js';
 import { sequenceArray, transposeArray, filterArray, sortArray, sortByArray, uniqueArray } from './array-functions.js';
@@ -400,6 +401,7 @@ export class WorkbookCalculator {
     tick();
     const sheets = new Map(document.sheets.map((sheet) => [sheet.id, sheet]));
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
+    const hiddenFormulaSets=new Map(document.sheets.map(sheet=>[sheet.id,new Set(hiddenFormulaKeys(sheet))]));
     validateDefinedNameProfile(document);
     const namedWorkbook=!!document.definedNames?.length;
     const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameVisibility(s,next)||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
@@ -745,6 +747,33 @@ export class WorkbookCalculator {
     };
     const volatileValue=(name:string,node:Extract<FormulaNode,{kind:'call'}>,sheetId:string,owner:string,depth:number,environment:Environment):EvaluationValue=>{
       const args=node.args;
+      if(name==='RANDARRAY'){
+        if(args.length>5)return error('#VALUE!');
+        const numbers:number[]=[];
+        for(let i=0;i<4;i++){
+          if(!args[i]||args[i]!.kind==='missing'){numbers.push(i===2?0:1);continue;}
+          const v=scalar(evaluate(args[i]!,sheetId,owner,depth+1,environment));
+          if(v.kind==='pending'||v.kind==='error')return v;
+          const n=numeric(v);if(typeof n!=='number')return n;numbers.push(n);
+        }
+        const [rawRows,rawCols,lo,hi]=numbers as [number,number,number,number];
+        const rows=Math.trunc(rawRows),columns=Math.trunc(rawCols);
+        if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(columns)||rows<1||columns<1||lo>=hi)return error('#VALUE!');
+        if(rows>maxRows||columns>maxColumns)return error('#NUM!');
+        let whole=false;
+        if(args[4]&&args[4]!.kind!=='missing'){
+          const v=scalar(evaluate(args[4]!,sheetId,owner,depth+1,environment));if(v.kind==='pending')return v;
+          const b=logical(v);if(typeof b!=='boolean')return b;whole=b;
+        }
+        const a=whole?Math.ceil(lo):lo,b=whole?Math.floor(hi):hi,width=b-a+(whole?1:0);
+        if(a>b||!Number.isFinite(width)||whole&&![a,b,width].every(Number.isSafeInteger))return error('#VALUE!');
+        checkArraySize(rows,columns,maxArrayCells);
+        const values:CalculatedValue[]=[];
+        for(let i=0;i<rows*columns;i++){
+          tick();const r=draw(owner,node);values.push(num(whole?a+Math.min(width-1,Math.floor(r*width)):a+r*width));
+        }
+        return asArrayValue({rows,columns,values});
+      }
       if(name==='RANDBETWEEN'){
         if(args.length!==2||args.some(a=>a.kind==='missing'))return error('#VALUE!');
         const values:number[]=[];
@@ -976,6 +1005,29 @@ export class WorkbookCalculator {
       }
       if(volatileFunctions.has(name))return volatileValue(name,node,sheetId,owner,depth,environment);
       if(name==='INDIRECT'||name==='OFFSET')return dynamicReference(name,node.args,sheetId,owner,depth,environment);
+      if(['BESSELJ','BESSELI','BESSELK','BESSELY'].includes(name)){
+        if(node.args.length!==2||node.args.some(a=>a.kind==='missing'))return error('#VALUE!');
+        const values=node.args.map(arg=>evaluate(arg,sheetId,owner,depth+1,environment));
+        return lift(values,depth,items=>{
+          const x=numeric(items[0]!),n=numeric(items[1]!);if(typeof x!=='number')return x;if(typeof n!=='number')return n;
+          const result=bessel(name,x,n,tick);return result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result;
+        });
+      }
+      if(name==='FORMULATEXT'){
+        if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
+        let arg:FormulaNode=node.args[0]!,argSheet=sheetId;
+        if(arg.kind==='name'){
+          if(environment.has(formulaLocalName(arg.name)))return pending('unsupported-syntax','unsupported');
+          const d=resolveDefinedName(document,arg.name,sheetId);if(!d)return error('#N/A');
+          arg=parseFormula(d.source);argSheet=d.sheetId??'';
+        }
+        if(arg.kind!=='reference'&&arg.kind!=='range')return error('#VALUE!');
+        const r=rectangle(arg,argSheet,owner);if(!r)return error('#N/A');
+        const sheet=sheets.get(r.sheetId);if(!sheet)return error('#N/A');
+        const key=r.row1+':'+r.column1,cell=sheet.cells[key];
+        if(!cell||cell.value.kind!=='formula'||cell.value.source.length>8192||hiddenFormulaSets.get(sheet.id)?.has(key))return error('#N/A');
+        return {kind:'string',value:cell.value.source};
+      }
       if(name==='SUBTOTAL'||name==='AGGREGATE'||name==='LOOKUP'||name==='TEXTSPLIT'||name==='DOLLAR'){
         const args=node.args,n=args.length;
         const missing=(i:number)=>i>=n||args[i]!.kind==='missing';

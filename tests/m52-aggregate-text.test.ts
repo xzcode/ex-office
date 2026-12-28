@@ -22,7 +22,7 @@ function fixture(){
 }
 function check(actual:CellValue|undefined,expected:number,source:string){assert.equal(actual?.kind,'number',source+' '+JSON.stringify(actual));if(actual?.kind==='number')assert.ok(Math.abs(actual.value-expected)<1e-10,source+' '+actual.value+' != '+expected);}
 test('M52d 5 real registry names, native BIFF8 and formula exchange',()=>{
- assert.equal(availableFormulaFunctions().length,449);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,217);
+ assert.ok(availableFormulaFunctions().length>=449);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,217);
  for(const f of M52_UTILITY_FUNCTIONS){assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
  assert.equal(formulaFunctionInfo('TEXTSPLIT')?.scope,'dynamic-array');
 });

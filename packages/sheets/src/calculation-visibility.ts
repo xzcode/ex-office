@@ -5,11 +5,20 @@ import type {DeepReadonly,SheetAutoFilter} from '@office-ex/core';
 export interface CalculationVisibility {
  readonly rows?:Readonly<Record<string,{readonly hidden?:boolean}>>;
  readonly autoFilter?:DeepReadonly<SheetAutoFilter>;
+ readonly hiddenFormulas?:readonly string[];
+ readonly protection?:object;
+ readonly cells?:Readonly<Record<string,{readonly value:{readonly kind:string};readonly protection?:{readonly hidden?:boolean}}>>;
+}
+export function hiddenFormulaKeys(s:CalculationVisibility):readonly string[]{
+ if(s.hiddenFormulas)return s.hiddenFormulas;
+ if(!s.protection)return [];
+ return Object.entries(s.cells??{}).filter(([,c])=>c.value.kind==='formula'&&c.protection?.hidden===true).map(([k])=>k).sort();
 }
 export function copyVisibility(s:CalculationVisibility):CalculationVisibility{
  const rows=Object.fromEntries(Object.entries(s.rows??{}).filter(([,v])=>v.hidden===true).map(([r])=>[r,{hidden:true}]));
  const f=s.autoFilter;
- return {...Object.keys(rows).length?{rows}:{},...f?{autoFilter:{range:{...f.range},criteria:f.criteria.map(c=>({...c})),...(f.tableId===undefined?{}:{tableId:f.tableId})}}:{}};
+ const hiddenFormulas=hiddenFormulaKeys(s);
+ return {...hiddenFormulas.length?{hiddenFormulas:[...hiddenFormulas]}:{},...Object.keys(rows).length?{rows}:{},...f?{autoFilter:{range:{...f.range},criteria:f.criteria.map(c=>({...c})),...(f.tableId===undefined?{}:{tableId:f.tableId})}}:{}};
 }
 export function sameVisibility(a:CalculationVisibility,b:CalculationVisibility|undefined):boolean{
  if(!b)return false;
@@ -17,9 +26,19 @@ export function sameVisibility(a:CalculationVisibility,b:CalculationVisibility|u
   const x=Object.keys(a.rows??{}).filter(k=>a.rows?.[k]?.hidden===true),y=Object.keys(b.rows??{}).filter(k=>b.rows?.[k]?.hidden===true);
   if(x.length!==y.length||x.some(k=>b.rows?.[k]?.hidden!==true))return false;
  }
- return a.autoFilter===b.autoFilter||JSON.stringify(a.autoFilter??null)===JSON.stringify(b.autoFilter??null);
+ const x=hiddenFormulaKeys(a),y=hiddenFormulaKeys(b);
+ return x.length===y.length&&x.every((k,i)=>k===y[i])&&(a.autoFilter===b.autoFilter||JSON.stringify(a.autoFilter??null)===JSON.stringify(b.autoFilter??null));
 }
 export function validateVisibility(s:CalculationVisibility):void{
+ if(s.hiddenFormulas!==undefined){
+  assert(Array.isArray(s.hiddenFormulas)&&s.hiddenFormulas.length<=1000000,'invalid','Invalid hidden formula metadata');
+  let previous='';
+  for(const key of s.hiddenFormulas){
+   const m=/^([1-9]\d{0,6}):([1-9]\d{0,4})$/.exec(key);
+   assert(m&&Number(m[1])<=1048576&&Number(m[2])<=16384&&key>previous,'invalid','Invalid hidden formula coordinate');
+   previous=key;
+  }
+ }
  if(s.rows!==undefined){
   assert(typeof s.rows==='object'&&s.rows!==null&&!Array.isArray(s.rows)&&Object.keys(s.rows).length<=1048576,'invalid','Invalid calculation hidden rows');
   for(const [key,value]of Object.entries(s.rows))assert(/^[1-9]\d{0,6}$/.test(key)&&Number(key)<=1048576&&value&&value.hidden===true&&Object.keys(value).length===1,'invalid','Invalid calculation hidden row');

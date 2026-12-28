@@ -2,17 +2,13 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 320,
+  "presentInRegistry": 324,
   "unimplementedBaselineNames": [
     "ACCRINT",
     "AMORDEGRC",
     "AMORLINC",
     "ASC",
     "BAHTTEXT",
-    "BESSELI",
-    "BESSELJ",
-    "BESSELK",
-    "BESSELY",
     "CELL",
     "CUBEKPIMEMBER",
     "CUBEMEMBER",
@@ -41,9 +37,7 @@
     "SEARCHB"
   ],
   "additionalPriorityModernNames": [
-    "FORMULATEXT",
     "ISOMITTED",
-    "RANDARRAY",
     "ACCRINT",
     "FILTERXML",
     "WEBSERVICE",

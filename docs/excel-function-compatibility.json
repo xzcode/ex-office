@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 449,
+    "registered": 455,
     "withBiff8Id": 217,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 40
+    "newM52": 46
   },
   "entries": [
     {
@@ -350,6 +350,74 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=AVERAGEIFS(B1:B10,A1:A10,\">0\")"
+    },
+    {
+      "name": "BESSELI",
+      "category": "engineering",
+      "parameters": [
+        "x",
+        "n"
+      ],
+      "example": "=BESSELI(1.5,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "BESSELJ",
+      "category": "engineering",
+      "parameters": [
+        "x",
+        "n"
+      ],
+      "example": "=BESSELJ(1.9,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "BESSELK",
+      "category": "engineering",
+      "parameters": [
+        "x",
+        "n"
+      ],
+      "example": "=BESSELK(1.5,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "BESSELY",
+      "category": "engineering",
+      "parameters": [
+        "x",
+        "n"
+      ],
+      "example": "=BESSELY(2.5,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "BETA.DIST",
@@ -2562,6 +2630,22 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.FORECAST.LINEAR(11,A1:A10,B1:B10)"
+    },
+    {
+      "name": "FORMULATEXT",
+      "category": "lookup",
+      "parameters": [
+        "reference"
+      ],
+      "example": "=FORMULATEXT(A1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "FREQUENCY",
@@ -5255,6 +5339,26 @@
       "firstM47": false,
       "firstM48": false,
       "firstM49": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "RANDARRAY",
+      "category": "math",
+      "parameters": [
+        "[rows]",
+        "[columns]",
+        "[min]",
+        "[max]",
+        "[whole_number]"
+      ],
+      "example": "=RANDARRAY(2,3,1,10,TRUE)",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
       "xlsx": "implemented-bounded",
       "xls": "not-admitted"
     },

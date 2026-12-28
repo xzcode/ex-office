@@ -1228,7 +1228,11 @@
         "docs/M52-AGGREGATE-TEXT.md",
         "tests/m52-aggregate-text.test.ts",
         "tests/m52_utility_interop.py",
-        "scripts/m52-utility-check.mjs"
+        "scripts/m52-utility-check.mjs",
+        "docs/M52-ENGINEERING-RANDOM.md",
+        "tests/m52-engineering-random.test.ts",
+        "tests/m52_engineering_interop.py",
+        "scripts/m52-engineering-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1276,7 +1280,8 @@
         "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
         "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
         "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open.",
-        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open."
+        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open.",
+        "M52 fifth candidate: four bounded integer-order real Bessel functions, RANDARRAY with volatile spill and stable per-pass samples, FORMULATEXT direct/named source reference with hidden-formula protection metadata; reference Excel, broader numerical/metadata profiles and platform acceptance remain open."
       ]
     },
     {
@@ -1367,7 +1372,11 @@
         "docs/M52-AGGREGATE-TEXT.md",
         "tests/m52-aggregate-text.test.ts",
         "tests/m52_utility_interop.py",
-        "scripts/m52-utility-check.mjs"
+        "scripts/m52-utility-check.mjs",
+        "docs/M52-ENGINEERING-RANDOM.md",
+        "tests/m52-engineering-random.test.ts",
+        "tests/m52_engineering_interop.py",
+        "scripts/m52-engineering-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1408,7 +1417,8 @@
         "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
         "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
         "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open.",
-        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open."
+        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open.",
+        "M52 fifth candidate: four bounded integer-order real Bessel functions, RANDARRAY with volatile spill and stable per-pass samples, FORMULATEXT direct/named source reference with hidden-formula protection metadata; reference Excel, broader numerical/metadata profiles and platform acceptance remain open."
       ]
     },
     {
