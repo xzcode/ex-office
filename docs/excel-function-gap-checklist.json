@@ -2,11 +2,8 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 336,
+  "presentInRegistry": 343,
   "unimplementedBaselineNames": [
-    "ACCRINT",
-    "AMORDEGRC",
-    "AMORLINC",
     "CUBEKPIMEMBER",
     "CUBEMEMBER",
     "CUBEMEMBERPROPERTY",
@@ -17,16 +14,10 @@
     "ECMA.CEILING",
     "HYPERLINK",
     "INFO",
-    "ODDFPRICE",
-    "ODDFYIELD",
-    "ODDLPRICE",
-    "ODDLYIELD",
     "PHONETIC",
     "RTD"
   ],
   "additionalPriorityModernNames": [
-    "ISOMITTED",
-    "ACCRINT",
     "FILTERXML",
     "WEBSERVICE",
     "STOCKHISTORY"

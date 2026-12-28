@@ -7,6 +7,7 @@ const rows=[
  ['BESSELY','engineering','x, n','=BESSELY(2.5,1)',false,false],
  ['RANDARRAY','math','[rows], [columns], [min], [max], [whole_number]','=RANDARRAY(2,3,1,10,TRUE)',true,true],
  ['FORMULATEXT','lookup','reference','=FORMULATEXT(A1)',true,false],
+ ['ISOMITTED','logical','argument','=ISOMITTED(A1)',true,false],
 ] as const;
 export const M52_ENGINEERING_FUNCTIONS=rows.map(([name,category,parameters,example,future,array])=>({name,category,parameters,example,future,array}));
 export const M52_ENGINEERING_NAMES=M52_ENGINEERING_FUNCTIONS.map(f=>f.name);

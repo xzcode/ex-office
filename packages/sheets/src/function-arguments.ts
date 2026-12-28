@@ -89,7 +89,7 @@ export function functionArgumentSchema(name:string):FunctionArgumentSchema|undef
 const optional=(name:string)=>name.startsWith('[');
 const clean=(name:string)=>name.replace(/[\[\]]/g,'');
 const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>={
- VDB:{factor:'2',no_switch:'FALSE'},ACCRINTM:{par:'1000',basis:'0'},COUPDAYBS:{basis:'0'},COUPDAYS:{basis:'0'},COUPDAYSNC:{basis:'0'},COUPNCD:{basis:'0'},COUPPCD:{basis:'0'},COUPNUM:{basis:'0'},PRICE:{basis:'0'},YIELD:{basis:'0'},DURATION:{basis:'0'},MDURATION:{basis:'0'},PRICEMAT:{basis:'0'},YIELDMAT:{basis:'0'},
+ ACCRINT:{par:'1000',basis:'0',calc_method:'TRUE'},AMORLINC:{basis:'0'},AMORDEGRC:{basis:'0'},ODDFPRICE:{basis:'0'},ODDFYIELD:{basis:'0'},ODDLPRICE:{basis:'0'},ODDLYIELD:{basis:'0'},VDB:{factor:'2',no_switch:'FALSE'},ACCRINTM:{par:'1000',basis:'0'},COUPDAYBS:{basis:'0'},COUPDAYS:{basis:'0'},COUPDAYSNC:{basis:'0'},COUPNCD:{basis:'0'},COUPPCD:{basis:'0'},COUPNUM:{basis:'0'},PRICE:{basis:'0'},YIELD:{basis:'0'},DURATION:{basis:'0'},MDURATION:{basis:'0'},PRICEMAT:{basis:'0'},YIELDMAT:{basis:'0'},
  INDIRECT:{a1:'TRUE'}, ADDRESS:{abs_num:'1',a1:'TRUE'},FIXED:{decimals:'2',no_commas:'FALSE'},'TEXTBEFORE':{instance_num:'1',match_mode:'0',match_end:'0'},'TEXTAFTER':{instance_num:'1',match_mode:'0',match_end:'0'},YEARFRAC:{basis:'0'},ROMAN:{form:'0'},COMPLEX:{suffix:'"i"'},
  RATE:{fv:'0',type:'0',guess:'0.1'},DB:{month:'12'},DDB:{factor:'2'},XIRR:{guess:'0.1'},TEXTJOIN:{},'WORKDAY.INTL':{weekend:'1'},'NETWORKDAYS.INTL':{weekend:'1'},
  PMT:{fv:'0',type:'0'},PV:{fv:'0',type:'0'},FV:{pv:'0',type:'0'},NPER:{fv:'0',type:'0'},IPMT:{fv:'0',type:'0'},PPMT:{fv:'0',type:'0'},IRR:{guess:'0.1'},LOG:{base:'10'},WEEKNUM:{return_type:'1'},RANK:{order:'0'},'RANK.EQ':{order:'0'},'RANK.AVG':{order:'0'},
@@ -99,7 +99,7 @@ const defaultArguments:Readonly<Record<string,Readonly<Record<string,string>>>>=
  VLOOKUP:{range_lookup:'TRUE'},HLOOKUP:{range_lookup:'TRUE'},TRUNC:{num_digits:'0'},LEFT:{num_chars:'1'},RIGHT:{num_chars:'1'},FIND:{start_num:'1'},SEARCH:{start_num:'1'},WEEKDAY:{return_type:'1'}
 };
 function argumentKind(functionName:string,name:string):FunctionArgumentKind{
- if(['settlement','maturity','issue'].includes(name))return'date';
+ if(['settlement','maturity','issue','first_interest','first_coupon','last_interest','date_purchased','first_period'].includes(name))return'date';
  if(['probability','alpha','beta','deg_freedom','deg_freedom1','deg_freedom2','tails','standard_dev','size','investment','redemption','discount','pr','basis','coupon','frequency','yld','par','start_period','end_period','factor'].includes(name))return'number';
  if(['BETADIST','BETAINV','BETA.DIST','BETA.INV'].includes(functionName)&&['x','A','B'].includes(name))return'number';
 
@@ -109,7 +109,7 @@ function argumentKind(functionName:string,name:string):FunctionArgumentKind{
  if(['function_num','options','decimals','num_bytes'].includes(name))return'number';
  if(['vector','values','ref','holidays','known_y','known_x','database','criteria','dates','schedule','reference','coefficients','array_x','array_y'].includes(name))return'range-array';
  if(['rate','nper','pmt','pv','fv','per','cost','salvage','life','type','guess','places','order','quart','shift_amount','base','x_num','y_num','numerator','denominator','nominal_rate','effect_rate','npery','number_chosen'].includes(name))return'number';
- if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas','no_switch','whole_number'].includes(name))return'logical';
+ if(['scan_by_column','ignore_empty','cumulative','method','a1','no_commas','no_switch','whole_number','calc_method'].includes(name))return'logical';
  if(name==='ignore'||name==='wrap_count'||/^(?:col|row)_num\d+$/.test(name))return'number';
  if(/(?:^|_)array\d*$/.test(name)||/range\d*$/.test(name)||name==='include')return'range-array';
  if(/^criteria\d*$/.test(name))return'criterion';

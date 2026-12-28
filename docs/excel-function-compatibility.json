@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 468,
+    "registered": 476,
     "withBiff8Id": 227,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 59
+    "newM52": 67
   },
   "entries": [
     {
@@ -25,6 +25,29 @@
       "xls": "native-function-id",
       "biff8Id": 24,
       "nativeExample": "=ABS(-10)"
+    },
+    {
+      "name": "ACCRINT",
+      "category": "financial",
+      "parameters": [
+        "issue",
+        "first_interest",
+        "settlement",
+        "rate",
+        "[par]",
+        "frequency",
+        "[basis]",
+        "[calc_method]"
+      ],
+      "example": "=ACCRINT(DATE(2008,3,1),DATE(2008,9,1),DATE(2008,5,1),0.1,1000,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "ACCRINTM",
@@ -134,6 +157,50 @@
         "…"
       ],
       "example": "=AGGREGATE(9,7,A1:A10)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "AMORDEGRC",
+      "category": "financial",
+      "parameters": [
+        "cost",
+        "date_purchased",
+        "first_period",
+        "salvage",
+        "period",
+        "rate",
+        "[basis]"
+      ],
+      "example": "=AMORDEGRC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "AMORLINC",
+      "category": "financial",
+      "parameters": [
+        "cost",
+        "date_purchased",
+        "first_period",
+        "salvage",
+        "period",
+        "rate",
+        "[basis]"
+      ],
+      "example": "=AMORLINC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,1)",
       "scope": "scalar-range",
       "firstM47": false,
       "firstM48": false,
@@ -3791,6 +3858,22 @@
       "nativeExample": "=ISODD(A1)"
     },
     {
+      "name": "ISOMITTED",
+      "category": "logical",
+      "parameters": [
+        "argument"
+      ],
+      "example": "=ISOMITTED(A1)",
+      "scope": "lexical",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "ISOWEEKNUM",
       "category": "date",
       "parameters": [
@@ -5002,6 +5085,100 @@
       "xls": "native-function-id",
       "biff8Id": 298,
       "nativeExample": "=ODD(-4)"
+    },
+    {
+      "name": "ODDFPRICE",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "issue",
+        "first_coupon",
+        "rate",
+        "yld",
+        "redemption",
+        "frequency",
+        "[basis]"
+      ],
+      "example": "=ODDFPRICE(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,0.0625,100,2,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "ODDFYIELD",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "issue",
+        "first_coupon",
+        "rate",
+        "pr",
+        "redemption",
+        "frequency",
+        "[basis]"
+      ],
+      "example": "=ODDFYIELD(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0575,84.5,100,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "ODDLPRICE",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "last_interest",
+        "rate",
+        "yld",
+        "redemption",
+        "frequency",
+        "[basis]"
+      ],
+      "example": "=ODDLPRICE(DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "ODDLYIELD",
+      "category": "financial",
+      "parameters": [
+        "settlement",
+        "maturity",
+        "last_interest",
+        "rate",
+        "pr",
+        "redemption",
+        "frequency",
+        "[basis]"
+      ],
+      "example": "=ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "OFFSET",

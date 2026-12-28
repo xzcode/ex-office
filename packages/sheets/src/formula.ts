@@ -416,7 +416,7 @@ export function formulaMayReturnArray(ast:FormulaNode):boolean {
   if(M52_ENGINEERING_ARRAY_NAMES.has(name)||M52_UTILITY_ARRAY_NAMES.has(name)||M52_ARRAY_RESULT_NAMES.has(name)||(ARRAY_FUNCTIONS as readonly string[]).includes(name)||['XLOOKUP','LET','LAMBDA','INDIRECT','OFFSET'].includes(name))return true;
   if(['ROW','COLUMN','ISFORMULA'].includes(name))return ast.args.some(formulaMayReturnArray);
   if(['IF','IFERROR','IFNA','IFS','SWITCH','CHOOSE','INDEX'].includes(name))return ast.args.some(formulaMayReturnArray);
-  const aggregators=['CELL','GETPIVOTDATA','FORMULATEXT','SUBTOTAL','AGGREGATE','SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
+  const aggregators=['ISOMITTED','CELL','GETPIVOTDATA','FORMULATEXT','SUBTOTAL','AGGREGATE','SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
   return !aggregators.includes(name)&&(M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name)??M52_BY_NAME.get(name)??M52_FINANCE_BY_NAME.get(name))?.mode!=='range'&&ast.args.some(formulaMayReturnArray);
 }
 /** Static shape analysis is deliberately broad for invalidation. It must not

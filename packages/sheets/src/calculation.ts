@@ -118,7 +118,7 @@ interface Rectangle { sheetId: string; row1: number; row2: number; column1: numb
 interface RangeTree { center: number; crossing: Rectangle[]; left?: RangeTree; right?: RangeTree }
 interface PendingValue { kind: 'pending'; reason: CalculationReason; state: 'stale' | 'unsupported' }
 interface LambdaValue {sheetId:string;kind:'lambda-value';parameters:readonly string[];body:FormulaNode;environment:Environment}
-interface Binding {value?:EvaluationValue;read?:()=>EvaluationValue;reading?:boolean}
+interface Binding {value?:EvaluationValue;read?:()=>EvaluationValue;reading?:boolean;omitted?:true}
 type Environment=ReadonlyMap<string,Binding>;
 type EvaluationValue = CalculatedValue | PendingValue | {kind:'range-value'; range:Rectangle; dynamicReference?:true} | ArrayValue | LambdaValue;
 interface ParsedCell { source: string; ast?: FormulaNode; unsupported?: boolean; dynamicReference?:boolean; volatile?:boolean }
@@ -678,9 +678,11 @@ export class WorkbookCalculator {
       try{
         const scope=new Map(callee.environment);
         for(let i=0;i<args.length;i++){
-          const value=evaluate(args[i]!,sheetId,owner,depth+1,environment);
+          const arg=args[i]!;
+          const omitted=arg.kind==='missing'||arg.kind==='name'&&environment.get(formulaLocalName(arg.name))?.omitted===true;
+          const value=omitted?num(0):evaluate(arg,sheetId,owner,depth+1,environment);
           if(value.kind==='pending')return value;
-          scope.set(callee.parameters[i]!,{value});
+          scope.set(callee.parameters[i]!,{value,...omitted?{omitted:true as const}:{}});
         }
         return evaluate(callee.body,callee.sheetId,owner,depth+1,scope);
       }finally{lambdaDepth--;}
@@ -692,6 +694,7 @@ export class WorkbookCalculator {
       for(let i=0;i<extension.min;i++)if(args[i]?.kind==='missing'){
         // PV/FV/NPER permit omitted periodic payments when the other balance is supplied.
         if((name==='DCOUNT'||name==='DCOUNTA')&&i===1||name==='RATE'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
+        if(name==='ACCRINT'&&i===4)continue;
         if((name==='PV'||name==='FV')&&i===2&&args[3]&&args[3].kind!=='missing'||name==='NPER'&&i===1&&args[3]&&args[3].kind!=='missing')continue;
         return error('#VALUE!');
       }
@@ -1002,6 +1005,19 @@ export class WorkbookCalculator {
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
       const name = statisticAliases[requestedName] ?? requestedName;
+      if(name==='ISOMITTED'){
+        if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
+        const arg=node.args[0]!;
+        if(arg.kind==='name'){
+          const binding=environment.get(formulaLocalName(arg.name));
+          if(binding)return bool(binding.omitted===true);
+          return resolveDefinedName(document,arg.name,sheetId)?bool(false):pending('unsupported-syntax','unsupported');
+        }
+        // Direct supplied values are not omitted. Compound expressions
+        // that may propagate missing arguments need reference comparison.
+        if(['number','string','boolean','error','reference','range','array'].includes(arg.kind))return bool(false);
+        return pending('unsupported-syntax','unsupported');
+      }
       if(name==='TRUE'||name==='FALSE'||name==='NA'){
         if(node.args.length!==0)return error('#VALUE!');
         return name==='NA'?error('#N/A'):bool(name==='TRUE');
@@ -1242,7 +1258,8 @@ export class WorkbookCalculator {
           if(declaration.kind!=='name'||!isFormulaLocalName(declaration.name))return error('#VALUE!');
           const bindingScope=scope,bindingNode=node.args[i+1]!;
           scope=new Map(scope);
-          scope.set(formulaLocalName(declaration.name),{read:()=>evaluate(bindingNode,sheetId,owner,depth+1,bindingScope)});
+          const omitted=bindingNode.kind==='name'&&bindingScope.get(formulaLocalName(bindingNode.name))?.omitted===true;
+          scope.set(formulaLocalName(declaration.name),{read:()=>evaluate(bindingNode,sheetId,owner,depth+1,bindingScope),...omitted?{omitted:true as const}:{}});
         }
         return evaluate(node.args[node.args.length-1]!,sheetId,owner,depth+1,scope);
       }
