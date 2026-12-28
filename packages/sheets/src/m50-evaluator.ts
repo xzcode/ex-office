@@ -42,7 +42,7 @@ function betaPair(x:number,a:number,b:number,tick:Tick):Pair{
  const front=Math.exp(a*Math.log(x)+b*Math.log1p(-x)-logBeta(a,b));
  return pair(front*betaFraction(a,b,x,tick)/a);
 }
-function gammaPair(x:number,a:number,tick:Tick):Pair{
+export function gammaPair(x:number,a:number,tick:Tick):Pair{
  if(x<=0)return [0,1];if(x===Infinity)return [1,0];
  const front=Math.exp(a*Math.log(x)-x-logGamma(a));
  if(x<a+1){
@@ -62,11 +62,11 @@ function gammaPair(x:number,a:number,tick:Tick):Pair{
  }
  return [NaN,NaN];
 }
-function tTail(x:number,n:number,tick:Tick):number{
+export function tTail(x:number,n:number,tick:Tick):number{
  if(x===0)return .5;
  return betaPair(n/(n+x*x),n/2,.5,tick)[0]/2;
 }
-function fPair(x:number,n:number,m:number,tick:Tick):Pair{
+export function fPair(x:number,n:number,m:number,tick:Tick):Pair{
  if(x===0)return [0,1];
  const ratio=n/m*x;
  if(ratio<=1)return betaPair(ratio/(1+ratio),n/2,m/2,tick);

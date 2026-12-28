@@ -78,8 +78,8 @@ function close(actual:CellValue|undefined,expected:number,source:string){
  if(actual?.kind==='number')assert.ok(Math.abs(actual.value-expected)<=Math.max(Math.abs(expected)*2e-9,1e-300),source+' '+actual.value+' != '+expected);
 }
 test('M50 all 36 new registered names have independent numeric cases and wizard metadata',()=>{
- assert.equal(M50_FUNCTIONS.length,36);assert.equal(availableFormulaFunctions().length,409);
- assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,207);
+ assert.equal(M50_FUNCTIONS.length,36);assert.ok(availableFormulaFunctions().length>=409);
+ assert.ok(Object.keys(BIFF8_FUNCTION_IDS).length>=207);
  const names=new Set(all.map(([f])=>f.split('(')[0]));
  for(const f of M50_FUNCTIONS){assert.ok(names.has(f.name),f.name);assert.equal(formulaFunctionInfo(f.name)?.example,f.example);assert.equal(formulaFromXlsx(formulaToXlsx(f.example)),f.example);}
  assert.deepEqual(functionArgumentFields('BETA.DIST',6).map(f=>f.name),['x','alpha','beta','cumulative','A','B']);

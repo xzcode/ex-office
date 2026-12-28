@@ -295,6 +295,14 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   input.addEventListener('compositionstart',()=>hide());input.addEventListener('compositionend',()=>queueMicrotask(()=>update(input)));
   input.addEventListener('blur',event=>{if(event.relatedTarget instanceof Node&&panel.contains(event.relatedTarget))return;hide();});
  }
- root.addEventListener('scroll',event=>{if(event.target!==suggestions)hide();},true);
+ // A delayed grid scroll or scrolling the assistance list must not
+ // dismiss a still-focused formula draft. Reposition without rebuilding
+ // the options (which would reset the selection and scroll position).
+ root.addEventListener('scroll',event=>{
+  if(event.target instanceof Node&&panel.contains(event.target))return;
+  if(panel.hidden)return;
+  if(active?.isConnected&&document.activeElement===active&&!host.composing())position(active);
+  else hide();
+ },true);
  return{keydown,update,hide,openLibrary};
 }

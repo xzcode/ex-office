@@ -10,6 +10,9 @@ export async function verifyM31Formulas(page){
  const before=await page.locator('#document-status').textContent();
  await formula.fill('=SU');
  await page.locator('#sheets-function-suggestions').waitFor({state:'visible'});
+ await scroll.evaluate(el=>{el.scrollTop+=24;el.dispatchEvent(new Event('scroll'));});
+ assert.equal(await formula.evaluate(el=>document.activeElement===el),true,'Grid scroll must preserve formula focus');
+ await page.locator('#sheets-function-suggestions').waitFor({state:'visible',timeout:2000});
  await page.locator('[data-function="SUM"]').click();
  assert.equal(await formula.inputValue(),'=SUM(');
  await formula.press('Escape'); // First Escape dismisses the argument helper.

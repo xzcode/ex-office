@@ -2,12 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 409,
-    "withBiff8Id": 207,
+    "registered": 421,
+    "withBiff8Id": 213,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
-    "newM50": 36
+    "newM50": 36,
+    "newM52": 12
   },
   "entries": [
     {
@@ -753,6 +754,42 @@
       "firstM50": true,
       "xlsx": "implemented-bounded",
       "xls": "not-admitted"
+    },
+    {
+      "name": "CHISQ.TEST",
+      "category": "statistical",
+      "parameters": [
+        "actual_range",
+        "expected_range"
+      ],
+      "example": "=CHISQ.TEST(A1:B2,C1:D2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "CHITEST",
+      "category": "statistical",
+      "parameters": [
+        "actual_range",
+        "expected_range"
+      ],
+      "example": "=CHITEST(A1:B2,C1:D2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 306,
+      "nativeExample": "=CHITEST(A1:B2,C1:D2)"
     },
     {
       "name": "CHOOSE",
@@ -2076,6 +2113,23 @@
       "xls": "not-admitted"
     },
     {
+      "name": "F.TEST",
+      "category": "statistical",
+      "parameters": [
+        "array1",
+        "array2"
+      ],
+      "example": "=F.TEST(A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "FACT",
       "category": "math",
       "parameters": [
@@ -2314,6 +2368,25 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.FORECAST.LINEAR(11,A1:A10,B1:B10)"
+    },
+    {
+      "name": "FTEST",
+      "category": "statistical",
+      "parameters": [
+        "array1",
+        "array2"
+      ],
+      "example": "=FTEST(A1:A5,B1:B5)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 310,
+      "nativeExample": "=FTEST(A1:A5,B1:B5)"
     },
     {
       "name": "FV",
@@ -4402,6 +4475,62 @@
       "nativeExample": "=_xlfn.PERCENTILE.INC(A1:A10,0.5)"
     },
     {
+      "name": "PERCENTRANK",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "x",
+        "[significance]"
+      ],
+      "example": "=PERCENTRANK(A1:A5,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 329,
+      "nativeExample": "=PERCENTRANK(A1:A5,3)"
+    },
+    {
+      "name": "PERCENTRANK.EXC",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "x",
+        "[significance]"
+      ],
+      "example": "=PERCENTRANK.EXC(A1:A5,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "PERCENTRANK.INC",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "x",
+        "[significance]"
+      ],
+      "example": "=PERCENTRANK.INC(A1:A5,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "PERMUT",
       "category": "math",
       "parameters": [
@@ -4551,6 +4680,27 @@
       "firstM50": true,
       "xlsx": "implemented-bounded",
       "xls": "not-admitted"
+    },
+    {
+      "name": "PROB",
+      "category": "statistical",
+      "parameters": [
+        "x_range",
+        "prob_range",
+        "lower_limit",
+        "[upper_limit]"
+      ],
+      "example": "=PROB(A1:A4,B1:B4,1,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 317,
+      "nativeExample": "=PROB(A1:A4,B1:B4,1,3)"
     },
     {
       "name": "PRODUCT",
@@ -5738,6 +5888,25 @@
       "xls": "not-admitted"
     },
     {
+      "name": "T.TEST",
+      "category": "statistical",
+      "parameters": [
+        "array1",
+        "array2",
+        "tails",
+        "type"
+      ],
+      "example": "=T.TEST(A1:A5,B1:B5,2,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "TAKE",
       "category": "lookup",
       "parameters": [
@@ -6092,6 +6261,27 @@
       "xls": "native-function-id",
       "biff8Id": 197,
       "nativeExample": "=TRUNC(3.14159,2)"
+    },
+    {
+      "name": "TTEST",
+      "category": "statistical",
+      "parameters": [
+        "array1",
+        "array2",
+        "tails",
+        "type"
+      ],
+      "example": "=TTEST(A1:A5,B1:B5,2,1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 316,
+      "nativeExample": "=TTEST(A1:A5,B1:B5,2,1)"
     },
     {
       "name": "TYPE",
@@ -6580,6 +6770,44 @@
       "firstM50": true,
       "xlsx": "implemented-bounded",
       "xls": "not-admitted"
+    },
+    {
+      "name": "Z.TEST",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "x",
+        "[sigma]"
+      ],
+      "example": "=Z.TEST(A1:A5,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
+      "name": "ZTEST",
+      "category": "statistical",
+      "parameters": [
+        "array",
+        "x",
+        "[sigma]"
+      ],
+      "example": "=ZTEST(A1:A5,3)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 324,
+      "nativeExample": "=ZTEST(A1:A5,3)"
     }
   ]
 }
