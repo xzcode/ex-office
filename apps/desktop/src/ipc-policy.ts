@@ -2,7 +2,7 @@
 /** Pure request/origin validation. Does not parse document contents or grant filesystem access. */
 import { isAbsolute, resolve, extname } from 'node:path';
 import fileTypes from '../file-types.json' with {type:'json'};
-import { OfficeError, isRecord, isOfficeEditorKind, OFFICE_EDITOR_FORMATS, type DocumentKind } from '@office-ex/contracts';
+import { OfficeError, safeExternalUrl, isRecord, isOfficeEditorKind, OFFICE_EDITOR_FORMATS, type DocumentKind } from '@office-ex/contracts';
 import { isLanguagePreference, isRegionalPreference, isDocumentLanguagePreference } from '@office-ex/i18n';
 import type { TabState, PublicSettings } from '@office-ex/ui';
 
@@ -19,7 +19,7 @@ const ARITY: Readonly<Record<string, number>> = Object.freeze({
   'office:tabs': 1, 'office:save-draft': 1, 'office:save-docx': 1, 'office:save-doc': 1, 'office:save-xlsx': 1, 'office:save-xls': 1, 'office:save-pptx': 1, 'office:save-ppt': 1, 'office:save-copy': 1, 'office:save-compatible':1,
   'office:confirm-close': 1, 'office:release': 2, 'office:finish-close': 0, 'office:cancel-window-close': 0,
   'office:settings': 1, 'office:recover': 1, 'office:discard-recovery': 1,
-  'office:checkpoint': 1, 'office:export-pdf': 1, 'office:print': 1,
+  'office:open-web-link':1, 'office:checkpoint': 1, 'office:export-pdf': 1, 'office:print': 1,
 });
 function invalid(message = 'Invalid IPC request'): never { throw new OfficeError('invalid', message); }
 
@@ -195,4 +195,14 @@ export function parseNewWindow(value:unknown):{kind:'writer'|'sheets'|'slides';f
  if(v.kind!=='writer'&&v.kind!=='sheets'&&v.kind!=='slides')invalid('Invalid new document kind');
  if(typeof v.format!=='string'||!(supported[v.kind] as readonly string[]).includes(v.format))invalid('Invalid new document format');
  return {kind:v.kind,format:v.format as 'oex'|'docx'|'doc'|'xlsx'|'xls'|'pptx'|'ppt'};
+}
+
+export function parseWebLink(value:unknown):string{
+ const target=safeExternalUrl(value);
+ if(!target)throw new OfficeError('unsafe','Only explicit HTTP(S) hyperlinks are supported');
+ try{
+  const url=new URL(target);
+  if(!safeExternalUrl(url.href)||url.username||url.password)throw new Error('Invalid destination');
+  return url.href;
+ }catch{throw new OfficeError('unsafe','Invalid external hyperlink destination');}
 }

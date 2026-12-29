@@ -1,5 +1,5 @@
 import { message as translate, resolveLocale, type MessageKey } from '@office-ex/i18n';
-import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, nativeTheme, nativeImage } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, nativeTheme, nativeImage, shell } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import { readFile, lstat, mkdir } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { resolve, join, basename, extname, isAbsolute } from 'node:path';
 import { asFailure, OfficeError, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_BRANDS, officeEditorName, officeEditorKind, type DocumentKind, type Result } from '@office-ex/contracts';
 import type { TabState, MenuAction, OpenFileResult, WindowInitial, NewDocumentRequest } from '@office-ex/ui';
 import { FileAuthority, MAX_FILE_BYTES } from './file-service.js';
-import { TRUSTED_APP_ORIGIN, isLocalAppUrl, assertTrustedSender, assertIpcArity, ipcId as id, parseDroppedPath, parseTabStates, parseDraftSave, parseDocxSave, parseCompatibilitySave, parsePreservedCopy, parseRelease, parseSettingsPatch, parseRecoveryId, parseCheckpoint, parsePrintRequest, commandLineFiles, editorLaunchRequest, DOCUMENT_EXTENSIONS, isDocumentPath, parseNewWindow } from './ipc-policy.js';
+import { TRUSTED_APP_ORIGIN, isLocalAppUrl, assertTrustedSender, assertIpcArity, ipcId as id, parseDroppedPath, parseTabStates, parseDraftSave, parseDocxSave, parseCompatibilitySave, parsePreservedCopy, parseRelease, parseSettingsPatch, parseRecoveryId, parseCheckpoint, parsePrintRequest, commandLineFiles, editorLaunchRequest, DOCUMENT_EXTENSIONS, isDocumentPath, parseNewWindow, parseWebLink } from './ipc-policy.js';
 import { RecoveryStore } from './recovery.js';
 import { SettingsStore } from './settings.js';
 import { createDocxVerifier, type DocxVerifier } from './docx-verifier.js';
@@ -420,6 +420,18 @@ function installIpc():void {
   handle('office:new-window',async(_event,candidate)=>createDocumentWindow({kind:'new',request:parseNewWindow(candidate)}));
   handle('office:restore-window',async(_event,candidate)=>{const result=await recovery.load(parseRecoveryId(candidate));await createDocumentWindow({kind:'recovery',bytes:result.bytes});});
   handle('office:show-home',async()=>{await ensureHome();});
+  const linkDialogs=new Set<number>();
+  handle('office:open-web-link',async(event,candidate)=>{
+    const owner=trusted(event),url=parseWebLink(candidate);
+    if(linkDialogs.has(owner.id))throw new OfficeError('conflict','A hyperlink confirmation is already open');
+    linkDialogs.add(owner.id);
+    try{
+      const answer=await dialog.showMessageBox(owner,{type:'question',buttons:[t('cancel'),t('sheetOpenLink')],defaultId:0,cancelId:0,message:t('sheetExternalLinkConfirm'),detail:url,noLink:true});
+      if(answer.response!==1)return;
+      if(trusted(event)!==owner||owner.isDestroyed())return;
+      await shell.openExternal(url);
+    }finally{linkDialogs.delete(owner.id);}
+  });
   handle('office:open',async(event)=>{
     const owner=trusted(event),result=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:t('officeFiles'),extensions:applicationKind?extensions.filter(ext=>applicationAcceptsPath('file.'+ext,applicationKind)):extensions},{name:t('allFiles'),extensions:['*']}]});
     return result.canceled||!result.filePaths[0]?null:openSelected(result.filePaths[0],owner);

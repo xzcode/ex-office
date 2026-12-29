@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 476,
-    "withBiff8Id": 227,
+    "registered": 480,
+    "withBiff8Id": 229,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 67
+    "newM52": 71
   },
   "entries": [
     {
@@ -2231,6 +2231,23 @@
       "nativeExample": "=DVARP(A1:C10,\"Amount\",E1:E2)"
     },
     {
+      "name": "ECMA.CEILING",
+      "category": "math",
+      "parameters": [
+        "number",
+        "significance"
+      ],
+      "example": "=ECMA.CEILING(-7,2)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
+    },
+    {
       "name": "EDATE",
       "category": "date",
       "parameters": [
@@ -2605,6 +2622,23 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn._xlws.FILTER(A1:C10,B1:B10>0,\"\")"
+    },
+    {
+      "name": "FILTERXML",
+      "category": "text",
+      "parameters": [
+        "xml",
+        "xpath"
+      ],
+      "example": "=FILTERXML(\"<r><v>one</v><v>two</v></r>\",\"//v\")",
+      "scope": "dynamic-array",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "FIND",
@@ -3190,6 +3224,25 @@
       "nativeExample": "=_xlfn.HSTACK(A1:A3,C1:C3)"
     },
     {
+      "name": "HYPERLINK",
+      "category": "lookup",
+      "parameters": [
+        "link_location",
+        "[friendly_name]"
+      ],
+      "example": "=HYPERLINK(\"#A1\",\"Go to A1\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 359,
+      "nativeExample": "=HYPERLINK(\"#A1\",\"Go to A1\")"
+    },
+    {
       "name": "HYPGEOM.DIST",
       "category": "statistical",
       "parameters": [
@@ -3608,6 +3661,24 @@
       "firstM49": true,
       "xlsx": "implemented-bounded",
       "xls": "not-admitted"
+    },
+    {
+      "name": "INFO",
+      "category": "information",
+      "parameters": [
+        "type_text"
+      ],
+      "example": "=INFO(\"recalc\")",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "native-function-id",
+      "biff8Id": 244,
+      "nativeExample": "=INFO(\"recalc\")"
     },
     {
       "name": "INT",

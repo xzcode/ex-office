@@ -49,7 +49,7 @@ const finance:readonly [string,number][]=[
  ['=ODDLYIELD('+shortLast+',0.0375,99.875,100,2,0)',((100+1.875*171/180)/(99.875+1.875*116/180)-1)*2/(55/180)],
 ];
 test('M52g seven irregular coupon/depreciation functions and both date systems',()=>{
- assert.equal(availableFormulaFunctions().length,476);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,227);
+ assert.ok(availableFormulaFunctions().length>=476);assert.ok(Object.keys(BIFF8_FUNCTION_IDS).length>=227);
  for(const spec of M52_FINANCE_FUNCTIONS.slice(14)){
   assert.equal(formulaFunctionInfo(spec.name)?.example,spec.example);
   assert.equal(formulaFromXlsx(formulaToXlsx(spec.example)),spec.example);

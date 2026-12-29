@@ -663,3 +663,9 @@ M52 fifth candidate CI 52264323882 verify/Windows/Linux passed; macOS cancelled 
 ### 2026-12-28 — M52 seventh candidate: odd coupons and LAMBDA omission
 
 M52 fifth/sixth CI verify, Linux and Windows passed, macOS cancelled; sixth failed-job rerun requested. Keep existing candidate heads stable. Added ACCRINT, AMORLINC, AMORDEGRC, ODDFPRICE/ODDFYIELD, ODDLPRICE/ODDLYIELD, ISOMITTED (476 registry names, 227 native BIFF8 IDs, historical 343/355). Partial-period anchored coupon accrual, irregular cash flow/yield inversion, bounded French depreciation and explicit omitted LAMBDA arguments. Focused 15/15, independent cash-flow examples and XlsxWriter/openpyxl two-date-system edits, typecheck/architecture/build, real sandboxed Linux desktop entry, dependent yield/omission/native save passed. See M52-ODD-COUPON-LAMBDA.md. Remaining numerical/terminal depreciation profiles, actual reference Excel, exact-source platform CI open; no release.
+
+### 2026-12-29 — M52 eighth candidate: links and XML
+
+Seventh exact source local 967/967; CI verify/Windows/Linux passed, macOS cancelled and retried. Added HYPERLINK (direct internal/confirmed HTTP(S) navigation, 22 locale labels, secure desktop IPC), INFO bounded actual auto recalc/retired memory, ECMA.CEILING, FILTERXML offline restricted XML/XPath. 480 names/229 BIFF8 IDs; 346/355 historical inventory. Joint 35/35 and final 18/18 focused, typecheck/architecture/build, independent both-date-system XLSX/ElementTree/xlrd and real sandboxed native grid keyboard/pointer links, mocked external approval/cancel and save passed. See M52-LINKS-XML.md. CUBE, PHONETIC, RTD, more metadata/XPath/locale profiles and reference Excel remain open; no release.
+
+Seventh candidate retry subsequently passed all platform gates; PR #43 merged and verified master ac49d17e8b8adab8b413d9e8305d95f66804c49a / tree 349cb2b473acafefb5bc7c68207fa9aaea29cb47. Superseded #40–42 closed. Eighth candidate remote base is the merged master.
