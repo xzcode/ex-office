@@ -10,6 +10,9 @@ import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
 import {resolveHyperlink,type HyperlinkTarget} from './hyperlink-target.js';
 import {filterXml} from './m52-filter-xml.js';
+import {LocalCubeContext,type CubeArgument,type CubeToken,type CubeRangeReader} from './m52-cube.js';
+import {lookupLocalRtd} from './m52-rtd.js';
+const cubeFunctions:ReadonlySet<string>=new Set(['CUBEMEMBER','CUBEMEMBERPROPERTY','CUBESET','CUBESETCOUNT','CUBERANKEDMEMBER','CUBEVALUE','CUBEKPIMEMBER']);
 import {getPivotData} from './m52-pivot-query.js';
 import {convertWidth,bahtText} from './m52-width-baht.js';
 import {bessel} from './m52-bessel.js';
@@ -74,6 +77,8 @@ export interface CalculationCell {
   readonly spill?:CalculationSpill;
   readonly dynamicArray?:true;
   readonly hyperlink?:HyperlinkTarget;
+  /** Derived OLAP member/set identity, never inferred from its display caption. */
+  readonly cube?:CubeToken;
 }
 type MutableResult = { -readonly [K in keyof CalculationCell]: CalculationCell[K] };
 /** Post-order events from actual evaluated nodes, not simulated substitutions.
@@ -409,6 +414,7 @@ export class WorkbookCalculator {
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
     const hiddenFormulaSets=new Map(document.sheets.map(sheet=>[sheet.id,new Set(hiddenFormulaKeys(sheet))]));
     const hyperlinkTargets=new Map<string,HyperlinkTarget>();
+    const cubeTargets=new Map<string,CubeToken>(),previewCubeTargets=new Map<string,CubeToken>();
     validateDefinedNameProfile(document);
     const namedWorkbook=!!document.definedNames?.length;
     const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameVisibility(s,next)||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
@@ -459,7 +465,7 @@ export class WorkbookCalculator {
           item = { source: value.source };
           try {
             item.ast = parseFormula(value.source, { cancellation: options.cancellation });
-            walkFormula(item.ast,node=>{tick();if(node.kind==='call'){const name=canonicalFunctionName(node.name);if(['INDIRECT','OFFSET'].includes(name))item!.dynamicReference=true;if(volatileFunctions.has(name))item!.volatile=true;}});
+            walkFormula(item.ast,node=>{tick();if(node.kind==='call'){const name=canonicalFunctionName(node.name);if(['INDIRECT','OFFSET'].includes(name))item!.dynamicReference=true;if(volatileFunctions.has(name)||cubeFunctions.has(name)||name==='RTD')item!.volatile=true;}});
           } catch (failure) {
             if (!(failure instanceof OfficeError) || !["unsupported", "invalid"].includes(failure.code)) throw failure;
             item.unsupported = true;
@@ -478,6 +484,26 @@ export class WorkbookCalculator {
       if (!sheetId || endId !== sheetId) return void 0;
       return { sheetId, row1: Math.min(a.row, b.row), column1: Math.min(a.column, b.column), row2: Math.max(a.row, b.row), column2: Math.max(a.column, b.column), owner };
     };
+    const readLocalRange:CubeRangeReader=name=>{
+      const d=resolveDefinedName(document,name);if(!d)return undefined;
+      const ast=parseFormula(d.source);if(ast.kind!=='range'&&ast.kind!=='reference')return 'unsupported';
+      const r=rectangle(ast,d.sheetId??'','@cube');if(!r)return 'unsupported';
+      const nr=r.row2-r.row1+1,nc=r.column2-r.column1+1;
+      if(nr>10001||nc>32||nr*nc>100000)return 'unsupported';
+      const sheet=sheets.get(r.sheetId);if(!sheet)return 'unsupported';
+      const rows:CalculatedValue[][]=[];
+      for(let row=r.row1;row<=r.row2;row++){
+        const cells:CalculatedValue[]=[];
+        for(let col=r.column1;col<=r.column2;col++){
+          tick();const v=sheet.cells[row+':'+col]?.value??blank;
+          if(v.kind==='formula')return 'unsupported';
+          cells.push(v.kind==='string'?{kind:'string',value:v.value}:v);
+        }
+        rows.push(cells);
+      }
+      return rows;
+    };
+    const cubeContext=new LocalCubeContext(readLocalRange,tick);
     const ranges: Rectangle[] = [];
     const deps: Dependencies = formulasChanged ? new Map() : this.#dependencies;
     const reverse: Dependencies = formulasChanged ? new Map() : this.#reverse;
@@ -522,7 +548,7 @@ export class WorkbookCalculator {
     for(const [key,item] of parsed)if(item.volatile)dirty.add(key);
     if((document.definedNames??[]).some(d=>{
       let found=false;
-      walkFormula(parseFormula(d.source,{cancellation:options.cancellation}),node=>{tick();if(node.kind==='call'&&volatileFunctions.has(canonicalFunctionName(node.name)))found=true;});
+      walkFormula(parseFormula(d.source,{cancellation:options.cancellation}),node=>{tick();if(node.kind==='call'&&(volatileFunctions.has(canonicalFunctionName(node.name))||cubeFunctions.has(canonicalFunctionName(node.name))||canonicalFunctionName(node.name)==='RTD'))found=true;});
       return found;
     }))for(const key of formulaEntries.keys())dirty.add(key);
     const filters=document.sheets.some(s=>!!s.autoFilter?.criteria.length),pivots=document.sheets.some(s=>!!s.pivot);
@@ -616,6 +642,54 @@ export class WorkbookCalculator {
         return fresh.state==='unsupported'||fresh.state==='stale'?pending():blank;
       }
       const v=cell?.value??blank;return v.kind==='string'&&v.phonetic?{kind:'string',value:v.value}:v;
+    };
+    const cubeRef=(r:Rectangle,depth:number):CubeArgument|PendingValue=>{
+      const single=(row:number,col:number):CubeArgument|PendingValue=>{
+        const key=calculationKey(r.sheetId,row,col),v=getCell(r.sheetId,row,col,depth+1);
+        if(v.kind==='pending')return v;
+        const result=inPreview&&previewAffected.has(key)?previewCache.get(key):results.get(key);
+        return {value:v,...result?.state==='valid'&&result.cube?{token:result.cube}:{}};
+      };
+      if(r.row1===r.row2&&r.column1===r.column2)return single(r.row1,r.column1);
+      if((r.row2-r.row1+1)*(r.column2-r.column1+1)>512)return {value:error('#VALUE!')};
+      const items:CubeArgument[]=[];
+      for(let row=r.row1;row<=r.row2;row++)for(let col=r.column1;col<=r.column2;col++){
+        tick();const item=single(row,col);if('kind'in item)return item;
+        if(item.value.kind==='error')return item;
+        items.push(item);
+      }
+      return {value:blank,items};
+    };
+    const cubeArg=(node:FormulaNode,sheetId:string,owner:string,depth:number,environment:Environment):CubeArgument|PendingValue=>{
+      tick();assert(depth<=maxDepth,'limit','Cube expression depth exceeded');
+      if(node.kind==='missing')return {value:blank};
+      if(node.kind==='reference'||node.kind==='range'){const r=rectangle(node,sheetId,owner);return r?cubeRef(r,depth):{value:error('#REF!')};}
+      if(node.kind==='name'&&!environment.has(formulaLocalName(node.name))){
+        const d=resolveDefinedName(document,node.name,sheetId);
+        if(d){const ast=parseFormula(d.source);if(ast.kind==='reference'||ast.kind==='range'){const r=rectangle(ast,d.sheetId??'',owner);return r?cubeRef(r,depth):{value:error('#REF!')};}}
+      }
+      if(node.kind==='call'&&cubeFunctions.has(canonicalFunctionName(node.name))&&(node.explicitBuiltin||!environment.has(formulaLocalName(node.name))))return cubeCall(node,sheetId,owner,depth,environment);
+      const v=evaluate(node,sheetId,owner,depth+1,environment);
+      if(v.kind==='pending')return v;
+      if(v.kind==='range-value')return cubeRef(v.range,depth);
+      if(v.kind==='array-value'){
+        if(v.array.values.length>512)return {value:error('#VALUE!')};
+        const failed=v.array.values.find(x=>x.kind==='error');if(failed)return {value:failed};
+        return {value:blank,items:v.array.values.map(value=>({value}))};
+      }
+      return {value:scalar(v) as CalculatedValue};
+    };
+    const cubeCall=(node:Extract<FormulaNode,{kind:'call'}>,sheetId:string,owner:string,depth:number,environment:Environment):CubeArgument|PendingValue=>{
+      tick();assert(depth<=maxDepth,'limit','Cube expression depth exceeded');
+      const args:CubeArgument[]=[];
+      for(const a of node.args){
+        const value=cubeArg(a,sheetId,owner,depth+1,environment);
+        if('kind'in value)return value;args.push(value);
+      }
+      const result=cubeContext.call(canonicalFunctionName(node.name),args);
+      if('unsupported'in result)return pending('unsupported-syntax','unsupported');
+      if(result.token&&formulaEntries.get(owner)?.parsed.ast===node)(inPreview?previewCubeTargets:cubeTargets).set(owner,result.token);
+      return result;
     };
     const scalar=(value:EvaluationValue):CalculatedValue|PendingValue=>{
       if(value.kind==='range-value'&&value.dynamicReference&&value.range.row1===value.range.row2&&value.range.column1===value.range.column2)return getCell(value.range.sheetId,value.range.row1,value.range.column1,stack.length);
@@ -1010,6 +1084,15 @@ export class WorkbookCalculator {
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
       const name = statisticAliases[requestedName] ?? requestedName;
+      if(name==='RTD'){
+        const args:CalculatedValue[]=[];
+        for(const arg of node.args){
+          if(arg.kind==='missing'){args.push(blank);continue;}
+          const v=scalar(evaluate(arg,sheetId,owner,depth+1,environment));if(v.kind==='pending'||v.kind==='error')return v;args.push(v);
+        }
+        const result=lookupLocalRtd(args,readLocalRange,tick);return result.kind==='unsupported'?pending('unsupported-syntax','unsupported'):result;
+      }
+      if(cubeFunctions.has(name)){const v=cubeCall(node,sheetId,owner,depth+1,environment);return 'kind'in v?v:v.value;}
       if(name==='ECMA.CEILING'){
         if(node.args.length!==2||node.args.some(a=>a.kind==='missing'))return error('#VALUE!');
         const values=node.args.map(arg=>evaluate(arg,sheetId,owner,depth+1,environment));
@@ -2172,9 +2255,10 @@ export class WorkbookCalculator {
         if(forcedCycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
         else if(!entry.parsed.ast)result={state:'unsupported',reason:'unsupported-syntax'};
         else{
-          hyperlinkTargets.delete(key);
+          hyperlinkTargets.delete(key);cubeTargets.delete(key);
           result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,key,depth),depth,dynamic);
           const link=hyperlinkTargets.get(key);if(result.state==='valid'&&link)result.hyperlink=link;
+          const cube=cubeTargets.get(key);if(result.state==='valid'&&cube)result.cube=cube;
           if(cycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
           if(result.array){
             if(physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
@@ -2201,7 +2285,9 @@ export class WorkbookCalculator {
       const entry=formulaEntries.get(key);if(!entry?.parsed.ast)return {state:'unsupported',reason:'unsupported-syntax'};
       previewActive.add(key);
       try{
+        previewCubeTargets.delete(key);
         let result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,key,depth),depth,formulaExplicitArrayResult(entry.parsed.ast));
+        const cube=previewCubeTargets.get(key);if(result.state==='valid'&&cube)result.cube=cube;
         if(result.array&&physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
         previewCache.set(key,Object.freeze(result));return result;
       }finally{previewActive.delete(key);}
@@ -2274,7 +2360,7 @@ export class WorkbookCalculator {
       if(a.size!==b.size)return false;
       for(const [key,value] of a){
         tick();const next=b.get(key);
-        if(!next||value.state!==next.state||value.reason!==next.reason||value.dynamicArray!==next.dynamicArray||!sameValue(value.value,next.value)||JSON.stringify(value.hyperlink??null)!==JSON.stringify(next.hyperlink??null)||value.array?.rows!==next.array?.rows||value.array?.columns!==next.array?.columns)return false;
+        if(!next||value.state!==next.state||value.reason!==next.reason||value.dynamicArray!==next.dynamicArray||!sameValue(value.value,next.value)||JSON.stringify(value.hyperlink??null)!==JSON.stringify(next.hyperlink??null)||JSON.stringify(value.cube??null)!==JSON.stringify(next.cube??null)||value.array?.rows!==next.array?.rows||value.array?.columns!==next.array?.columns)return false;
         const x=value.spill,y=next.spill;
         if(!!x!==!!y||x&&y&&(x.anchor.sheetId!==y.anchor.sheetId||x.anchor.row!==y.anchor.row||x.anchor.column!==y.anchor.column||x.rowOffset!==y.rowOffset||x.columnOffset!==y.columnOffset||x.rows!==y.rows||x.columns!==y.columns))return false;
       }
@@ -2317,7 +2403,7 @@ export class WorkbookCalculator {
         if(previewCycle)return Object.freeze({state:'error',value:error('#REF!'),reason:'cycle'});
         options.cancellation?.throwIfCancelled();if(deadline!==undefined)assert(options.now!()<=deadline,'limit','Calculation preview deadline exceeded');
         return Object.freeze(result);
-      }finally{steps=oldSteps;deadline=oldDeadline;previewKey=undefined;previewCycle=false;inPreview=false;previewAffected.clear();previewCache.clear();previewActive.clear();dynamicReads.delete('@preview');}
+      }finally{steps=oldSteps;deadline=oldDeadline;previewKey=undefined;previewCycle=false;inPreview=false;previewAffected.clear();previewCache.clear();previewActive.clear();previewCubeTargets.clear();dynamicReads.delete('@preview');}
     };
     this.#previous=document;this.#parsed=parsed;this.#results=new Map(results);this.#index=rangeIndex;
     this.#sheetIndexes=sheetIndexes;this.#dependencies=deps;this.#reverse=reverse;this.#limits=limits;

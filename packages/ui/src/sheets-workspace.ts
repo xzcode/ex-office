@@ -34,6 +34,8 @@ export interface SheetsViewState extends RibbonState {
 }
 export interface SheetsHost {
   openWebLink?(url:string):void;
+  rtdToggle?():void;
+  rtdConnected?:string;
   snapshot():DocumentSnapshot;
   execute(command:DocumentCommand):boolean;
   render():void; error(error:unknown):void;
@@ -306,6 +308,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     const dialog=advancedDataDialog({snapshot:host.snapshot,current:host.isCurrent,t,apply:changed,checkSource},sheet.id,selectionRange(),mode);root2.append(dialog);dialog.showModal();
   }
   for(const mode of Object.keys(advancedDataKeys) as AdvancedDataMode[])toolbar.append(button(advancedDataKeys[mode],'sheet-advanced-'+mode+'-open',()=>openAdvancedData(mode),!!host.readOnly||!!filterResult));
+  if(host.rtdToggle){const control=button(host.rtdConnected?'sheetRtdDisconnect':'sheetRtdConnect','sheet-rtd-toggle',()=>host.rtdToggle?.(),!!host.readOnly);control.setAttribute('aria-pressed',String(!!host.rtdConnected));if(host.rtdConnected)control.title=host.rtdConnected;toolbar.append(control);}
   toolbar.append(button('dataRegion','sheet-data-region',()=>{
     const range=dataRange();
     state2.navigate?.(range.row,range.column,range.row+range.rowCount-1,range.column+range.columnCount-1,true);
@@ -2236,7 +2239,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       {label:'ribbonWorksheets',rows:[pick('sheet-name','sheet-rename'),pick('sheet-delete','sheet-move-left','sheet-move-right','sheet-duplicate')]}
     ]},
     {id:'data',label:'ribbonData',groups:[
-      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open')]},
+      {label:'ribbonData',rows:[pick('sheet-data-region','sheet-sort-open'),pick('sheet-filter-open','sheet-filter-clear','sheet-statistics-open'),pick('sheet-rtd-toggle')]},
       {label:'dataTableLabel',rows:[pick('sheet-table-create','sheet-table-convert')]},
       {label:'sheetValidation',rows:[pick('sheet-validation-open')]},
       {label:'sheetPivot',rows:[pick('sheet-pivot-open'),pick('sheet-pivot-refresh','sheet-pivot-remove')]},

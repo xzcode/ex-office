@@ -12,8 +12,8 @@ import {M48_FUNCTIONS} from './m48-catalog.js';
 import {M47_FUNCTIONS} from './m47-catalog.js';
 import {M37_FUNCTIONS} from './m37-catalog.js';
 
-export type FormulaFunctionCategory='math'|'statistical'|'logical'|'lookup'|'text'|'information'|'date'|'financial'|'engineering'|'database';
-export type FormulaFunctionScope='scalar-range'|'lookup-search'|'date-serial'|'dynamic-array'|'lexical';
+export type FormulaFunctionCategory='math'|'statistical'|'logical'|'lookup'|'text'|'information'|'date'|'financial'|'engineering'|'database'|'cube';
+export type FormulaFunctionScope='scalar-range'|'lookup-search'|'date-serial'|'dynamic-array'|'lexical'|'local-data';
 /** Identifiers and examples are formula syntax, deliberately independent of UI locale. */
 export interface FormulaFunctionInfo {
  readonly name:string;
@@ -152,8 +152,8 @@ const rows:readonly [string,FormulaFunctionCategory,string,string,FormulaFunctio
  ['BYCOL','logical','array, lambda','=BYCOL(A1:C3,LAMBDA(items,MAX(items)))','lexical'],
  ['MAKEARRAY','logical','rows, columns, lambda','=MAKEARRAY(3,3,LAMBDA(rr,cc,rr*cc))','lexical']
 ];
-export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze([...rows,...[...M37_FUNCTIONS,...M47_FUNCTIONS,...M48_FUNCTIONS,...M50_FUNCTIONS,...M52_FUNCTIONS,...M52_ARRAY_FUNCTIONS,...M52_FINANCE_FUNCTIONS,...M52_UTILITY_FUNCTIONS,...M52_ENGINEERING_FUNCTIONS,...M52_TEXT_PIVOT_FUNCTIONS,...M52_LINKS_FUNCTIONS].map(f=>[f.name,f.category,f.parameters,f.example,f.category==='date'||'date'in f&&f.date?'date-serial':'array'in f&&f.array?'dynamic-array':'scalar-range'] as const)].map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
-export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date','financial','engineering','database']);
+export const FORMULA_FUNCTION_CATALOG:readonly FormulaFunctionInfo[]=Object.freeze([...rows,...[...M37_FUNCTIONS,...M47_FUNCTIONS,...M48_FUNCTIONS,...M50_FUNCTIONS,...M52_FUNCTIONS,...M52_ARRAY_FUNCTIONS,...M52_FINANCE_FUNCTIONS,...M52_UTILITY_FUNCTIONS,...M52_ENGINEERING_FUNCTIONS,...M52_TEXT_PIVOT_FUNCTIONS,...M52_LINKS_FUNCTIONS].map(f=>[f.name,f.category,f.parameters,f.example,f.category==='cube'||f.name==='RTD'?'local-data':f.category==='date'||'date'in f&&f.date?'date-serial':'array'in f&&f.array?'dynamic-array':'scalar-range'] as const)].map(([name,category,parameters,example,scope])=>Object.freeze({name,category,parameters:Object.freeze(parameters?parameters.split(', '):[]),example,scope:scope??'scalar-range'})));
+export const FORMULA_FUNCTION_CATEGORIES:readonly FormulaFunctionCategory[]=Object.freeze(['math','statistical','logical','lookup','text','information','date','financial','engineering','database','cube']);
 export function formulaFunctionInfo(name:string):FormulaFunctionInfo|undefined{return FORMULA_FUNCTION_CATALOG.find(f=>f.name===canonicalFunctionName(name)&&isSupportedFunction(f.name));}
 /** Only implemented entries are offered; metadata is not proof of full Excel parity. */
 export function availableFormulaFunctions():readonly FormulaFunctionInfo[]{return FORMULA_FUNCTION_CATALOG.filter(f=>isSupportedFunction(f.name));}

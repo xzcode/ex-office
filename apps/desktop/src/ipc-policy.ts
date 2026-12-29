@@ -19,7 +19,7 @@ const ARITY: Readonly<Record<string, number>> = Object.freeze({
   'office:tabs': 1, 'office:save-draft': 1, 'office:save-docx': 1, 'office:save-doc': 1, 'office:save-xlsx': 1, 'office:save-xls': 1, 'office:save-pptx': 1, 'office:save-ppt': 1, 'office:save-copy': 1, 'office:save-compatible':1,
   'office:confirm-close': 1, 'office:release': 2, 'office:finish-close': 0, 'office:cancel-window-close': 0,
   'office:settings': 1, 'office:recover': 1, 'office:discard-recovery': 1,
-  'office:open-web-link':1, 'office:checkpoint': 1, 'office:export-pdf': 1, 'office:print': 1,
+  'office:open-web-link':1, 'office:rtd-connect':1, 'office:rtd-read':1, 'office:rtd-disconnect':1, 'office:checkpoint': 1, 'office:export-pdf': 1, 'office:print': 1,
 });
 function invalid(message = 'Invalid IPC request'): never { throw new OfficeError('invalid', message); }
 

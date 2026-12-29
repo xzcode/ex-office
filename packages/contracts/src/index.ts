@@ -125,3 +125,37 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 }
 export {safeExternalUrl} from './external-url.js';
+
+/** Explicit, bounded cross-platform RTD file snapshot. No executable strings,
+ * paths, URLs or host authority are part of the feed payload. */
+export type LocalRtdScalar=string|number|boolean|null;
+export interface LocalRtdEntry {readonly topics:readonly string[];readonly value:LocalRtdScalar}
+export interface LocalRtdFeed {readonly version:1;readonly name:string;readonly topicCount:number;readonly entries:readonly LocalRtdEntry[]}
+export const LOCAL_RTD_MAX_BYTES=256*1024;
+export const LOCAL_RTD_MAX_ENTRIES=256;
+export const LOCAL_RTD_MAX_TOPICS=16;
+export const isLocalRtdName=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(value);
+export function validateLocalRtdFeed(input:unknown):LocalRtdFeed{
+  const exact=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>isRecord(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  assert(exact(input,['version','name','topicCount','entries'])&&input.version===1&&isLocalRtdName(input.name),'invalid','Invalid RTD feed identity');
+  const topicCount=input.topicCount;
+  assert(typeof topicCount==='number'&&Number.isInteger(topicCount)&&topicCount>=1&&topicCount<=LOCAL_RTD_MAX_TOPICS,'invalid','Invalid RTD topic count');
+  assert(Array.isArray(input.entries)&&input.entries.length<=LOCAL_RTD_MAX_ENTRIES,'limit','RTD feed entry budget');
+  const entries:LocalRtdEntry[]=[],seen=new Set<string>();
+  let characters=0;
+  for(const item of input.entries){
+    assert(exact(item,['topics','value'])&&Array.isArray(item.topics)&&item.topics.length===topicCount,'invalid','Invalid RTD topic tuple');
+    const topics:string[]=[];
+    for(const topic of item.topics){
+      assert(typeof topic==='string'&&topic.length>0&&topic.length<=255&&!/[\x00-\x1f\x7f]/.test(topic),'invalid','Invalid RTD topic');
+      assertUnicode(topic);topics.push(topic);characters+=topic.length;
+    }
+    const key=JSON.stringify(topics);assert(!seen.has(key),'invalid','Duplicate RTD topic tuple');seen.add(key);
+    const value=item.value;
+    assert(value===null||typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value)||typeof value==='string'&&value.length<=32767,'invalid','Invalid RTD scalar');
+    if(typeof value==='string'){assertUnicode(value);assert(!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/u.test(value),'invalid','Invalid RTD string');characters+=value.length;}
+    assert(characters<=LOCAL_RTD_MAX_BYTES,'limit','RTD text budget');
+    entries.push({topics,value});
+  }
+  return {version:1,name:input.name,topicCount,entries};
+}

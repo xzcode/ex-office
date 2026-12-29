@@ -1,3 +1,4 @@
+import {verifyM52LocalData} from './m52-local-data-check.mjs';
 import {verifyM46Print} from './m46-print-check.mjs';
 import {verifyM34DynamicArrays,verifySavedM34DynamicArrays} from './m34-dynamic-array-check.mjs';
 import {verifyM32FunctionArguments,verifySavedM32FunctionArguments} from './m32-function-arguments-check.mjs';
@@ -136,6 +137,7 @@ try{
   await page.locator('.tab[aria-selected=true] .tab-close').click();await page.waitForFunction(()=>document.querySelectorAll('.tab').length===0);
   record('Packaged create, native save, parse and reopen '+format.toUpperCase());
  }
+ await verifyM52LocalData(page,app,work);record('M52 local CUBE source edits and authorized RTD file refresh/disconnect/native save verified');
  await verifyM14Pdf(page,app,work);record('Deferred local PDF engine and isolated native export verified');
  await page.locator('#new-xlsx').click();await page.waitForSelector('#sheets-scroll [role=gridcell]');
  const sheetsPdf=join(work,'m46-native.pdf');await verifyM46Print(page,app,sheetsPdf);

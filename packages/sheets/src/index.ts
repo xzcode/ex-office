@@ -34,3 +34,5 @@ export * from './protection.js';
 export * from './advanced-data.js';
 
 export * from './print-layout.js';
+
+export * from './m52-rtd.js';

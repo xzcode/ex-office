@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
+  "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form. CUBE and RTD use explicitly declared EX local providers only; their native Excel OLAP/COM semantics are not verified.",
   "counts": {
-    "registered": 481,
+    "registered": 489,
     "withBiff8Id": 229,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 72
+    "newM52": 80
   },
   "entries": [
     {
@@ -1638,6 +1638,141 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.CSCH(1)"
+    },
+    {
+      "name": "CUBEKPIMEMBER",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "kpi_name",
+        "kpi_property",
+        "[caption]"
+      ],
+      "example": "=CUBEKPIMEMBER(\"EXCUBE_Sales\",\"Sales\",1)",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBEMEMBER",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "member_expression",
+        "[caption]"
+      ],
+      "example": "=CUBEMEMBER(\"EXCUBE_Sales\",\"[Region].&[East]\")",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBEMEMBERPROPERTY",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "member_expression",
+        "property"
+      ],
+      "example": "=CUBEMEMBERPROPERTY(\"EXCUBE_Sales\",A1,\"MEMBER_UNIQUE_NAME\")",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBERANKEDMEMBER",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "set_expression",
+        "rank",
+        "[caption]"
+      ],
+      "example": "=CUBERANKEDMEMBER(\"EXCUBE_Sales\",A1,1)",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBESET",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "set_expression",
+        "[caption]",
+        "[sort_order]",
+        "[sort_by]"
+      ],
+      "example": "=CUBESET(\"EXCUBE_Sales\",\"[Region].Members\",\"Regions\")",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBESETCOUNT",
+      "category": "cube",
+      "parameters": [
+        "set"
+      ],
+      "example": "=CUBESETCOUNT(A1)",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
+    },
+    {
+      "name": "CUBEVALUE",
+      "category": "cube",
+      "parameters": [
+        "connection",
+        "[member_expression1]",
+        "…"
+      ],
+      "example": "=CUBEVALUE(\"EXCUBE_Sales\",\"[Measures].[Sales]\",\"[Region].&[East]\")",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EX workbook named fact range"
     },
     {
       "name": "CUMIPMT",
@@ -6144,6 +6279,27 @@
       "xls": "native-function-id",
       "biff8Id": 313,
       "nativeExample": "=RSQ(A1:A10,B1:B10)"
+    },
+    {
+      "name": "RTD",
+      "category": "lookup",
+      "parameters": [
+        "prog_id",
+        "server",
+        "topic1",
+        "[topic2]",
+        "…"
+      ],
+      "example": "=RTD(\"EXOffice.LocalFeed\",\"\",\"Market\",\"Price\")",
+      "scope": "local-data",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "local-provider-only",
+      "xls": "not-admitted",
+      "provider": "EXOffice.LocalFeed authorized JSON cache"
     },
     {
       "name": "SCAN",
