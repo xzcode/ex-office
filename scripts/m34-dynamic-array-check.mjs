@@ -11,6 +11,7 @@ import {verifyM52Utility,verifySavedM52Utility} from './m52-utility-check.mjs';
 import {verifyM52Engineering,verifySavedM52Engineering} from './m52-engineering-check.mjs';
 import {verifyM52TextPivot,verifySavedM52TextPivot} from './m52-text-pivot-check.mjs';
 import {verifyM52OddCoupon,verifySavedM52OddCoupon} from './m52-odd-coupon-check.mjs';
+import {verifyM52LinksXml,verifySavedM52LinksXml} from './m52-links-xml-check.mjs';
 
 /** Native worker/grid coverage; derived values must never become source cells. */
 export async function verifyM34DynamicArrays(page){
@@ -108,6 +109,7 @@ export async function verifyM34DynamicArrays(page){
  await verifyM52Engineering(page);
  await verifyM52TextPivot(page);
  await verifyM52OddCoupon(page);
+ await verifyM52LinksXml(page);
  // M38: create an absolute named range, call and rename a workbook LAMBDA.
  const names=page.locator('#sheet-name-manager-dialog');
  const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
@@ -335,6 +337,7 @@ export function verifySavedM34DynamicArrays(document){
  verifySavedM52Engineering(document);
  verifySavedM52TextPivot(document);
  verifySavedM52OddCoupon(document);
+ verifySavedM52LinksXml(document);
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
  const advanced=document.sheets.find(s=>s.cells['21:3']?.value.source==='=A21*B21');

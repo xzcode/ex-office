@@ -92,7 +92,15 @@ export function writerBookmarkAnchors(doc:DeepReadonly<WriterDocument>){
   return doc.sections.flatMap(s=>s.blocks.flatMap(p=>p.type==='paragraph'?(p.nativeBookmarks??[]).map(marker=>({paragraphId:p.id,marker})):[]));
 }
 
-export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string } | { kind: 'number'; value: number } | { kind: 'boolean'; value: boolean } | { kind: 'error'; value: '#NULL!' | '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#NUM!' | '#N/A' | '#SPILL!' | '#CALC!' } | { kind: 'formula'; source: string };
+export interface SheetPhoneticRun { readonly start:number;readonly end:number;readonly text:string }
+/** Source pronunciation annotations, not inferred readings or formula caches. Offsets index the base UTF-16 text. */
+export interface SheetPhonetics {
+  readonly runs:readonly SheetPhoneticRun[];
+  readonly font:SheetRichFont & {fontFamily:string;fontSize:number};
+  readonly type?:'halfwidthKatakana'|'fullwidthKatakana'|'Hiragana'|'noConversion';
+  readonly alignment?:'noControl'|'left'|'center'|'distributed';
+}
+export type CellValue = { kind: 'blank' } | { kind: 'string'; value: string;phonetic?:SheetPhonetics } | { kind: 'number'; value: number } | { kind: 'boolean'; value: boolean } | { kind: 'error'; value: '#NULL!' | '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#NUM!' | '#N/A' | '#SPILL!' | '#CALC!' } | { kind: 'formula'; source: string };
 export type CellBorderSide='left'|'right'|'top'|'bottom';
 export type CellBorderLine='hair'|'thin'|'medium'|'thick'|'dotted'|'dashed'|'mediumDashed'|'double'|'dashDot'|'mediumDashDot'|'dashDotDot'|'mediumDashDotDot'|'slantDashDot';
 export interface CellBorderEdge {line:CellBorderLine;color:Color}
@@ -756,7 +764,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         validateCell({value:{kind:'blank'},...(style.style!==undefined?{style:style.style}:{}),...(style.numberFormat!==undefined?{numberFormat:style.numberFormat}:{})});
       }
     }
-    let richRuns=0;
+    let richRuns=0,phoneticRuns=0;
     const names = new Set<string>(),tableNames=new Set<string>(),tableIds=new Set<number>();
     validateSheetDefinedNames(model.definedNames,new Set(list(model.sheets,1).flatMap(x=>isRecord(x)&&typeof x.id==='string'?[x.id]:[])));
     list(model.sheets, 1).forEach((candidate) => {
@@ -796,6 +804,7 @@ export function validateDocument(value: unknown): OfficeDocument {
         validateCell(item, styles);
         if(item.namedStyle!==undefined)assert(named.has(item.namedStyle),'invalid','Unknown named cell style association');
         richRuns+=item.richText?.length??0;assert(richRuns<=200000,'limit','Workbook rich run budget exceeded');
+        if(item.value.kind==='string'){phoneticRuns+=item.value.phonetic?.runs.length??0;assert(phoneticRuns<=200000,'limit','Workbook phonetic run budget exceeded');}
       }
       for (const [key, max, size] of [['rows', 1_048_576, 'height'], ['columns', 16_384, 'width']] as const) {
         const dimensions = sheet[key]; assert(isRecord(dimensions), 'invalid', 'Invalid sheet dimensions');
@@ -1017,13 +1026,34 @@ export function validateCell(value: unknown, styles: Record<string, unknown> = {
     assert(combined===scalar.value,'invalid','Rich runs do not match scalar cell text');
   }
   if (cell.numberFormat !== undefined) text(cell.numberFormat, 1024);
-  const item = object(cell.value, ['kind', 'value', 'source']);
+  const item = object(cell.value, ['kind', 'value', 'source','phonetic']);
+  assert(item.kind==='string'||item.phonetic===undefined,'invalid','Phonetic annotations require string source content');
   if (item.kind === 'blank') assert(Object.keys(item).length === 1, 'invalid', 'Blank cell has a payload');
   else if (item.kind === 'formula') {
     assert(!('value' in item), 'invalid', 'Formula cache is not source content'); text(item.source, 8192, false); assert(item.source.startsWith('=') && item.source.length > 1, 'invalid', 'Invalid formula source');
   } else {
     assert(!('source' in item), 'invalid', 'Unexpected cell source');
-    if (item.kind === 'string') text(item.value, 32767);
+    if (item.kind === 'string') {
+      text(item.value,32767);
+      if(item.phonetic!==undefined){
+        const p=object(item.phonetic,['runs','font','type','alignment']),base=item.value as string;
+        assertUnicode(base);
+        const font=object(p.font,['fontFamily','fontSize','bold','italic','underline','color']);validateTextStyle(font);
+        assert(typeof font.fontFamily==='string'&&typeof font.fontSize==='number','invalid','Phonetic font requires family and size');
+        if(font.color!==undefined)assert((font.color as Color).kind==='rgba'&&(font.color as Extract<Color,{kind:'rgba'}>).alpha===255,'unsupported','Phonetic font requires opaque RGB');
+        assert(p.type===undefined||['halfwidthKatakana','fullwidthKatakana','Hiragana','noConversion'].includes(String(p.type)),'invalid','Invalid phonetic character type');
+        assert(p.alignment===undefined||['noControl','left','center','distributed'].includes(String(p.alignment)),'invalid','Invalid phonetic alignment');
+        const runs=list(p.runs,1);assert(runs.length<=256,'limit','Phonetic run budget exceeded');
+        const boundary=(n:number)=>n===0||n===base.length||!(base.charCodeAt(n)>=0xdc00&&base.charCodeAt(n)<=0xdfff);
+        let end=0,chars=0;
+        for(const raw of runs){
+          const run=object(raw,['start','end','text']);integer(run.start,end,base.length-1);integer(run.end,Number(run.start)+1,base.length);
+          assert(boundary(Number(run.start))&&boundary(Number(run.end)),'invalid','Phonetic run splits a Unicode surrogate pair');
+          text(run.text,32767,false);assertUnicode(run.text);end=Number(run.end);chars+=(run.text as string).length;
+          assert(chars<=32767,'limit','Phonetic reading budget exceeded');
+        }
+      }
+    }
     else if (item.kind === 'number') assert(typeof item.value === 'number' && Number.isFinite(item.value), 'invalid', 'Invalid numeric cell');
     else if (item.kind === 'boolean') bool(item.value);
     else assert(item.kind === 'error' && ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#SPILL!', '#CALC!'].includes(String(item.value)), 'invalid', 'Invalid cell value');

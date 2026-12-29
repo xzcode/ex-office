@@ -8,6 +8,8 @@ import { assert, assertCellAddress, OfficeError, type Cancellation } from '@offi
 import type { CellValue, DocumentSnapshot } from '@office-ex/core';
 import { DATE_FUNCTIONS, evaluateDateFunction } from './date-functions.js';
 import { M37_BY_NAME } from './m37-catalog.js';
+import {resolveHyperlink,type HyperlinkTarget} from './hyperlink-target.js';
+import {filterXml} from './m52-filter-xml.js';
 import {getPivotData} from './m52-pivot-query.js';
 import {convertWidth,bahtText} from './m52-width-baht.js';
 import {bessel} from './m52-bessel.js';
@@ -71,6 +73,7 @@ export interface CalculationCell {
   readonly array?:CalculationArray;
   readonly spill?:CalculationSpill;
   readonly dynamicArray?:true;
+  readonly hyperlink?:HyperlinkTarget;
 }
 type MutableResult = { -readonly [K in keyof CalculationCell]: CalculationCell[K] };
 /** Post-order events from actual evaluated nodes, not simulated substitutions.
@@ -365,6 +368,7 @@ function decimalRound(value: number, digits: number, mode:'nearest'|'up'|'down'=
 function sameValue(a: CellValue | undefined, b: CellValue | undefined): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
+  if(a.kind==='string'&&b.kind==='string')return a.value===b.value&&JSON.stringify(a.phonetic??null)===JSON.stringify(b.phonetic??null);
   return a.kind === "blank" || (a.kind === "formula" && b.kind === "formula" ? a.source === b.source : "value" in a && "value" in b && a.value === b.value);
 }
 function sameRegions(a:readonly CalculationRegion[]|undefined,b:readonly CalculationRegion[]|undefined):boolean {
@@ -404,6 +408,7 @@ export class WorkbookCalculator {
     const sheets = new Map(document.sheets.map((sheet) => [sheet.id, sheet]));
     const names = new Map(document.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet.id]));
     const hiddenFormulaSets=new Map(document.sheets.map(sheet=>[sheet.id,new Set(hiddenFormulaKeys(sheet))]));
+    const hyperlinkTargets=new Map<string,HyperlinkTarget>();
     validateDefinedNameProfile(document);
     const namedWorkbook=!!document.definedNames?.length;
     const structureChanged = !this.#previous || JSON.stringify(this.#previous.definedNames??[])!==JSON.stringify(document.definedNames??[]) || this.#limits!==limits || this.#previous.documentId !== document.documentId || (this.#previous.dateSystem??'1900')!==(document.dateSystem??'1900') || this.#previous.sheets.length !== document.sheets.length || this.#previous.sheets.some((s, i) => {const next=document.sheets[i];return s.id!==next?.id||s.name!==next?.name||!sameVisibility(s,next)||!sameRegions(s.merges,next?.merges)||!sameRegions(s.tables?.map(t=>t.range),next?.tables?.map(t=>t.range));});
@@ -610,7 +615,7 @@ export class WorkbookCalculator {
           return fresh.array.values[derived.spill.rowOffset*fresh.array.columns+derived.spill.columnOffset]!;
         return fresh.state==='unsupported'||fresh.state==='stale'?pending():blank;
       }
-      return cell?.value??blank;
+      const v=cell?.value??blank;return v.kind==='string'&&v.phonetic?{kind:'string',value:v.value}:v;
     };
     const scalar=(value:EvaluationValue):CalculatedValue|PendingValue=>{
       if(value.kind==='range-value'&&value.dynamicReference&&value.range.row1===value.range.row2&&value.range.column1===value.range.column2)return getCell(value.range.sheetId,value.range.row1,value.range.column1,stack.length);
@@ -1005,6 +1010,48 @@ export class WorkbookCalculator {
       const requestedName = canonicalFunctionName(node.name);
       if (!isSupportedFunction(requestedName)) return pending("unknown-function", "unsupported");
       const name = statisticAliases[requestedName] ?? requestedName;
+      if(name==='ECMA.CEILING'){
+        if(node.args.length!==2||node.args.some(a=>a.kind==='missing'))return error('#VALUE!');
+        const values=node.args.map(arg=>evaluate(arg,sheetId,owner,depth+1,environment));
+        return lift(values,depth,items=>{
+          const v=evaluateM47Scalar('CEILING',items,document.dateSystem??'1900',tick);
+          return v.kind==='unsupported'?pending('unsupported-syntax','unsupported'):v;
+        });
+      }
+      if(name==='HYPERLINK'){
+        const args=node.args;
+        if(args.length<1||args.length>2||args[0]!.kind==='missing')return error('#VALUE!');
+        const target=scalar(evaluate(args[0]!,sheetId,owner,depth+1,environment));if(target.kind==='pending'||target.kind==='error')return target;
+        if(target.kind!=='string')return error('#VALUE!');
+        const friendly=args[1]&&args[1].kind!=='missing'?scalar(evaluate(args[1],sheetId,owner,depth+1,environment)):target;
+        if(friendly.kind==='pending'||friendly.kind==='error')return friendly;
+        // Only direct top-level links become actionable. No nested formula,
+        // protected hidden source, stale cache or arbitrary scheme can open.
+        const entry=formulaEntries.get(owner);
+        if(entry?.parsed.ast===node&&!hiddenFormulaSets.get(sheetId)?.has(entry.row+':'+entry.column)){
+          const link=resolveHyperlink(document,sheetId,target.value);
+          if(link)hyperlinkTargets.set(owner,Object.freeze(link));
+        }
+        return friendly;
+      }
+      if(name==='INFO'){
+        if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
+        const v=scalar(evaluate(node.args[0]!,sheetId,owner,depth+1,environment));
+        if(v.kind==='pending'||v.kind==='error')return v;if(v.kind!=='string')return error('#VALUE!');
+        const type=v.value.toLowerCase();
+        if(type==='recalc')return {kind:'string',value:'Automatic'};
+        if(['memavail','memused','totmem'].includes(type))return error('#N/A');
+        if(['directory','numfile','origin','osversion','release','system'].includes(type))return pending('unsupported-syntax','unsupported');
+        return error('#VALUE!');
+      }
+      if(name==='FILTERXML'){
+        if(node.args.length!==2||node.args.some(a=>a.kind==='missing'))return error('#VALUE!');
+        const a=scalar(evaluate(node.args[0]!,sheetId,owner,depth+1,environment)),b=scalar(evaluate(node.args[1]!,sheetId,owner,depth+1,environment));
+        if(a.kind==='pending'||a.kind==='error')return a;if(b.kind==='pending'||b.kind==='error')return b;
+        if(a.kind!=='string'||b.kind!=='string')return error('#VALUE!');
+        const v=filterXml(a.value,b.value,tick,maxArrayCells);
+        return 'kind'in v?v.kind==='unsupported'?pending('unsupported-syntax','unsupported'):v:asArrayValue(v);
+      }
       if(name==='ISOMITTED'){
         if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
         const arg=node.args[0]!;
@@ -1121,6 +1168,31 @@ export class WorkbookCalculator {
         if(type==='contents'){const v=getCell(r.sheetId,row,col,depth+1);return v.kind==='blank'?num(0):v;}
         if(['filename','format','color','parentheses','prefix','protect','width'].includes(type))return pending('unsupported-syntax','unsupported');
         return error('#VALUE!');
+      }
+      if(name==='PHONETIC'){
+        if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
+        let arg:FormulaNode=node.args[0]!,argSheet=sheetId;
+        if(arg.kind==='name'&&!environment.has(formulaLocalName(arg.name))){
+          const d=resolveDefinedName(document,arg.name,sheetId);if(!d)return error('#N/A');
+          arg=parseFormula(d.source);argSheet=d.sheetId??'';
+        }
+        let r:Rectangle|undefined,value:EvaluationValue;
+        if(arg.kind==='reference'||arg.kind==='range'){
+          r=rectangle(arg,argSheet,owner);if(!r)return error('#REF!');
+          value=getCell(r.sheetId,r.row1,r.column1,depth+1);
+        }else{
+          value=evaluate(arg,argSheet,owner,depth+1,environment);
+          if(value.kind==='range-value'){r=value.range;value=getCell(r.sheetId,r.row1,r.column1,depth+1);}
+        }
+        if(value.kind==='pending'||value.kind==='error')return value;
+        if(value.kind==='blank')return {kind:'string',value:''};
+        if(value.kind!=='string')return pending('unsupported-syntax','unsupported');
+        const source=r?sheets.get(r.sheetId)?.cells[r.row1+':'+r.column1]?.value:undefined;
+        if(source?.kind!=='string'||!source.phonetic)return {kind:'string',value:value.value};
+        let at=0,out='';
+        for(const run of source.phonetic.runs){tick();out+=source.value.slice(at,run.start)+run.text;at=run.end;}
+        out+=source.value.slice(at);
+        return out.length<=32767?{kind:'string',value:out}:error('#VALUE!');
       }
       if(name==='FORMULATEXT'){
         if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
@@ -2100,7 +2172,9 @@ export class WorkbookCalculator {
         if(forcedCycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
         else if(!entry.parsed.ast)result={state:'unsupported',reason:'unsupported-syntax'};
         else{
+          hyperlinkTargets.delete(key);
           result=valueResult(evaluate(entry.parsed.ast,entry.sheetId,key,depth),depth,dynamic);
+          const link=hyperlinkTargets.get(key);if(result.state==='valid'&&link)result.hyperlink=link;
           if(cycles.has(key))result={state:'error',value:error('#REF!'),reason:'cycle',...(dynamic?{dynamicArray:true}: {})};
           if(result.array){
             if(physicalBlock(entry,result.array))result={state:'error',value:error('#SPILL!'),dynamicArray:true};
@@ -2200,7 +2274,7 @@ export class WorkbookCalculator {
       if(a.size!==b.size)return false;
       for(const [key,value] of a){
         tick();const next=b.get(key);
-        if(!next||value.state!==next.state||value.reason!==next.reason||value.dynamicArray!==next.dynamicArray||!sameValue(value.value,next.value)||value.array?.rows!==next.array?.rows||value.array?.columns!==next.array?.columns)return false;
+        if(!next||value.state!==next.state||value.reason!==next.reason||value.dynamicArray!==next.dynamicArray||!sameValue(value.value,next.value)||JSON.stringify(value.hyperlink??null)!==JSON.stringify(next.hyperlink??null)||value.array?.rows!==next.array?.rows||value.array?.columns!==next.array?.columns)return false;
         const x=value.spill,y=next.spill;
         if(!!x!==!!y||x&&y&&(x.anchor.sheetId!==y.anchor.sheetId||x.anchor.row!==y.anchor.row||x.anchor.column!==y.anchor.column||x.rowOffset!==y.rowOffset||x.columnOffset!==y.columnOffset||x.rows!==y.rows||x.columns!==y.columns))return false;
       }
@@ -2252,7 +2326,7 @@ export class WorkbookCalculator {
       if(results.has(key))return results.get(key)!;
       if(!sheets.has(sheetId))return {state:'error',value:error('#REF!')};
       const value=sheets.get(sheetId)?.cells[`${row}:${column}`]?.value??blank;
-      return value.kind==='formula'?{state:'stale'}:{state:value.kind==='error'?'error':'valid',value};
+      return value.kind==='formula'?{state:'stale'}:{state:value.kind==='error'?'error':'valid',value:value.kind==='string'&&value.phonetic?{kind:'string',value:value.value}:value};
     }});
   }
   clear() {

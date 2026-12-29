@@ -12,6 +12,7 @@ export interface DesktopBridge {
   exportPdf(request:{documentId:string;sourceToken?:string;bytes:Uint8Array;revision:number;contentId:string;saveAs:boolean;title:string}):Promise<Result<{name:string;durability:string;pages:number;warnings:string[]}|null>>;
   print(request:PrintRequest):Promise<Result<{pages:number;warnings:string[]}>>;
   initialize(): Promise<Result<{settings:PublicSettings;recovery:{entries:RecoveryItem[];corrupt:number};platform:string;systemLocales:string[];appVersion:string;windowRole:'home'|'document';applicationKind?:DocumentKind;initial?:WindowInitial}>>;
+  openWebLink(url:string):Promise<Result<void>>;
   openFile():Promise<Result<OpenFileResult|null>>;
   openRecent(id:string):Promise<Result<OpenFileResult|null>>;
   openDroppedFile(file:File):Promise<Result<OpenFileResult|null>>;

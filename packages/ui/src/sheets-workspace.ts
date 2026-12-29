@@ -33,6 +33,7 @@ export interface SheetsViewState extends RibbonState {
   auditNavigate?:AuditCell;
 }
 export interface SheetsHost {
+  openWebLink?(url:string):void;
   snapshot():DocumentSnapshot;
   execute(command:DocumentCommand):boolean;
   render():void; error(error:unknown):void;
@@ -1698,6 +1699,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       if(current.style.top!==top)current.style.top=top;
       if(current.getAttribute("aria-selected")!==selected2)current.setAttribute("aria-selected",selected2);
       current.classList.toggle("active",row===state2.row&&column===state2.column);
+      const actionableLink=currentRevision===snapshot.revision&&result?.state==='valid'&&!isHiddenFormula(sheet,row,column)?result.hyperlink:undefined;
+      current.classList.toggle('sheet-formula-link',!!actionableLink);
+      if(actionableLink)current.dataset.hyperlink=actionableLink.kind;else delete current.dataset.hyperlink;
       const table=sheet.tables?.find(t=>contains2(t.range,row,column)),header=!!table&&row===table.range.row;
       current.classList.toggle('sheet-native-table-header',header);
       current.classList.toggle('sheet-native-table-band',!!table&&!header&&!!table.style?.rowStripes&&(row-table.range.row)%2===1);
@@ -1714,6 +1718,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
             else if(result.state!=="valid")current.title=t(result.state==="unsupported"?"sheetUnsupported":result.state==="stale"?"sheetStale":"sheetCalcError");
           }
         }
+        if(actionableLink)current.title=t('sheetFollowLink');
         if(spill){const a=spill.anchor;current.title=spillChild?t('formulaSpillReadOnly',{address:cellLabel(a.row,a.column)}):t('formulaSpillRange',{range:cellLabel(a.row,a.column)+':'+cellLabel(a.row+spill.rows-1,a.column+spill.columns-1)});}
         if(cell?.richText?.length&&cell.value.kind==='string'){
           // The grid keeps scalar text for calculation/clipboard, and
@@ -1826,6 +1831,23 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     state2.scrollLeft = scroll.scrollLeft;
     schedule();
   };
+  const followLink=(row:number,column:number):boolean=>{
+    if(!host.isCurrent()||host.snapshot().revision!==snapshot.revision||state2.calculatedRevision!==snapshot.revision||isHiddenFormula(sheet,row,column))return false;
+    const result=state2.calculation?.get(calculationKey(sheet.id,row,column)),target=result?.state==='valid'?result.hyperlink:undefined;
+    if(!target)return false;
+    if(target.kind==='web'){
+      if(!host.openWebLink)return false;
+      host.openWebLink(target.url);return true;
+    }
+    if(target.row>limits.rows||target.column>limits.columns)throw new OfficeError('limit','Link target exceeds workbook format limits');
+    const destination=model.sheets.find(s=>s.id===target.sheetId);if(!destination)return false;
+    if(destination.rows[target.row]?.hidden||destination.columns[target.column]?.hidden)throw new OfficeError('unsupported',t('dataClearFirst'));
+    if(target.sheetId===sheet.id){state2.navigate?.(target.row,target.column,target.row,target.column,true);return true;}
+    const filter=destination.autoFilter??state2.filters?.get(destination.id);
+    if(filter&&filterDataRows(snapshot,destination.id,filter).hidden.has(target.row))throw new OfficeError('unsupported',t('dataClearFirst'));
+    state2.sheetId=target.sheetId;state2.row=state2.anchorRow=target.row;state2.column=state2.anchorColumn=target.column;
+    state2.scrollTop=state2.scrollLeft=0;state2.auditNavigate={sheetId:target.sheetId,row:target.row,column:target.column};host.render();return true;
+  };
   scroll.onpointerdown = (event) => {
     if (event.button!==0||event.target === editor || host.composing()) return;
     if(argumentPicker){const node=event.target instanceof Element?event.target.closest<HTMLElement>('[data-row],[data-header-row],[data-header-column]'):null;if(!node)return;event.preventDefault();event.stopPropagation();scroll.focus();dragging=true;
@@ -1842,6 +1864,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     }
     const node = (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row],[data-header-row],[data-header-column]") : null);
     if (!node) return;
+    if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&node.dataset.row&&node.dataset.column){
+      try{if(followLink(Number(node.dataset.row),Number(node.dataset.column))){event.preventDefault();event.stopPropagation();return;}}
+      catch(e){event.preventDefault();host.error(e);return;}
+    }
     event.preventDefault();
     scroll.focus();
     dragging = true;
@@ -1961,6 +1987,10 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
     if(fillGesture&&event.key==='Escape'){event.preventDefault();cancelFill();return;}
     if(event.key==='F9'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!editing&&!formulaDirty&&!addressDirty){event.preventDefault();event.stopPropagation();recalcButton.click();return;}
     if(event.shiftKey&&event.key==='F3'&&!host.readOnly){event.preventDefault();guard(()=>formulaAssistant.openLibrary(formula));return;}
+    if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!event.shiftKey&&!event.altKey&&!editing&&!formulaDirty&&!addressDirty){
+      try{if(followLink(state2.row,state2.column)){event.preventDefault();event.stopPropagation();return;}}
+      catch(e){event.preventDefault();host.error(e);return;}
+    }
     if(contextMenuShortcut(event)){event.preventDefault();event.stopPropagation();showSheetContext(contextAnchor(scroll));return;}
     if((event.altKey||event.metaKey)&&event.code==='Equal'&&!event.ctrlKey&&!event.shiftKey&&!host.readOnly&&!filterResult){event.preventDefault();autoSum.click();return;}
     if (event.ctrlKey || event.metaKey) {

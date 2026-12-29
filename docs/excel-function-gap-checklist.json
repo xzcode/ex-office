@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 343,
+  "presentInRegistry": 347,
   "unimplementedBaselineNames": [
     "CUBEKPIMEMBER",
     "CUBEMEMBER",
@@ -11,14 +11,9 @@
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEVALUE",
-    "ECMA.CEILING",
-    "HYPERLINK",
-    "INFO",
-    "PHONETIC",
     "RTD"
   ],
   "additionalPriorityModernNames": [
-    "FILTERXML",
     "WEBSERVICE",
     "STOCKHISTORY"
   ]

@@ -650,3 +650,5 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-print-preview{overflow:auto;max-height:540px;padding:8px;background:var(--surface-raised)}
 .sheet-print-preview:empty{display:none}
 .sheet-print-dialog label[hidden]{display:none}
+
+.sheets-cell.sheet-formula-link{color:var(--accent,#2463b5);text-decoration:underline;cursor:pointer;}

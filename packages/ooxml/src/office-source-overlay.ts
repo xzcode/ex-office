@@ -107,7 +107,7 @@ function gridSource(bytes:Uint8Array,options:ContainerOptions):GridSource{
 function cellRest(cell:DeepReadonly<Cell>|undefined){if(!cell)return {};const {value,...rest}=cell;return rest;}
 function scalarValue(value:DeepReadonly<CellValue>):asserts value is DeepReadonly<Exclude<CellValue,{kind:'formula'}>>{
  need(['blank','string','number','boolean','error'].includes(value.kind),'Only ordinary scalar values are source-editable');
- if(value.kind==='string'){assertUnicode(value.value);need(value.value.length<=32767&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/u.test(value.value),'Invalid string value','invalid');}
+ if(value.kind==='string'){need(!value.phonetic,'Phonetic annotations require native semantic editing');assertUnicode(value.value);need(value.value.length<=32767&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/u.test(value.value),'Invalid string value','invalid');}
  if(value.kind==='number')need(Number.isFinite(value.value),'Nonfinite value','invalid');
 }
 /** Verify that every source formula is present in the projection, and
@@ -117,7 +117,7 @@ function decodeScalarText(s:string):string{return s.replace(/_x([a-f\d]{4})_/gi,
 function sourceScalar(source:GridSource,c:Element):CalculatedValue{
  const t=attr(c,'t')??'n',v=one(c,S,'v'),raw=v?scalar(v):undefined;
  const stringValue=(e:Element)=>{
-  const direct=one(e,S,'t'),runs=select(e,S,'r');need(!(direct&&runs.length),'Ambiguous calculation input string');
+  const direct=one(e,S,'t'),runs=select(e,S,'r');need(!select(e,S,'rPh').length,'Annotated calculation input requires native semantic editing');need(!(direct&&runs.length),'Ambiguous calculation input string');
   return decodeScalarText(direct?scalar(direct):runs.map(r=>scalar(one(r,S,'t',true)!)).join(''));
  };
  if(t==='s'){need(raw!==undefined&&source.shared,'Invalid shared calculation input');const n=Number(raw);need(Number.isSafeInteger(n)&&source.shared.entries[n],'Invalid shared calculation input');return {kind:'string',value:stringValue(source.shared.entries[n]!)};}

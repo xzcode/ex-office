@@ -5,6 +5,7 @@ const api: DesktopBridge = {
   print: request => ipcRenderer.invoke('office:print',request),
   initialize: () => ipcRenderer.invoke('office:initialize'),
   ready:()=>ipcRenderer.invoke('office:ready'),
+  openWebLink: url=>ipcRenderer.invoke('office:open-web-link',url),
   openFile: () => ipcRenderer.invoke('office:open'),
   newWindow: request=>ipcRenderer.invoke('office:new-window',request),
   restoreWindow: id=>ipcRenderer.invoke('office:restore-window',id),
