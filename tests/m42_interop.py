@@ -27,6 +27,8 @@ def fixture(root):
     for row in [('Region','Amount'),('East',10),('West',20),('East',30)]:ws.append(row)
     report=wb.create_sheet('Report')
     for row in [('Region','Sum of Amount'),('East',40),('West',20),('Grand Total',60)]:report.append(row)
+    report['D1']='=GETPIVOTDATA("Amount",A1)'
+    report['D2']='=GETPIVOTDATA("Amount",A1,"Region","East")'
     wb.save(root/'ordinary.xlsx')
     # Independently construct the three standard native parts, with a
     # different cache ID, non-default part paths and relationship IDs.
@@ -89,6 +91,10 @@ with TemporaryDirectory() as tmp:
         if file=='edited.xlsx':
             assert sheet['B4'].value==total and p.dataFields[0].subtotal=='sum'
             assert p.cache.cacheSource.worksheetSource.ref=='A1:B4'
+            assert sheet['D1'].value=='=GETPIVOTDATA("Amount",A1)'
+            cached=load_workbook(root/file,data_only=True)
+            assert cached['Report']['D1'].value==90 and cached['Report']['D2'].value==70
+            cached.close()
         else:
             assert sheet['D7'].value==total and p.dataFields[0].subtotal=='average'
             assert p.colFields[0].x==1 and p.pageFields[0].fld==3

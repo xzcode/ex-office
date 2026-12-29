@@ -10,6 +10,14 @@ export async function verifyM31Formulas(page){
  const before=await page.locator('#document-status').textContent();
  await formula.fill('=SU');
  await page.locator('#sheets-function-suggestions').waitFor({state:'visible'});
+ const originalTop=await scroll.evaluate(el=>{const top=el.scrollTop;el.scrollTop+=24;el.dispatchEvent(new Event('scroll'));return top;});
+ assert.equal(await formula.evaluate(el=>document.activeElement===el),true,'Grid scroll must preserve formula focus');
+ await page.locator('#sheets-function-suggestions').waitFor({state:'visible',timeout:2000});
+ // The grid is virtualized: a 24px scroll can move the original cell out
+ // of the rendered viewport. Restore it before testing the committed value.
+ await scroll.evaluate((el,top)=>{el.scrollTop=top;el.dispatchEvent(new Event('scroll'));},originalTop);
+ await page.waitForFunction(()=>!!document.querySelector('[data-address="U1"]'));
+ await page.locator('#sheets-function-suggestions').waitFor({state:'visible',timeout:2000});
  await page.locator('[data-function="SUM"]').click();
  assert.equal(await formula.inputValue(),'=SUM(');
  await formula.press('Escape'); // First Escape dismisses the argument helper.
@@ -20,8 +28,8 @@ export async function verifyM31Formulas(page){
  await formula.press('Escape');await formula.press('Escape');
  await formula.fill('=SUM');await formula.press('Tab');assert.equal(await formula.inputValue(),'=SUM(');
  await page.keyboard.insertText('T1:T2)');await formula.press('Enter');
- await page.waitForFunction(()=>document.querySelector('[data-address="U1"]')?.textContent==='10');
  await go('U1');assert.equal(await formula.inputValue(),'=SUM(T1:T2)');
+ await page.waitForFunction(()=>document.querySelector('[data-address="U1"]')?.textContent==='10');
  await page.locator('#undo').click();await page.waitForFunction(()=>document.querySelector('[data-address="U1"]')?.textContent==='');
  await page.locator('#redo').click();await page.waitForFunction(()=>document.querySelector('[data-address="U1"]')?.textContent==='10');
  await go('U2');await formula.fill('=IF(T1>0,SU,0)');

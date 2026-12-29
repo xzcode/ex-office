@@ -4,6 +4,13 @@ import {revealControl} from './ribbon-test-controls.mjs';
 import {verifyM48Functions,verifySavedM48Functions} from './m48-functions-check.mjs';
 import {verifyM49Volatile,verifySavedM49Volatile} from './m49-volatile-check.mjs';
 import {verifyM50StatFin,verifySavedM50StatFin} from './m50-stat-fin-check.mjs';
+import {verifyM52Statistics,verifySavedM52Statistics} from './m52-statistics-check.mjs';
+import {verifyM52Matrix,verifySavedM52Matrix} from './m52-matrix-check.mjs';
+import {verifyM52Finance,verifySavedM52Finance} from './m52-finance-check.mjs';
+import {verifyM52Utility,verifySavedM52Utility} from './m52-utility-check.mjs';
+import {verifyM52Engineering,verifySavedM52Engineering} from './m52-engineering-check.mjs';
+import {verifyM52TextPivot,verifySavedM52TextPivot} from './m52-text-pivot-check.mjs';
+import {verifyM52OddCoupon,verifySavedM52OddCoupon} from './m52-odd-coupon-check.mjs';
 
 /** Native worker/grid coverage; derived values must never become source cells. */
 export async function verifyM34DynamicArrays(page){
@@ -94,6 +101,13 @@ export async function verifyM34DynamicArrays(page){
  await verifyM48Functions(page);
  await verifyM49Volatile(page);
  await verifyM50StatFin(page);
+ await verifyM52Statistics(page);
+ await verifyM52Matrix(page);
+ await verifyM52Finance(page);
+ await verifyM52Utility(page);
+ await verifyM52Engineering(page);
+ await verifyM52TextPivot(page);
+ await verifyM52OddCoupon(page);
  // M38: create an absolute named range, call and rename a workbook LAMBDA.
  const names=page.locator('#sheet-name-manager-dialog');
  const openNames=async()=>{await (await revealControl(page,'#sheet-name-manager')).click();await names.waitFor({state:'visible'});};
@@ -216,6 +230,10 @@ export async function verifyM34DynamicArrays(page){
  await openPivot();await page.locator('#sheet-pivot-filter').selectOption('3');await page.locator('#sheet-pivot-filter-value').selectOption('0');await page.locator('#sheet-pivot-aggregate').selectOption('average');await savePivot();
  await go('D7');await values({A1:'Year',B1:'2025',D7:'20'});
  await (await revealControl(page,'#sheet-pivot-refresh')).click();await go('D7');await values({D7:'20'});
+ await type('F10','=GETPIVOTDATA("Amount",A3)');
+ await type('F11','=GETPIVOTDATA("Amount",A3,"Region","East","Product","A")');
+ await go('F10:F11');await values({F10:'20',F11:'10'});
+
  // M43: actual advanced chart authoring and grid overlays, using the literal
  // pivot source sheet (not the pivot-owned report).
  await selectSheet(sourceSheet);
@@ -310,6 +328,13 @@ export function verifySavedM34DynamicArrays(document){
  verifySavedM48Functions(document);
  verifySavedM49Volatile(document);
  verifySavedM50StatFin(document);
+ verifySavedM52Statistics(document);
+ verifySavedM52Matrix(document);
+ verifySavedM52Finance(document);
+ verifySavedM52Utility(document);
+ verifySavedM52Engineering(document);
+ verifySavedM52TextPivot(document);
+ verifySavedM52OddCoupon(document);
  const sheet=document.sheets.find(sheet=>sheet.cells['1:27']?.value.source==='=SEQUENCE(2,2)');
  assert.ok(sheet,'Saved workbook retains its dynamic array anchor');
  const advanced=document.sheets.find(s=>s.cells['21:3']?.value.source==='=A21*B21');
@@ -336,6 +361,8 @@ export function verifySavedM34DynamicArrays(document){
 
  const report=document.sheets.find(s=>s.pivot?.name==='PivotTable1');
  assert.ok(report,'Native saved file must retain its PivotTable definition');
+ assert.equal(report.cells['10:6']?.value.source,'=GETPIVOTDATA("Amount",A3)');
+ assert.equal(report.cells['11:6']?.value.source,'=GETPIVOTDATA("Amount",A3,"Region","East","Product","A")');
  assert.equal(report.pivot.aggregate,'average');assert.equal(report.pivot.filterField,3);assert.deepEqual(report.pivot.filterValue,{kind:'number',value:2025});
  const source=document.sheets.find(s=>s.id===report.pivot.sourceSheetId);
  assert.deepEqual(source.charts?.map(c=>c.kind),['combo','bar','area','doughnut','scatter']);

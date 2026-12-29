@@ -25,6 +25,22 @@ jobs:
         with: {python-version: '3.12.14', cache: pip, cache-dependency-path: tests/requirements.txt}
       - run: npm ci --ignore-scripts
       - run: npm run setup:fonts
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: office-ex-verified-fonts
+          path: |
+            assets/fonts/NotoNaskhArabic-Regular.ttf
+            assets/fonts/NotoSans-Regular.ttf
+            assets/fonts/NotoSansCJKsc-Regular.otf
+            assets/fonts/NotoSansDevanagari-Regular.ttf
+            assets/fonts/NotoSansHebrew-Regular.ttf
+            assets/fonts/NotoSansMono-Regular.ttf
+            assets/fonts/NotoSansThai-Regular.ttf
+            assets/fonts/NotoSerif-Regular.ttf
+            assets/fonts/NotoCore-COPYRIGHT.txt
+            assets/fonts/NotoCJK-COPYRIGHT.txt
+          if-no-files-found: error
+          retention-days: 14
       - run: python -m pip install -r tests/requirements.txt
       - name: Install independent legacy DOC reader (Ubuntu archive only)
         run: |
@@ -41,6 +57,9 @@ jobs:
 
   package-preview:
     needs: verify
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +76,12 @@ jobs:
       - name: Verify native architecture
         run: node -e "if(process.platform !== '${{ matrix.platform }}' || process.arch !== '${{ matrix.arch }}') process.exit(1)"
       - run: npm ci --ignore-scripts
-      - run: npm run setup:fonts
+      - name: Retrieve this run's verified offline font resources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: gh run download "$GITHUB_RUN_ID" --name office-ex-verified-fonts --dir out/verified-fonts
+      - run: npm run setup:fonts -- --offline --source-dir=out/verified-fonts
       - run: npm run setup:desktop
       - name: Linux desktop runtime and PDF inspection dependencies
         if: runner.os == 'Linux'

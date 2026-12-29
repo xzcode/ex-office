@@ -5,8 +5,14 @@
  */
 import { assert, assertCellAddress, OfficeError, type Cancellation } from '@office-ex/contracts';
 import type { CellValue } from '@office-ex/core';
-import { numberFormatter } from './intl-cache.js';
+import {regionalNumberSymbols} from './regional.js';
 import { DATE_FUNCTIONS } from './date-functions.js';
+import {M52_TEXT_PIVOT_NAMES} from './m52-text-pivot-catalog.js';
+import {M52_ENGINEERING_NAMES,M52_ENGINEERING_FUTURE_NAMES,M52_ENGINEERING_ARRAY_NAMES} from './m52-engineering-catalog.js';
+import {M52_UTILITY_NAMES,M52_UTILITY_FUTURE_NAMES,M52_UTILITY_ARRAY_NAMES} from './m52-utility-catalog.js';
+import {M52_FINANCE_NAMES,M52_FINANCE_BY_NAME} from './m52-finance-catalog.js';
+import {M52_ARRAY_NAMES,M52_ARRAY_FUTURE_NAMES,M52_ARRAY_RESULT_NAMES} from './m52-array-catalog.js';
+import {M52_NAMES,M52_FUTURE_NAMES,M52_BY_NAME} from './m52-catalog.js';
 import {M50_NAMES,M50_FUTURE_NAMES,M50_BY_NAME} from './m50-catalog.js';
 import {M48_NAMES,M48_FUTURE_NAMES,M48_BY_NAME} from './m48-catalog.js';
 import {M47_NAMES,M47_FUTURE_NAMES,M47_BY_NAME} from './m47-catalog.js';
@@ -38,12 +44,12 @@ interface Separators { readonly decimal: string; readonly argument: string }
 export const ARRAY_SHAPE_FUNCTIONS = Object.freeze(['TAKE','DROP','HSTACK','VSTACK','CHOOSECOLS','CHOOSEROWS','EXPAND','TOCOL','TOROW','WRAPROWS','WRAPCOLS'] as const);
 export const HIGHER_ORDER_FUNCTIONS = Object.freeze(['MAP','REDUCE','SCAN','BYROW','BYCOL','MAKEARRAY'] as const);
 export const ARRAY_FUNCTIONS = Object.freeze(['FILTER','SORT','UNIQUE','SEQUENCE','TRANSPOSE','SORTBY', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS] as const);
-export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA', ...M37_NAMES,...M47_NAMES,...M48_NAMES,...M50_NAMES,'INDIRECT','OFFSET','NOW','TODAY','RAND','RANDBETWEEN']);
+export const SUPPORTED_FUNCTIONS = Object.freeze(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "IF", "AND", "OR", "NOT", "ROUND", "ABS", "IFERROR", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK", "ISERROR", "ISERR", "ISNA", "PRODUCT", "INT", "MOD", "ROUNDUP", "ROUNDDOWN", "TRUNC", "SIGN", "SQRT", "POWER", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "CONCATENATE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "VLOOKUP", "HLOOKUP", "MATCH", "INDEX", "MEDIAN", "LARGE", "SMALL", "STDEV", "STDEVP", "VAR", "VARP", "SUMPRODUCT", "EXACT", "SUBSTITUTE", "REPLACE", "FIND", "SEARCH", "REPT", "IFNA", "IFS", "SWITCH", "XOR", "TRUE", "FALSE", "NA", "N", "T", "TYPE", "ERROR.TYPE", "ISNONTEXT", "ISEVEN", "ISODD", "CHOOSE", "XLOOKUP", "XMATCH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MAXIFS", "MINIFS", ...DATE_FUNCTIONS, ...ARRAY_FUNCTIONS, 'LET','LAMBDA', ...M37_NAMES,...M47_NAMES,...M48_NAMES,...M50_NAMES,...M52_NAMES,...M52_ARRAY_NAMES,...M52_FINANCE_NAMES,...M52_UTILITY_NAMES,...M52_ENGINEERING_NAMES,...M52_TEXT_PIVOT_NAMES,'INDIRECT','OFFSET','NOW','TODAY','RAND','RANDBETWEEN']);
 var functions = new Set(SUPPORTED_FUNCTIONS);
 /** These functions were added after the base SpreadsheetML function set.
  * Only known implemented names are normalized; unknown source formula names
  * and their extension prefixes must remain opaque for safe preservation. */
-export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS, ...M37_FUTURE_NAMES,...M47_FUTURE_NAMES,...M48_FUTURE_NAMES,...M50_FUTURE_NAMES] as const);
+export const FUTURE_FUNCTIONS = Object.freeze(['IFNA','IFS','SWITCH','XOR','XLOOKUP','XMATCH','STDEV.S','STDEV.P','VAR.S','VAR.P','MAXIFS','MINIFS','DAYS','FILTER','SORT','UNIQUE','SEQUENCE','SORTBY','LET','LAMBDA', ...ARRAY_SHAPE_FUNCTIONS, ...HIGHER_ORDER_FUNCTIONS, ...M37_FUTURE_NAMES,...M47_FUTURE_NAMES,...M48_FUTURE_NAMES,...M50_FUTURE_NAMES,...M52_FUTURE_NAMES,...M52_ARRAY_FUTURE_NAMES,...M52_UTILITY_FUTURE_NAMES,...M52_ENGINEERING_FUTURE_NAMES] as const);
 const futureFunctions = new Set<string>(FUTURE_FUNCTIONS);
 export function canonicalFunctionName(name:string):string {
   const upper=name.toUpperCase();
@@ -70,7 +76,9 @@ export function isSupportedFunction(name: string): boolean {
 }
 export const FORMULA_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   de: Object.freeze({ SUMME: "SUM", MITTELWERT: "AVERAGE", ANZAHL: "COUNT", ANZAHL2: "COUNTA", WENN: "IF", UND: "AND", ODER: "OR", NICHT: "NOT", RUNDEN: "ROUND" }),
-  fr: Object.freeze({ SOMME: "SUM", MOYENNE: "AVERAGE", NB: "COUNT", NBVAL: "COUNTA", SI: "IF", ET: "AND", OU: "OR", NON: "NOT", ARRONDI: "ROUND" })
+  fr: Object.freeze({ SOMME: "SUM", MOYENNE: "AVERAGE", NB: "COUNT", NBVAL: "COUNTA", SI: "IF", ET: "AND", OU: "OR", NON: "NOT", ARRONDI: "ROUND" }),
+  es: Object.freeze({SUMA:"SUM",PROMEDIO:"AVERAGE",CONTAR:"COUNT",CONTARA:"COUNTA",SI:"IF",Y:"AND",O:"OR",NO:"NOT",REDONDEAR:"ROUND"}),
+  it: Object.freeze({SOMMA:"SUM",MEDIA:"AVERAGE","CONTA.NUMERI":"COUNT","CONTA.VALORI":"COUNTA",SE:"IF",E:"AND",O:"OR",NON:"NOT",ARROTONDA:"ROUND"})
 });
 export function columnName(column: number): string {
   assertCellAddress(1, column);
@@ -89,7 +97,7 @@ const separatorsCache = new Map<string, Separators>();
 export function formulaSeparators(locale: string): Separators {
   const found = separatorsCache.get(locale);
   if (found) return found;
-  const decimal = numberFormatter(locale, { useGrouping: false }).formatToParts(1.1).find((p) => p.type === "decimal")?.value ?? ".";
+  const decimal=regionalNumberSymbols(locale).decimal;
   const result = Object.freeze({ decimal, argument: decimal === "," ? ";" : "," });
   if (separatorsCache.size >= 128) { const oldest = separatorsCache.keys().next().value; if (oldest !== undefined) separatorsCache.delete(oldest); }
   separatorsCache.set(locale, result);
@@ -99,6 +107,10 @@ var errorPattern = /^(?:#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A|#SPILL
 function lex(source: string, options: ParseFormulaOptions): Token[] {
   assert(source.startsWith("=") && source.length > 1 && source.length <= 8192, "invalid", "Invalid formula length or prefix");
   const separators = options.mode === "regional" ? formulaSeparators(options.locale ?? "en-US") : { decimal: ".", argument: "," };
+  const regional=options.mode==='regional'?regionalNumberSymbols(options.locale??'en-US'):undefined;
+  const digit=(ch:string)=>regional?.digits.get(ch)??ch;
+  const isDigit=(ch:string)=>/^[0-9]$/.test(digit(ch));
+  const symbolValue=(ch:string)=>regional&&(ch===regional.minus||ch==='−')?'-':regional&&ch===regional.plus?'+':regional&&ch===regional.percent?'%':ch;
   const tokens: Token[] = [];
   const max = options.maxTokens ?? 8192;
   assert(Number.isInteger(max) && max > 0 && max <= 32768, "invalid", "Invalid token budget");
@@ -145,21 +157,25 @@ function lex(source: string, options: ParseFormulaOptions): Token[] {
     if(ch==='{'){assert(!inArray,'invalid','Nested array constants are invalid');inArray=true;push('symbol','{');index++;continue;}
     if(ch==='}'){assert(inArray,'invalid','Unmatched array delimiter');inArray=false;push('symbol','}');index++;continue;}
     if(inArray&&(ch===';'||ch===(separators.decimal===','?'\\':','))){push('symbol',ch===';'?';':',');index++;continue;}
-    if (/[0-9]/.test(ch) || ch === separators.decimal && /[0-9]/.test(source[index + 1] ?? "")) {
-      const start = index;
-      let decimal = false;
-      while (index < source.length && (/[0-9]/.test(source[index]) || !decimal && source[index] === separators.decimal)) {
-        if (source[index] === separators.decimal) decimal = true;
+    if (isDigit(ch) || ch === separators.decimal && isDigit(source[index+1]??'')) {
+      let number='', decimal=false;
+      while(index<source.length&&(isDigit(source[index]!)||!decimal&&source[index]===separators.decimal)){
+        if(source[index]===separators.decimal){decimal=true;number+='.';}
+        else number+=digit(source[index]!);
         index++;
       }
-      if (/[Ee]/.test(source[index] ?? "") && /^[Ee][+-]?\d/.test(source.slice(index))) {
-        index++;
-        if (/[+-]/.test(source[index] ?? "")) index++;
-        while (/\d/.test(source[index] ?? "")) index++;
+      if(/^[Ee]$/.test(source[index]??'')){
+        let end=index+1;
+        const sign=symbolValue(source[end]??'');
+        if(sign==='+'||sign==='-')end++;
+        if(isDigit(source[end]??'')){
+          number+='E'+(end>index+1?sign:'');
+          while(isDigit(source[end]??'')){number+=digit(source[end]!);end++;}
+          index=end;
+        }
       }
-      const text2 = source.slice(start, index).replace(separators.decimal, ".");
-      assert(Number.isFinite(Number(text2)), "invalid", "Non-finite formula literal");
-      push("number", text2);
+      assert(Number.isFinite(Number(number)), "invalid", "Non-finite formula literal");
+      push("number",number);
       continue;
     }
     if (/[\p{L}_$\\]/u.test(ch)) {
@@ -179,8 +195,9 @@ function lex(source: string, options: ParseFormulaOptions): Token[] {
       index++;
       continue;
     }
-    assert("+-*/^&=<>%():!".includes(ch), "unsupported", "Unsupported formula syntax");
-    push("symbol", ch);
+    const op=symbolValue(ch);
+    assert("+-*/^&=<>%():!".includes(op), "unsupported", "Unsupported formula syntax");
+    push("symbol", op);
     index++;
   }
   tokens.push({ kind: "end", text: "" });
@@ -396,11 +413,11 @@ export function formulaMayReturnArray(ast:FormulaNode):boolean {
   if(ast.kind==='binary')return formulaMayReturnArray(ast.left)||formulaMayReturnArray(ast.right);
   if(ast.kind!=='call')return false;
   const name=canonicalFunctionName(ast.name);
-  if((ARRAY_FUNCTIONS as readonly string[]).includes(name)||['XLOOKUP','LET','LAMBDA','INDIRECT','OFFSET'].includes(name))return true;
+  if(M52_ENGINEERING_ARRAY_NAMES.has(name)||M52_UTILITY_ARRAY_NAMES.has(name)||M52_ARRAY_RESULT_NAMES.has(name)||(ARRAY_FUNCTIONS as readonly string[]).includes(name)||['XLOOKUP','LET','LAMBDA','INDIRECT','OFFSET'].includes(name))return true;
   if(['ROW','COLUMN','ISFORMULA'].includes(name))return ast.args.some(formulaMayReturnArray);
   if(['IF','IFERROR','IFNA','IFS','SWITCH','CHOOSE','INDEX'].includes(name))return ast.args.some(formulaMayReturnArray);
-  const aggregators=['SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
-  return !aggregators.includes(name)&&(M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name))?.mode!=='range'&&ast.args.some(formulaMayReturnArray);
+  const aggregators=['ISOMITTED','CELL','GETPIVOTDATA','FORMULATEXT','SUBTOTAL','AGGREGATE','SUM','AVERAGE','MIN','MAX','COUNT','COUNTA','AND','OR','XOR','PRODUCT','COUNTBLANK','COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS','MEDIAN','STDEV','STDEVP','VAR','VARP','STDEV.S','STDEV.P','VAR.S','VAR.P','SUMPRODUCT','TYPE'];
+  return !aggregators.includes(name)&&(M37_BY_NAME.get(name)??M47_BY_NAME.get(name)??M48_BY_NAME.get(name)??M50_BY_NAME.get(name)??M52_BY_NAME.get(name)??M52_FINANCE_BY_NAME.get(name))?.mode!=='range'&&ast.args.some(formulaMayReturnArray);
 }
 /** Static shape analysis is deliberately broad for invalidation. It must not
  * turn ordinary scalar lookup/aggregation formulas into native array formulas.
@@ -409,7 +426,7 @@ export function formulaExplicitArrayResult(ast:FormulaNode):boolean {
   if(ast.kind==='array'||ast.kind==='range'||ast.kind==='spill'||ast.kind==='invoke')return true;
   if(ast.kind!=='call')return false;
   const name=canonicalFunctionName(ast.name);
-  return (ARRAY_FUNCTIONS as readonly string[]).includes(name)||name==='LET'||name==='LAMBDA';
+  return M52_ENGINEERING_ARRAY_NAMES.has(name)||M52_UTILITY_ARRAY_NAMES.has(name)||M52_ARRAY_RESULT_NAMES.has(name)||(ARRAY_FUNCTIONS as readonly string[]).includes(name)||name==='LET'||name==='LAMBDA';
 }
 export function isDynamicFormulaSource(source:string):boolean {
   try{return formulaMayReturnArray(parseFormula(source));}
@@ -483,8 +500,13 @@ export function localizeFormula(source: string, locale: string): string {
     } else if(ch==='{'){inArray=true;out+=ch;}
     else if(ch==='}'){inArray=false;out+=ch;}
     else if (ch === ",") out += inArray?(separators.decimal===','?'\\':','):separators.argument;
-    else if (ch === "." && /\d/.test(canonical2[i - 1] ?? "") && /\d/.test(canonical2[i + 1] ?? "")) out += separators.decimal;
-    else out += ch;
+    else if(/[\p{L}_$\\]/u.test(ch)){
+      const match=/^[\p{L}_$\\][\p{L}\p{N}_.$\\]*/u.exec(canonical2.slice(i))!;
+      out+=match[0];i+=match[0].length-1;
+    }else if(/[0-9]/.test(ch)||ch==='.'&&/[0-9]/.test(canonical2[i+1]??'')){
+      const token=/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/.exec(canonical2.slice(i))![0];
+      out+=token.replace('.',separators.decimal);i+=token.length-1;
+    }else out+=ch;
   }
   return out;
 }

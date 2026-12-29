@@ -8,7 +8,7 @@ import {openOfficeContextMenu,contextMenuShortcut,contextAnchor,type ContextComm
 /** Recovered M3 virtualized worksheet workspace. */
 import { OfficeError, EMU_PER_CSS_PIXEL } from '@office-ex/contracts';
 import { patchCommand,canEditProtectedCell,isHiddenFormula,hasHiddenFormulas,type SheetEditRange, type DocumentSnapshot, type DocumentCommand, type Color, type CellStyle, type CellBorderLine, type SheetView,type ConditionalOperator,type ConditionalRuleInput,type ConditionalThreshold,type ConditionalIconSet,CONDITIONAL_ICON_SETS,type SheetChart,type SheetChartAxis,type SheetChartOptions,type PivotAggregate,type PivotScalar,type SheetValidationRule,type SheetValidationType,type DeepReadonly } from '@office-ex/core';
-import { setCellProtection,protectWorksheet,protectWorkbook,unprotect, createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, updateSheetChart, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, formulaSeparators, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
+import { setCellProtection,protectWorksheet,protectWorkbook,unprotect, createPivotTable,updatePivotTable,removePivotTable,refreshPivotTable,pivotLayout,pivotOwns,readPivotSource,type PivotLayout,type PivotSource, changeValidationRule,validationAt,validationListChoices,dateToSerial, tracePrecedents,traceDependents,findFormulaIssues,type AuditReference,type AuditCell,type CalculationTrace,type CalculationTraceStep, changeDefinedName,definedNameUsage,definedNameKey, addSheet, duplicateSheet, pasteCellsSpecial, fillNumericSeries, extendCellFill, suggestAutoSum, renameSheet, deleteSheet, moveSheet, insertRows, deleteRows, insertColumns, deleteColumns, mergeCells, unmergeCells, clearCells, copyCells, formatCells, setCellDiagonalBorder, applyNamedCellStyle, addConditionalRule, replaceConditionalRule, moveConditionalRule, removeConditionalRule, conditionalCellStyle,type ConditionalAppearance, addSheetChart, removeSheetChart, changeSheetChartKind, updateSheetChart, setDimensions, setSheetDimensionsHidden, fillCells, pasteTsv, exportTsv, setCells, cellFromInput, formatCell, formatCellValue, calculationKey, createWorkerCalculationUpdate, type CalculationVersion, localizeFormula, regionalCurrencyFormat, regionalNumericSource, type CellRange, type WorkbookSnapshot, type CalculationCell, type CalculatedValue, type CellInputOptions } from '@office-ex/sheets';
 import type { MessageKey } from '@office-ex/i18n';
 import { GridAxis, columnLabel, cellLabel } from './sheets-geometry.js';
 import {sheetsFindDialog,type SheetsFindState} from './sheets-find-dialog.js';
@@ -390,8 +390,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
   const formats = make("select");
   formats.id = "sheet-number-format";
   formats.disabled = Boolean(host.readOnly);
-  for (const [key, value] of [["sheetGeneral", "General"], ["sheetNumber", "0.00"], ["sheetPercent", "0.00%"], ["sheetCurrency", "$#,##0.00"], ["sheetDate", "yyyy-mm-dd"], ["sheetTime", "hh:mm:ss"], ["sheetScientific", "0.00E+00"]] as const) {
-    const option = make("option", t(key));
+  const currencyPreset=regionalCurrencyFormat(host.locale());
+  for (const [key, value] of [["sheetGeneral", "General"], ["sheetNumber", "0.00"], ["sheetPercent", "0.00%"], ["sheetCurrency", currencyPreset.format], ["sheetDate", "yyyy-mm-dd"], ["sheetTime", "hh:mm:ss"], ["sheetScientific", "0.00E+00"]] as const) {
+    const option = make("option", key==="sheetCurrency"?t(key)+" ("+currencyPreset.currency+")":t(key));
     option.value = value;
     formats.append(option);
   }
@@ -1429,7 +1430,7 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       }
       return value.source;
     }
-    if (value.kind === "number" && state2.inputMode === "regional") return String(value.value).replace(".", formulaSeparators(host.locale()).decimal);
+    if (value.kind === "number" && state2.inputMode === "regional") return regionalNumericSource(value.value,host.locale());
     return String(value.value);
   };
   const activeMerge = () => sheet.merges.find((m) => contains2(m, state2.row, state2.column));
@@ -1440,11 +1441,9 @@ export function sheetsWorkspace(host:SheetsHost, state2:SheetsViewState):HTMLEle
       assertSpillAnchor();
       if(filteredRows?.has(state2.row))throw new OfficeError('unsupported',t('dataClearFirst'));
       const old=sheet.cells[state2.row+':'+state2.column],rule=validationAt(sheet,state2.row,state2.column);
-      const isDate=Boolean((rule?.type==='date'||old?.numberFormat&&/[ymd]/i.test(old.numberFormat))&&/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(value));
-      const time=rule?.type==='time'?/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim()):null;
-      const unchanged = value === cellSource();
-      let cell=unchanged?undefined:cellFromInput(value,{...options(),...isDate?{type:'date'}:{}},old);
-      if(cell&&time){const h=Number(time[1]),m=Number(time[2]),sec=Number(time[3]??0);if(h>23||m>59||sec>59)throw new OfficeError('invalid','Invalid time');const {richText,...rest}=old??{value:{kind:'blank' as const}};cell={...rest,value:{kind:'number',value:(h*3600+m*60+sec)/86400},numberFormat:sec?'h:mm:ss':'h:mm'};}
+      const inputHint=rule?.type==='date'?'date':rule?.type==='time'?'time':undefined;
+      const unchanged=value===cellSource();
+      const cell=unchanged?undefined:cellFromInput(value,{...options(),inputHint},old);
       if (cell && !executeCommand(setCells(host.snapshot(), sheet.id, [{ row: state2.row, column: state2.column, cell }]))) return false;
       editing = false;
       formulaDirty = false;

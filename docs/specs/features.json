@@ -1208,7 +1208,39 @@
         "scripts/m49-volatile-check.mjs",
         "tests/m50-statistical-financial.test.ts",
         "tests/m50_interop.py",
-        "scripts/m50-stat-fin-check.mjs"
+        "scripts/m50-stat-fin-check.mjs",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs",
+        "docs/M52-STATISTICAL-TESTS.md",
+        "tests/m52-statistical-tests.test.ts",
+        "tests/m52_interop.py",
+        "scripts/m52-statistics-check.mjs",
+        "docs/M52-MATRIX-REGRESSION.md",
+        "tests/m52-matrix-regression.test.ts",
+        "tests/m52_matrix_interop.py",
+        "scripts/m52-matrix-check.mjs",
+        "docs/M52-BONDS-DEPRECIATION.md",
+        "tests/m52-finance.test.ts",
+        "tests/m52_finance_interop.py",
+        "scripts/m52-finance-check.mjs",
+        "docs/M52-AGGREGATE-TEXT.md",
+        "tests/m52-aggregate-text.test.ts",
+        "tests/m52_utility_interop.py",
+        "scripts/m52-utility-check.mjs",
+        "docs/M52-ENGINEERING-RANDOM.md",
+        "tests/m52-engineering-random.test.ts",
+        "tests/m52_engineering_interop.py",
+        "scripts/m52-engineering-check.mjs",
+        "docs/M52-TEXT-PIVOT.md",
+        "tests/m52-text-pivot.test.ts",
+        "tests/m52_text_interop.py",
+        "scripts/m52-text-pivot-check.mjs",
+        "docs/M52-ODD-COUPON-LAMBDA.md",
+        "tests/m52-odd-coupon-lambda.test.ts",
+        "tests/m52_odd_coupon_interop.py",
+        "scripts/m52-odd-coupon-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1251,7 +1283,15 @@
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
-        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
+        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
+        "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open.",
+        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open.",
+        "M52 fifth candidate: four bounded integer-order real Bessel functions, RANDARRAY with volatile spill and stable per-pass samples, FORMULATEXT direct/named source reference with hidden-formula protection metadata; reference Excel, broader numerical/metadata profiles and platform acceptance remain open.",
+        "M52 sixth candidate: Japanese width conversion, BAHTTEXT, ASCII-invariant legacy byte text operations, five explicit CELL modes and local materialized GETPIVOTDATA with pivot metadata transport; locale-dependent byte counting, other metadata, general pivot profiles and full Excel parity remain open.",
+        "M52 seventh candidate: ACCRINT, AMORLINC/AMORDEGRC, odd-first/last price/yield and direct explicit LAMBDA omission detection with nested forwarding. Irregular date/basis and terminal depreciation edge profiles remain guarded; full reference Excel and exact-source platform gates remain open."
       ]
     },
     {
@@ -1322,7 +1362,39 @@
         "scripts/m49-volatile-check.mjs",
         "tests/m50-statistical-financial.test.ts",
         "tests/m50_interop.py",
-        "scripts/m50-stat-fin-check.mjs"
+        "scripts/m50-stat-fin-check.mjs",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs",
+        "docs/M52-STATISTICAL-TESTS.md",
+        "tests/m52-statistical-tests.test.ts",
+        "tests/m52_interop.py",
+        "scripts/m52-statistics-check.mjs",
+        "docs/M52-MATRIX-REGRESSION.md",
+        "tests/m52-matrix-regression.test.ts",
+        "tests/m52_matrix_interop.py",
+        "scripts/m52-matrix-check.mjs",
+        "docs/M52-BONDS-DEPRECIATION.md",
+        "tests/m52-finance.test.ts",
+        "tests/m52_finance_interop.py",
+        "scripts/m52-finance-check.mjs",
+        "docs/M52-AGGREGATE-TEXT.md",
+        "tests/m52-aggregate-text.test.ts",
+        "tests/m52_utility_interop.py",
+        "scripts/m52-utility-check.mjs",
+        "docs/M52-ENGINEERING-RANDOM.md",
+        "tests/m52-engineering-random.test.ts",
+        "tests/m52_engineering_interop.py",
+        "scripts/m52-engineering-check.mjs",
+        "docs/M52-TEXT-PIVOT.md",
+        "tests/m52-text-pivot.test.ts",
+        "tests/m52_text_interop.py",
+        "scripts/m52-text-pivot-check.mjs",
+        "docs/M52-ODD-COUPON-LAMBDA.md",
+        "tests/m52-odd-coupon-lambda.test.ts",
+        "tests/m52_odd_coupon_interop.py",
+        "scripts/m52-odd-coupon-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1358,7 +1430,15 @@
         "M48 candidate: 89 additional bounded function names and 41 native BIFF8 IDs, static name/builtin coexistence, coordinate/ref metadata; dynamic refs, volatile/reference formula transport, broad date/locale/financial/distribution/CONVERT profiles and reference Excel remain open.",
         "M49 first candidate: INDIRECT and OFFSET local A1 rectangular references, bounded runtime recomputation, cycle detection, XLSX cache roundtrip; R1C1, native BIFF8 reference-returning token classes, dynamic auditing, further volatile clock/random functions and reference Excel/platform acceptance remain open.",
         "M49 second candidate: R1C1 rectangular dynamic references, NOW/TODAY/RAND/RANDBETWEEN with coherent per-calculation samples, scalar reverse-dependency propagation and F9 grid trigger. Independent XLSX two-date-system fixture passed. Native BIFF8 volatile/reference tokens, optimized dynamic tracking, date auto-format, reference Excel and exact-source platform acceptance remain open.",
-        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open."
+        "M50 candidate: 28 statistical and probability-distribution names plus eight discounted-security/T-bill functions, bounded continued-fraction/series/quantile solver and 10 additional BIFF8 built-ins. Independent numerical and native XLSX/XLS evidence passed; extreme parameter/long maturity/cross-year day count profiles, financial coupon/price/yield families, reference Excel and exact-source platform CI remain open.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open.",
+        "M52 first candidate: 12 statistical compatibility names, positional sample validation, bounded quantile rank and statistical test kernels, six native BIFF8 function IDs and focused scroll-completion preservation; actual Excel reference and exact-source platform CI remain open.",
+        "M52 second candidate: bounded matrix operations, frequency bins, full-rank linear/log-linear regression with multiple predictors and statistics, dynamic-array source/cache roundtrip and BIFF8 determinant; rank-deficient/ill-conditioned profiles, broader native legacy arrays, reference Excel and exact-source platform acceptance remain open.",
+        "M52 third candidate: 14 regular coupon, bond price/yield/duration, interest-at-maturity and depreciation functions, five day count basis profiles and native VDB BIFF8; irregular coupon periods, guarded date/negative yield/depreciation profiles, reference Excel and exact-source platform acceptance remain open.",
+        "M52 fourth candidate: contextual SUBTOTAL/AGGREGATE with hidden-row and bounded native filter metadata transport, LOOKUP, TEXTSPLIT, canonical-US DOLLAR, native SUBTOTAL/DOLLAR IDs; broader filter/lookup/text/reference Excel profiles and platform gates remain open.",
+        "M52 fifth candidate: four bounded integer-order real Bessel functions, RANDARRAY with volatile spill and stable per-pass samples, FORMULATEXT direct/named source reference with hidden-formula protection metadata; reference Excel, broader numerical/metadata profiles and platform acceptance remain open.",
+        "M52 sixth candidate: Japanese width conversion, BAHTTEXT, ASCII-invariant legacy byte text operations, five explicit CELL modes and local materialized GETPIVOTDATA with pivot metadata transport; locale-dependent byte counting, other metadata, general pivot profiles and full Excel parity remain open.",
+        "M52 seventh candidate: ACCRINT, AMORLINC/AMORDEGRC, odd-first/last price/yield and direct explicit LAMBDA omission detection with nested forwarding. Irregular date/basis and terminal depreciation edge profiles remain guarded; full reference Excel and exact-source platform gates remain open."
       ]
     },
     {
@@ -1773,7 +1853,11 @@
         "docs/M30-M31-FORMULAS-AND-BRANDING.md",
         "tests/m31-formula-assistance.test.ts",
         "tests/m31-date-functions.test.ts",
-        "tests/m31-native-formulas.test.ts"
+        "tests/m31-native-formulas.test.ts",
+        "docs/M51-REGIONAL-FORMATS.md",
+        "tests/m51-regional-formats.test.ts",
+        "tests/m51_interop.py",
+        "scripts/smoke-m51-regional.mjs"
       ],
       "spec": "docs/specs/09-i18n.md",
       "implementationPaths": [
@@ -1786,7 +1870,8 @@
       ],
       "remainingScope": [
         "德法公式别名及地区输入语法已有测试；地区数字、日期、显示、完整本地化与跨地区不变量需后续恢复和验收。",
-        "M31 assistance respects the current canonical/regional separators and already validated aliases. Numeric date calculation uses the source 1900/1904 system independently of UI/host locale; ambiguous date strings and complete localization of all Excel function names remain unsupported."
+        "M31 assistance respects the current canonical/regional separators and already validated aliases. Numeric date calculation uses the source 1900/1904 system independently of UI/host locale; ambiguous date strings and complete localization of all Excel function names remain unsupported.",
+        "M51 candidate: typed regional numeric/Gregorian date/time/explicit currency input, Spanish/Italian alias subsets, numeric-token localization and source preservation verified locally; full locale/Excel reference and exact-source platform acceptance remain open."
       ]
     },
     {

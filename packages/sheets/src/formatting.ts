@@ -3,10 +3,11 @@ import { assert,graphemeBoundaries } from '@office-ex/contracts';
 import type { Cell, CellValue, SheetRichRun, SheetConditionalRule, ConditionalCellStyle, DeepReadonly } from '@office-ex/core';
 import { parseFormula, serializeFormula, formulaSeparators, type ParseFormulaOptions, type FormulaError } from './formula.js';
 import { numberFormatter, dateFormatter } from './intl-cache.js';
+import {regionalNumberInput,regionalNumberSymbols,parseDateInput,parseClockInput,regionalCurrencyInput} from './regional.js';
+export {regionalCurrencyFormat,regionalNumericSource} from './regional.js';
 import type { CalculationCell, CalculatedValue } from './calculation.js';
 export interface DisplayOptions { locale?:string; dateSystem?:'1900'|'1904' }
-export interface CellInputOptions extends ParseFormulaOptions, DisplayOptions { type?:'text'|'date'|'number' }
-interface NumericRegion { decimal:string;group?:string;digits:Map<string,string> }
+export interface CellInputOptions extends ParseFormulaOptions, DisplayOptions { type?:'text'|'date'|'time'|'number'; inputHint?:'date'|'time'; currency?:string }
 var dayMilliseconds = 864e5;
 function utcDate(year:number, month:number, day:number): Date {
   const date = /* @__PURE__ */ new Date(0);
@@ -34,44 +35,21 @@ export function serialToDate(serial:number, dateSystem:"1900"|"1904" = "1900") {
   const date = dateSystem === "1904" ? new Date(utcDate(1904, 1, 1).getTime() + whole * dayMilliseconds) : new Date(utcDate(1899, 12, 31).getTime() + (whole > 60 ? whole - 1 : fictitiousLeapDay ? 59 : whole) * dayMilliseconds);
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: fictitiousLeapDay ? 29 : date.getUTCDate(), hour: Math.floor(ms / 36e5), minute: Math.floor(ms / 6e4) % 60, second: Math.floor(ms / 1e3) % 60, millisecond: ms % 1e3, fictitiousLeapDay };
 }
-const numericRegions = new Map<string,NumericRegion>();
-function numericRegion(locale:string):NumericRegion {
-  const found = numericRegions.get(locale);
-  if (found) return found;
-  const parts = numberFormatter(locale).formatToParts(123456789e-2);
-  const data = { decimal: formulaSeparators(locale).decimal, group: parts.find((p) => p.type === "group")?.value, digits: new Map(Array.from({ length: 10 }, (_, d) => [numberFormatter(locale, { useGrouping: false }).format(d), String(d)])) };
-  if (numericRegions.size >= 128) numericRegions.delete(numericRegions.keys().next().value!);
-  numericRegions.set(locale, data);
-  return data;
-}
-function numericInput(text2:string, options:CellInputOptions):number|undefined {
-  let normalized = text2, percent = false;
-  if (normalized.endsWith("%")) {
-    percent = true;
-    normalized = normalized.slice(0, -1).trim();
+function numericInput(text:string, options:CellInputOptions):{value:number;percent:boolean}|undefined {
+  let normalized=text,percent=false;
+  if(options.mode==='regional'){
+    const locale=options.locale??'en-US';
+    const currency=options.currency?regionalCurrencyInput(text,locale,options.currency):undefined;
+    const parsed=regionalNumberInput(currency??text,locale);
+    if(!parsed||currency!==undefined&&parsed.percent)return;
+    normalized=parsed.canonical;percent=parsed.percent;
+  }else{
+    if(normalized.endsWith('%')){percent=true;normalized=normalized.slice(0,-1).trim();}
+    if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized))return;
   }
-  if (options.mode === "regional") {
-    const locale = options.locale ?? "en-US", { decimal, group, digits } = numericRegion(locale);
-    normalized = [...normalized].map((c) => digits.get(c) ?? c).join("");
-    if (group && normalized.includes(group)) {
-      const sign = /^[+-]/.test(normalized) ? normalized[0] : "", unsigned = sign ? normalized.slice(1) : normalized;
-      const chunks = unsigned.split(decimal);
-      if (chunks.length > 2 || chunks[1]?.includes(group)) return void 0;
-      const integer2 = chunks[0], raw = integer2.split(group).join("");
-      if (!/^\d+$/.test(raw)) return void 0;
-      const canonical2 = numberFormatter(locale, { maximumFractionDigits: 0 }).format(Number(raw));
-      const mapped = [...canonical2].map((c) => digits.get(c) ?? c).join("");
-      if (mapped !== integer2) return void 0;
-      normalized = sign + raw + (chunks[1] !== void 0 ? "." + chunks[1] : "");
-    } else if (decimal !== ".") {
-      if (normalized.includes(".")) return void 0;
-      normalized = normalized.replace(decimal, ".");
-    }
-  }
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) return void 0;
-  const value = Number(normalized) / (percent ? 100 : 1);
-  assert(Number.isFinite(value), "invalid", "Numeric input is outside binary64 range");
-  return value;
+  const value=Number(normalized)/(percent?100:1);
+  assert(Number.isFinite(value),'invalid','Numeric input is outside binary64 range');
+  return {value,percent};
 }
 export function parseCellInput(input:string, options:CellInputOptions = {}):CellValue {
   assert(input.length <= 32767, "limit", "Cell text length exceeded");
@@ -82,15 +60,21 @@ export function parseCellInput(input:string, options:CellInputOptions = {}):Cell
     const ast = parseFormula(text2, options);
     return { kind: "formula", source: options.mode === "regional" ? serializeFormula(ast) : text2 };
   }
-  if (options.type === "date") {
-    const date = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text2);
-    assert(date, "invalid", "Use unambiguous ISO date input");
-    const hour = Number(date[4] ?? 0), minute = Number(date[5] ?? 0), second = Number(date[6] ?? 0);
-    assert(hour <= 23 && minute <= 59 && second <= 59, "invalid", "Invalid date time");
-    return { kind: "number", value: dateToSerial(Number(date[1]), Number(date[2]), Number(date[3]), options.dateSystem) + (hour * 3600 + minute * 60 + second) / 86400 };
+  const locale=options.mode==='regional'?options.locale??'en-US':undefined;
+  if(options.type==='date'){
+    const d=parseDateInput(text2,locale);
+    assert(d,'invalid','Use ISO or explicit regional date with a four-digit year');
+    const serial=dateToSerial(d.year,d.month,d.day,options.dateSystem);
+    assert(serial>=0,'invalid','Date precedes the workbook date system');
+    return {kind:'number',value:serial+(d.hour*3600+d.minute*60+d.second)/86400};
   }
-  const value = numericInput(text2, options);
-  if (value !== void 0) return { kind: "number", value };
+  if(options.type==='time'){
+    const time=parseClockInput(text2,locale);
+    assert(time,'invalid','Invalid time input');
+    return {kind:'number',value:(time.hour*3600+time.minute*60+time.second)/86400};
+  }
+  const numeric=numericInput(text2,options);
+  if(numeric!==undefined)return {kind:'number',value:numeric.value};
   assert(options.type !== "number", "invalid", "Ambiguous or invalid regional number");
   if (/^(TRUE|FALSE)$/i.test(text2)) return { kind: "boolean", value: text2.toUpperCase() === "TRUE" };
   if (/^(#NULL!|#DIV\/0!|#VALUE!|#REF!|#NAME\?|#NUM!|#N\/A|#SPILL!|#CALC!)$/i.test(text2)) return { kind: "error", value: text2.toUpperCase() as FormulaError };
@@ -121,9 +105,35 @@ function replaceRichText(runs:readonly SheetRichRun[],before:string,after:string
   assert(out.length<=256,'limit','Rich cell run budget exceeded');
   return out.length?out:undefined;
 }
+/** Only a preformatted date/time cell or explicit validation hint opts
+ * into date inference. General cells retain ambiguous input as text. */
+function temporalFormat(format:string|undefined):'date'|'time'|undefined{
+  if(!format||!isSupportedNumberFormat(format))return;
+  const code=unquoted(format);
+  if(/[yd]/i.test(code))return'date';
+  if(/[hs]/i.test(code))return'time';
+  if(/m/i.test(code))return'date';
+}
 export function cellFromInput(input:string, options:CellInputOptions = {}, before?:Cell):Cell {
-  const value = parseCellInput(input, options);
-  const numberFormat = options.type === "date" ? /[ T]\d\d:/.test(input) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd" : value.kind === "number" && input.trim().endsWith("%") ? "0.00%" : before?.numberFormat;
+  const locale=options.mode==='regional'?options.locale??'en-US':undefined;
+  const hint=options.inputHint??temporalFormat(before?.numberFormat);
+  let type=options.type;
+  // Explicit date/time syntax in an already typed cell can be parsed
+  // regionally. Numeric serial entry, formula entry and escaped text
+  // retain their existing behavior.
+  const trimmed=input.trim();
+  if(!type&&hint&&!trimmed.startsWith('=')&&!input.startsWith("'")){
+    if(hint==='date'&&parseDateInput(trimmed,locale))type='date';
+    if(hint==='time'&&parseClockInput(trimmed,locale))type='time';
+  }
+  const currency=options.currency??(/"([A-Z]{3})[ \u00a0\u202f]*"|"(?:[ \u00a0\u202f]+)([A-Z]{3})"/.exec(before?.numberFormat??'')?.slice(1).find(Boolean));
+  const value=parseCellInput(input,{...options,type,currency});
+  let numberFormat=before?.numberFormat;
+  if(value.kind==='number'){
+    if(type==='date'&&temporalFormat(numberFormat)!=='date')numberFormat=parseDateInput(trimmed,locale)?.hasTime?'yyyy-mm-dd hh:mm:ss':'yyyy-mm-dd';
+    else if(type==='time'&&temporalFormat(numberFormat)!=='time')numberFormat='hh:mm:ss';
+    else if(type!=='date'&&type!=='time'&&numericInput(trimmed,{...options,currency})?.percent)numberFormat='0.00%';
+  }
   const result:Cell={...before,value,...(numberFormat!==undefined?{numberFormat}:{})};
   if(before?.richText&&before.value.kind==='string'&&value.kind==='string'){
     const rich=replaceRichText(before.richText,before.value.value,value.value);
@@ -227,8 +237,10 @@ export function formatCellValue(value:CalculatedValue, numberFormat = "General",
     const sign = Number(exponent) >= 0 ? "+" : "-", exponentDigits = body.split(/[Ee][+-]?/)[1]?.length ?? 2;
     formatted = numberFormatter(locale, { minimumFractionDigits, maximumFractionDigits, useGrouping: false }).format(Number(coefficient)) + "E" + sign + String(Math.abs(Number(exponent))).padStart(exponentDigits, "0");
   } else formatted = numberFormatter(locale, { minimumFractionDigits, maximumFractionDigits, minimumIntegerDigits: Math.max(1, Math.min(21, (body.split(".")[0].replaceAll(",", "").match(/0/g) ?? []).length)), useGrouping: body.split(".")[0].includes(",") }).format(magnitude);
-  const negative = n < 0 && sections.length < 2 ? "-" : "";
-  return negative + literal(tokens.slice(0, first).join("")) + formatted + literal(tokens.slice(tail).join(""));
+  const symbols=regionalNumberSymbols(locale);
+  const negative=n<0&&sections.length<2?symbols.minus:'';
+  const affix=(part:string[])=>literal(part.map(t=>t==='%'?symbols.percent:t).join(''));
+  return negative+affix(tokens.slice(0,first))+formatted+affix(tokens.slice(tail));
 }
 export function formatCell(cell:Readonly<Cell>|undefined, calculation?:CalculationCell, options:DisplayOptions = {}):string {
   if(calculation?.spill&&calculation.value)return formatCellValue(calculation.value,cell?.numberFormat,options);
