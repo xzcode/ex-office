@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "scope": "Implemented EX XLS formula registry only; aliases are separately named. XLSX names indicate bounded calculation and exchange, not complete Excel parity. BIFF8 IDs indicate encoder admission, not every argument form.",
   "counts": {
-    "registered": 480,
+    "registered": 481,
     "withBiff8Id": 229,
     "newM47": 79,
     "newM48": 89,
     "newM49": 6,
     "newM50": 36,
-    "newM52": 71
+    "newM52": 72
   },
   "entries": [
     {
@@ -5450,6 +5450,22 @@
       "xlsx": "implemented-bounded",
       "xls": "not-encoded",
       "nativeExample": "=_xlfn.PERMUTATIONA(5,2)"
+    },
+    {
+      "name": "PHONETIC",
+      "category": "text",
+      "parameters": [
+        "reference"
+      ],
+      "example": "=PHONETIC(A1)",
+      "scope": "scalar-range",
+      "firstM47": false,
+      "firstM48": false,
+      "firstM49": false,
+      "firstM50": false,
+      "firstM52": true,
+      "xlsx": "implemented-bounded",
+      "xls": "not-admitted"
     },
     {
       "name": "PI",

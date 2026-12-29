@@ -15,7 +15,7 @@ const e=(value:'#VALUE!'|'#N/A'|'#NUM!'|'#DIV/0!')=>({kind:'error' as const,valu
 const f=(source:string):CellValue=>({kind:'formula',source});
 const xml=(source:string,path:string)=>'=FILTERXML("'+source.replaceAll('"','""')+'","'+path.replaceAll('"','""')+'")';
 test('M52h rounding alias, actual automatic recalculation info and catalog',()=>{
- assert.equal(availableFormulaFunctions().length,480);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,229);
+ assert.equal(availableFormulaFunctions().length,481);assert.equal(Object.keys(BIFF8_FUNCTION_IDS).length,229);
  for(const item of M52_LINKS_FUNCTIONS){assert.equal(formulaFunctionInfo(item.name)?.example,item.example);assert.equal(formulaFromXlsx(formulaToXlsx(item.example)),item.example);}
  const d=createDocument('sheets','links-xml'),id=d.sheets[0]!.id,r=new WorkbookCalculator().calculate(d);
  for(const [source,expected]of [['=ECMA.CEILING(7,2)',n(8)],['=ECMA.CEILING(-7,2)',n(-6)],['=ECMA.CEILING(-7,-2)',n(-8)],['=ECMA.CEILING(2,0)',n(0)],['=ECMA.CEILING(2,-1)',e('#NUM!')],['=INFO("recalc")',s('Automatic')],['=INFO("memavail")',e('#N/A')],['=INFO("bad")',e('#VALUE!')]] as const)assert.deepEqual(r.evaluate(id,source).value,expected,source);

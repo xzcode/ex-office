@@ -32,6 +32,7 @@ function sameValue(a:CellValue|undefined,b:CellValue):boolean{
  if(!a||a.kind!==b.kind)return false;
  if(a.kind==='blank')return true;
  if(a.kind==='formula'&&b.kind==='formula')return a.source===b.source;
+ if(a.kind==='string'&&b.kind==='string')return a.value===b.value&&JSON.stringify(a.phonetic??null)===JSON.stringify(b.phonetic??null);
  return 'value'in a&&'value'in b&&Object.is(a.value,b.value);
 }
 function full(document:WorkbookSnapshot,revision:number):CalculationUpdate{
@@ -89,7 +90,7 @@ export function applyCalculationUpdate(previous:CalculationVersion|undefined,upd
   for(const [key,value]of changes){
    assert(/^[1-9]\d{0,6}:[1-9]\d{0,4}$/.test(key)&&!seen.has(key),'invalid','Invalid calculation delta cell');seen.add(key);
    const [r,c]=key.split(':').map(Number);assert(r!<=1048576&&c!<=16384,'invalid','Calculation cell outside workbook');
-   if(value===null)delete cells[key];else cells[key]={value};
+   if(value===null)delete cells[key];else{assertPlainData(value);validateCell({value});cells[key]={value};}
   }
   return {...sheet,cells};
  });

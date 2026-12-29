@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 346,
+  "presentInRegistry": 347,
   "unimplementedBaselineNames": [
     "CUBEKPIMEMBER",
     "CUBEMEMBER",
@@ -11,7 +11,6 @@
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEVALUE",
-    "PHONETIC",
     "RTD"
   ],
   "additionalPriorityModernNames": [

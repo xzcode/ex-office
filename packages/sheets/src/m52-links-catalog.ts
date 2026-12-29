@@ -3,6 +3,7 @@ const rows=[
  ['ECMA.CEILING','math','number, significance','=ECMA.CEILING(-7,2)',false,false],
  ['HYPERLINK','lookup','link_location, [friendly_name]','=HYPERLINK("#A1","Go to A1")',false,false],
  ['INFO','information','type_text','=INFO("recalc")',false,false],
+ ['PHONETIC','text','reference','=PHONETIC(A1)',false,false],
  ['FILTERXML','text','xml, xpath','=FILTERXML("<r><v>one</v><v>two</v></r>","//v")',true,true],
 ] as const;
 export const M52_LINKS_FUNCTIONS=rows.map(([name,category,parameters,example,future,array])=>({name,category,parameters,example,future,array}));

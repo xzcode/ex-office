@@ -368,6 +368,7 @@ function decimalRound(value: number, digits: number, mode:'nearest'|'up'|'down'=
 function sameValue(a: CellValue | undefined, b: CellValue | undefined): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
+  if(a.kind==='string'&&b.kind==='string')return a.value===b.value&&JSON.stringify(a.phonetic??null)===JSON.stringify(b.phonetic??null);
   return a.kind === "blank" || (a.kind === "formula" && b.kind === "formula" ? a.source === b.source : "value" in a && "value" in b && a.value === b.value);
 }
 function sameRegions(a:readonly CalculationRegion[]|undefined,b:readonly CalculationRegion[]|undefined):boolean {
@@ -614,7 +615,7 @@ export class WorkbookCalculator {
           return fresh.array.values[derived.spill.rowOffset*fresh.array.columns+derived.spill.columnOffset]!;
         return fresh.state==='unsupported'||fresh.state==='stale'?pending():blank;
       }
-      return cell?.value??blank;
+      const v=cell?.value??blank;return v.kind==='string'&&v.phonetic?{kind:'string',value:v.value}:v;
     };
     const scalar=(value:EvaluationValue):CalculatedValue|PendingValue=>{
       if(value.kind==='range-value'&&value.dynamicReference&&value.range.row1===value.range.row2&&value.range.column1===value.range.column2)return getCell(value.range.sheetId,value.range.row1,value.range.column1,stack.length);
@@ -1167,6 +1168,31 @@ export class WorkbookCalculator {
         if(type==='contents'){const v=getCell(r.sheetId,row,col,depth+1);return v.kind==='blank'?num(0):v;}
         if(['filename','format','color','parentheses','prefix','protect','width'].includes(type))return pending('unsupported-syntax','unsupported');
         return error('#VALUE!');
+      }
+      if(name==='PHONETIC'){
+        if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
+        let arg:FormulaNode=node.args[0]!,argSheet=sheetId;
+        if(arg.kind==='name'&&!environment.has(formulaLocalName(arg.name))){
+          const d=resolveDefinedName(document,arg.name,sheetId);if(!d)return error('#N/A');
+          arg=parseFormula(d.source);argSheet=d.sheetId??'';
+        }
+        let r:Rectangle|undefined,value:EvaluationValue;
+        if(arg.kind==='reference'||arg.kind==='range'){
+          r=rectangle(arg,argSheet,owner);if(!r)return error('#REF!');
+          value=getCell(r.sheetId,r.row1,r.column1,depth+1);
+        }else{
+          value=evaluate(arg,argSheet,owner,depth+1,environment);
+          if(value.kind==='range-value'){r=value.range;value=getCell(r.sheetId,r.row1,r.column1,depth+1);}
+        }
+        if(value.kind==='pending'||value.kind==='error')return value;
+        if(value.kind==='blank')return {kind:'string',value:''};
+        if(value.kind!=='string')return pending('unsupported-syntax','unsupported');
+        const source=r?sheets.get(r.sheetId)?.cells[r.row1+':'+r.column1]?.value:undefined;
+        if(source?.kind!=='string'||!source.phonetic)return {kind:'string',value:value.value};
+        let at=0,out='';
+        for(const run of source.phonetic.runs){tick();out+=source.value.slice(at,run.start)+run.text;at=run.end;}
+        out+=source.value.slice(at);
+        return out.length<=32767?{kind:'string',value:out}:error('#VALUE!');
       }
       if(name==='FORMULATEXT'){
         if(node.args.length!==1||node.args[0]!.kind==='missing')return error('#VALUE!');
@@ -2300,7 +2326,7 @@ export class WorkbookCalculator {
       if(results.has(key))return results.get(key)!;
       if(!sheets.has(sheetId))return {state:'error',value:error('#REF!')};
       const value=sheets.get(sheetId)?.cells[`${row}:${column}`]?.value??blank;
-      return value.kind==='formula'?{state:'stale'}:{state:value.kind==='error'?'error':'valid',value};
+      return value.kind==='formula'?{state:'stale'}:{state:value.kind==='error'?'error':'valid',value:value.kind==='string'&&value.phonetic?{kind:'string',value:value.value}:value};
     }});
   }
   clear() {
