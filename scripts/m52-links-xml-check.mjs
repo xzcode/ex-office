@@ -20,11 +20,13 @@ export async function verifyM52LinksXml(page){
  assert.equal(await page.locator('[data-address="BR27"]').getAttribute('data-hyperlink'),null);
  await go('BR25');
  assert.equal(await page.locator('[data-address="BR25"]').getAttribute('data-hyperlink'),'cell');
+ // macOS maps Control-click to a secondary click; use the platform's primary shortcut.
+ const modifier=process.platform==='darwin'?'Meta':'Control';
  // Keyboard and pointer activation must leave ordinary selection/editing intact.
- await page.locator('#sheets-scroll').press('Control+Enter');
+ await page.locator('#sheets-scroll').press(`${modifier}+Enter`);
  await page.waitForFunction(()=>document.querySelector('#sheets-address')?.value==='BR30');
  await type('BQ20','#BR31');await value('BR28','Dynamic');
- await page.locator('[data-address="BR28"]').click({modifiers:['Control']});
+ await page.locator('[data-address="BR28"]').click({modifiers:[modifier]});
  await page.waitForFunction(()=>document.querySelector('#sheets-address')?.value==='BR31');
 }
 export function verifySavedM52LinksXml(document){
