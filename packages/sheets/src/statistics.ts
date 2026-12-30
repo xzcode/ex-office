@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {StableMoments} from './numerical-stability.js';
 import {assert} from '@office-ex/contracts';
 import type {WorkbookSnapshot,CalculationCell} from './calculation.js';
 import {calculationKey} from './calculation.js';
@@ -13,7 +14,7 @@ export interface SelectionStatistics {
 export function summarizeSelection(book:WorkbookSnapshot,sheetId:string,range:CellRange,calculated?:ReadonlyMap<string,CalculationCell>,excluded?:ReadonlySet<number>):SelectionStatistics{
  const sheet=book.sheets.find(s=>s.id===sheetId);assert(sheet,'invalid','Unknown worksheet');
  assert([range.row,range.column,range.rowCount,range.columnCount].every(n=>Number.isSafeInteger(n)&&n>=1)&&range.row+range.rowCount-1<=1048576&&range.column+range.columnCount-1<=16384,'invalid','Invalid statistics range');
- const result:SelectionStatistics={numericCount:0,nonempty:0,pending:0,errors:0,sum:0};let mean=0,m2=0;
+ const result:SelectionStatistics={numericCount:0,nonempty:0,pending:0,errors:0,sum:0};const moments=new StableMoments();
  const visit=(row:number,col:number)=>{
   if(excluded?.has(row)||sheet.rows[row]?.hidden||sheet.columns[col]?.hidden)return;
   const cell=sheet.cells[row+':'+col],value=calculated?.get(calculationKey(sheetId,row,col));if(!cell&&!value?.spill)return;
@@ -23,8 +24,7 @@ export function summarizeSelection(book:WorkbookSnapshot,sheetId:string,range:Ce
   result.nonempty++;
   if(v.kind==='error'){result.errors++;return;}
   if(v.kind!=='number')return;
-  const n=v.value;result.numericCount++;result.sum+=n;
-  const delta=n-mean;mean+=delta/result.numericCount;m2+=delta*(n-mean);
+  const n=v.value;result.numericCount++;moments.add(n);
   result.minimum=Math.min(result.minimum??Infinity,n);result.maximum=Math.max(result.maximum??-Infinity,n);
  };
  if(range.rowCount*range.columnCount<=10000){
@@ -35,7 +35,8 @@ export function summarizeSelection(book:WorkbookSnapshot,sheetId:string,range:Ce
   const [r,c]=key.split(':').map(Number);
   if(r!>=range.row&&r!<range.row+range.rowCount&&c!>=range.column&&c!<range.column+range.columnCount)visit(r!,c!);
  }}
- if(result.numericCount)result.mean=mean;
- if(result.numericCount>1)result.sampleDeviation=Math.sqrt(Math.max(0,m2/(result.numericCount-1)));
+ result.sum=moments.sum;
+ if(result.numericCount)result.mean=moments.mean;
+ if(result.numericCount>1)result.sampleDeviation=moments.deviation(result.numericCount-1);
  return result;
 }

@@ -2,6 +2,7 @@
 /** Original statistical tests over actual samples. No production scientific
  * library. Preserve positional pairing; never compact the two arrays
  * independently for paired/contingency/probability tests. */
+import {StableMoments} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import type {M37Result} from './m37-evaluator.js';
 import type {M47Input} from './m47-evaluator.js';
@@ -34,10 +35,10 @@ function numbers(v:M47Input|undefined,tick:Tick,strict=false):number[]|Err{
  for(const x of list(v)){tick();if(x.kind==='error')return x;if(x.kind==='number')out.push(x.value);else if(strict)return err('#VALUE!');}
  return out;
 }
-/** Welford's recurrence avoids cancellation of raw squared sums. */
+/** Stable centered moments shared with ordinary worksheet variance. */
 function stats(v:readonly number[],tick:Tick):{n:number;mean:number;variance:number}{
- let n=0,mean=0,m2=0;for(const x of v){tick();n++;const delta=x-mean;mean+=delta/n;m2+=delta*(x-mean);}
- return {n,mean,variance:n>1?m2/(n-1):NaN};
+ const m=new StableMoments();for(const x of v){tick();m.add(x);}
+ return {n:m.count,mean:m.mean,variance:m.count>1?m.variance(m.count-1):NaN};
 }
 function probability(n:number):M37Result{return Number.isFinite(n)?num(Math.min(1,Math.max(0,n))):unsupported();}
 export function evaluateM52Range(name:string,args:readonly M47Input[],tick:Tick):M37Result{

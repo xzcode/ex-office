@@ -12,6 +12,7 @@ import {resolveHyperlink,type HyperlinkTarget} from './hyperlink-target.js';
 import {filterXml} from './m52-filter-xml.js';
 import {LocalCubeContext,type CubeArgument,type CubeToken,type CubeRangeReader} from './m52-cube.js';
 import {lookupLocalRtd} from './m52-rtd.js';
+import {StableSum,StableMoments} from './numerical-stability.js';
 const cubeFunctions:ReadonlySet<string>=new Set(['CUBEMEMBER','CUBEMEMBERPROPERTY','CUBESET','CUBESETCOUNT','CUBERANKEDMEMBER','CUBEVALUE','CUBEKPIMEMBER']);
 import {getPivotData} from './m52-pivot-query.js';
 import {convertWidth,bahtText} from './m52-width-baht.js';
@@ -1764,18 +1765,18 @@ export class WorkbookCalculator {
         for(let i=1;i<end;i+=2){const v=values[i]!;if(v.kind==='error')return v;if(comparison(expression,v)===0)return values[i+1]!;}
         return hasDefault?values[n-1]!:error('#N/A');
       }
-      // Order statistics and variance use bounded sparse traversal. Welford
-      // accumulation avoids catastrophic cancellation from sum(x*x)-sum(x)^2.
+      // Order statistics and variance retain bounded sparse traversal. Centered,
+      // normalized moments avoid losing small offsets and intermediate squares.
       if(['MEDIAN','LARGE','SMALL','STDEV','STDEVP','VAR','VARP'].includes(name)){
         const ordered=['MEDIAN','LARGE','SMALL'].includes(name),ranked=name==='LARGE'||name==='SMALL',values:number[]=[];
         if(ranked&&node.args.length!==2)return error('#VALUE!');
-        let count=0,mean=0,m2=0;
+        const moments=new StableMoments();let count=0;
         const add=(v:CalculatedValue|PendingValue,reference:boolean):ErrorValue|PendingValue|undefined=>{
           tick();if(v.kind==='pending'||v.kind==='error')return v;
           if(reference&&v.kind!=='number'||v.kind==='blank')return;
           const n=numeric(v);if(typeof n!=='number')return n;
           if(ordered){assert(values.length<1000000,'limit','Statistic value budget exceeded');values.push(n);}
-          count++;const delta=n-mean;mean+=delta/count;m2+=delta*(n-mean);
+          count++;if(!ordered)moments.add(n);
         };
         for(const arg of node.args.slice(0,ranked?1:undefined)){
           const v=evaluate(arg,sheetId,owner,depth+1,environment);
@@ -1797,21 +1798,21 @@ export class WorkbookCalculator {
           return num(values[name==='SMALL'?index-1:count-index]!);
         }
         const sample=name==='STDEV'||name==='VAR';if(count<(sample?2:1))return error('#DIV/0!');
-        const variance=Math.max(0,m2/(count-(sample?1:0)));
-        return num(name.startsWith('STDEV')?Math.sqrt(variance):variance);
+        const denominator=count-(sample?1:0);
+        return num(name.startsWith('STDEV')?moments.deviation(denominator):moments.variance(denominator));
       }
       if(name==='SUMPRODUCT'){
         if(node.args.some(arg=>arg.kind!=='reference'&&arg.kind!=='range')){
           const grids:CalculationArray[]=[];
           for(const arg of node.args){const grid=materialize(evaluate(arg,sheetId,owner,depth+1,environment),depth);if('kind'in grid)return grid;grids.push(grid);}
           const first=grids[0]!;if(grids.some(grid=>grid.rows!==first.rows||grid.columns!==first.columns))return error('#VALUE!');
-          let sum=0;
+          const sum=new StableSum();
           for(let i=0;i<first.values.length;i++){
             tick();let product=1;
             for(const grid of grids){tick();const value=grid.values[i]!;if(value.kind==='error')return value;product*=value.kind==='number'?value.value:0;}
-            sum+=product;
+            sum.add(product);
           }
-          return num(sum);
+          return num(sum.value);
         }
         const ranges:Rectangle[]=[];
         for(let i=0;i<node.args.length;i++){const r=rangeArg(i);if('kind'in r)return r;ranges.push(r);}
@@ -1823,16 +1824,16 @@ export class WorkbookCalculator {
         for(const r of ranges)for(const item of rangeEntries(r)){
           tick();positions.add((item.row-r.row1)*width+item.column-r.column1);
         }
-        let sum=0;
+        const sum=new StableSum();
         for(const position of positions){let product=1;
           for(const r of ranges){
             const v=getCell(r.sheetId,r.row1+Math.floor(position/width),r.column1+position%width,depth+1);
             if(v.kind==='pending'||v.kind==='error')return v;
             product*=v.kind==='number'?v.value:0;
           }
-          sum+=product;
+          sum.add(product);
         }
-        return num(sum);
+        return num(sum.value);
       }
       if(['EXACT','SUBSTITUTE','REPLACE','FIND','SEARCH','REPT'].includes(name)){
         const n=node.args.length;
@@ -1910,7 +1911,7 @@ export class WorkbookCalculator {
         // Office reference corpus. Protect that unresolved profile rather
         // than guess whether a blank contributes zero or is ignored.
         let matchedBlank=extreme&&area>positions.size&&checks.every(c=>c.matches(blank));
-        let count=countOnly&&checks.every(c=>c.matches(blank))?area-positions.size:0,sum=0;
+        let count=countOnly&&checks.every(c=>c.matches(blank))?area-positions.size:0;const sum=new StableSum();
         let maximum=-Infinity,minimum=Infinity;
         const getAt=(r:Rectangle,position:number)=>getCell(r.sheetId,r.row1+Math.floor(position/width),r.column1+position%width,depth+1);
         for(const position of [...positions].sort((a,b)=>a-b)){
@@ -1922,15 +1923,15 @@ export class WorkbookCalculator {
           if(!matched)continue;
           if(countOnly){count++;continue;}
           const v=getAt(output,position);if(v.kind==='pending'||v.kind==='error')return v;
-          if(v.kind==='number'){sum+=v.value;count++;maximum=Math.max(maximum,v.value);minimum=Math.min(minimum,v.value);}
+          if(v.kind==='number'){sum.add(v.value);count++;maximum=Math.max(maximum,v.value);minimum=Math.min(minimum,v.value);}
           else if(extreme&&v.kind==='blank')matchedBlank=true;
-          else if(v.kind==='boolean'&&name==='SUMIFS'){sum+=Number(v.value);count++;}
+          else if(v.kind==='boolean'&&name==='SUMIFS'){sum.add(Number(v.value));count++;}
         }
         // If treating a matched blank as zero or ignoring it produces the
         // same answer, no unresolved blank coercion can change this result.
         // Preserve only the sign-sensitive profile pending direct fixtures.
         if(extreme&&matchedBlank&&count&&(name==='MAXIFS'?maximum<0:minimum>0))return pending('unsupported-syntax','unsupported');
-        return countOnly?num(count):extreme?num(count?(name==='MAXIFS'?maximum:minimum):0):average?count?num(sum/count):error('#DIV/0!'):num(sum);
+        return countOnly?num(count):extreme?num(count?(name==='MAXIFS'?maximum:minimum):0):average?count?num(sum.mean(count)):error('#DIV/0!'):num(sum.value);
       }
       if(name==='XLOOKUP'||name==='XMATCH'){
         const lookup=name==='XLOOKUP',n=node.args.length;
@@ -2138,7 +2139,8 @@ export class WorkbookCalculator {
         const places = numeric(second);
         return typeof places === "number" ? decimalRound(n, places) : places;
       }
-      let count = 0, sum = 0, product = 1, minimum = Infinity, maximumValue = -Infinity, logicalCount = 0, and = true, or = false, xor = false;
+      let count = 0, product = 1, minimum = Infinity, maximumValue = -Infinity, logicalCount = 0, and = true, or = false, xor = false;
+      const sum=new StableSum();
       const accept = (value: CalculatedValue | PendingValue, reference: boolean): ErrorValue | PendingValue | undefined => {
         tick();
         if (value.kind === "pending") return value;
@@ -2165,7 +2167,7 @@ export class WorkbookCalculator {
         const n = numeric(value);
         if (typeof n !== "number") return n;
         count++;
-        sum += n;
+        if(name==='SUM'||name==='AVERAGE')sum.add(n);
         if(name==='PRODUCT')product*=n;
         minimum = Math.min(minimum, n);
         maximumValue = Math.max(maximumValue, n);
@@ -2188,11 +2190,11 @@ export class WorkbookCalculator {
       }
       if (name === "COUNT" || name === "COUNTA") return num(count);
       if (name === "AND" || name === "OR" || name === "XOR") return logicalCount ? bool(name === "AND" ? and : name === "OR" ? or : xor) : error("#VALUE!");
-      if (name === "AVERAGE") return count ? num(sum / count) : error("#DIV/0!");
+      if (name === "AVERAGE") return count ? num(sum.mean(count)) : error("#DIV/0!");
       if (name === "MIN") return num(count ? minimum : 0);
       if (name === "MAX") return num(count ? maximumValue : 0);
       if(name==='PRODUCT')return num(count?product:0);
-      return num(sum);
+      return num(sum.value);
     };
     const traceTarget=options.traceCell?calculationKey(options.traceCell.sheetId,options.traceCell.row,options.traceCell.column):undefined;
     let traceSteps:CalculationTraceStep[]=[],traceTruncated=false,traceChars=0;

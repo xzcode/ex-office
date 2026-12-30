@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Original bounded third family. Reference metadata is handled by the
  * workbook evaluator so no formula text or hidden data are exposed. */
+import {StableMoments,StablePairedMoments,StableSum} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {dateToSerial,serialToDate,formatCellValue,isSupportedNumberFormat} from './formatting.js';
 import {evaluateM37Scalar,type M37Result} from './m37-evaluator.js';
@@ -178,12 +179,17 @@ export function evaluateM48Range(name:string,args:readonly M47Input[],tick:Tick)
  if(name==='IMSUM'||name==='IMPRODUCT')return complexCollection(name,args.flatMap(a=>list(a).filter(v=>v.kind!=='blank')),tick);
  if(paired.has(name)){
   const x=list(args[0]),y=list(args[1]);if(x.length!==y.length)return err('#N/A');
-  let n=0,sum=0,mx=0,my=0,sxx=0,syy=0,sxy=0;
+  const moments=new StablePairedMoments();let sum=0;
   for(let i=0;i<x.length;i++){tick();const a=x[i]!,b=y[i]!;if(a.kind==='error')return a;if(b.kind==='error')return b;if(a.kind!=='number'||b.kind!=='number')continue;
-   n++;if(name==='STEYX'){const dx=b.value-mx,dy=a.value-my;mx+=dx/n;my+=dy/n;sxx+=dx*(b.value-mx);syy+=dy*(a.value-my);sxy+=dx*(a.value-my);}
+   if(name==='STEYX')moments.add(b.value,a.value);
    else sum+=name==='SUMXMY2'?(a.value-b.value)**2:name==='SUMX2MY2'?a.value*a.value-b.value*b.value:a.value*a.value+b.value*b.value;
   }
-  if(name==='STEYX')return n<3||sxx<=0?err('#DIV/0!'):num(Math.sqrt(Math.max(0,syy-sxy*sxy/sxx)/(n-2)));
+  if(name==='STEYX'){
+   if(moments.count<3||moments.x.normalizedM2<=0)return err('#DIV/0!');
+   const residuals=new StableSum(),slope=moments.normalizedSlope;
+   for(let i=0;i<x.length;i++){tick();const a=x[i]!,b=y[i]!;if(a.kind==='number'&&b.kind==='number'){const r=moments.y.centered(a.value)-slope*moments.x.centered(b.value);residuals.add(r*r);}}
+   return num(moments.y.restore(Math.sqrt(residuals.mean(moments.count-2))));
+  }
   return num(sum);
  }
  if(name==='SERIESSUM'){
@@ -201,10 +207,10 @@ export function evaluateM48Range(name:string,args:readonly M47Input[],tick:Tick)
  }
  if(name==='TRIMMEAN'){
   const p=numeric(atom(args[1]));if(typeof p!=='number')return p;if(p<0||p>=1)return err('#NUM!');if(!values.length)return err('#DIV/0!');
-  values.sort((a,b)=>{tick();return a-b;});const drop=Math.floor(values.length*p/2),kept=values.slice(drop,values.length-drop);let mean=0,n=0;for(const v of kept){tick();mean+=(v-mean)/++n;}return num(mean);
+  values.sort((a,b)=>{tick();return a-b;});const drop=Math.floor(values.length*p/2),kept=values.slice(drop,values.length-drop);const sum=new StableSum();for(const v of kept){tick();sum.add(v);}return num(sum.mean(kept.length));
  }
  if(name==='MAXA'||name==='MINA'){if(!values.length)return num(0);let n=values[0]!;for(const x of values){tick();n=name==='MAXA'?Math.max(n,x):Math.min(n,x);}return num(n);}
- if(aStats.has(name)){let mean=0,m2=0,n=0;for(const x of values){tick();const d=x-mean;mean+=d/++n;m2+=d*(x-mean);}
-  if(name==='AVERAGEA')return n?num(mean):err('#DIV/0!');const den=n-Number(name==='VARA'||name==='STDEVA');return den<=0?err('#DIV/0!'):num(name.startsWith('STDEV')?Math.sqrt(m2/den):m2/den);}
+ if(aStats.has(name)){const moments=new StableMoments();for(const x of values){tick();moments.add(x);}
+  if(name==='AVERAGEA')return moments.count?num(moments.mean):err('#DIV/0!');const den=moments.count-Number(name==='VARA'||name==='STDEVA');return den<=0?err('#DIV/0!'):num(name.startsWith('STDEV')?moments.deviation(den):moments.variance(den));}
  return unsupported();
 }
