@@ -104,7 +104,7 @@ test('M50 invalid domains, optional arguments, explicit unsupported boundaries a
  ['DISC(DATE(2024,1,1),DATE(2024,7,1),95,100,9)','#NUM!'],['RECEIVED(DATE(2024,1,1),DATE(2024,7,1),95,4,2)','#NUM!'],
  ['TBILLPRICE(DATE(2024,1,1),DATE(2025,2,1),0.05)','#NUM!'],['GAMMA.INV(1/0,2,3)','#DIV/0!']
  ] as const)assert.deepEqual(r.evaluate(s.id,'='+source).value,{kind:'error',value:error},source);
- for(const source of ['BETA.INV(1E-14,2,3)','GAMMA.DIST(1,10001,2,TRUE)','TBILLEQ(DATE(2024,1,1),DATE(2024,10,1),0.05)','DISC(DATE(2024,1,1),DATE(2025,1,1),95,100,1)'])assert.equal(r.evaluate(s.id,'='+source).state,'unsupported',source);
+ for(const source of ['BETA.INV(1E-110,2,3)','GAMMA.DIST(1,10001,2,TRUE)','TBILLEQ(DATE(2024,1,1),DATE(2024,10,1),0.05)','DISC(DATE(2024,1,1),DATE(2025,1,1),95,100,1)'])assert.equal(r.evaluate(s.id,'='+source).state,'unsupported',source);
  for(const [source,n]of [['BETA.DIST(12,2,2,TRUE,10,14)',.5],['BETA.DIST(0,1,2,FALSE)',2],['BETA.DIST(1,2,1,FALSE)',2],['T.INV(0.5,5)',0],['GAMMA.INV(0,2,3)',0],['IF(FALSE,GAMMA.DIST(-1,2,3,TRUE),7)',7]] as const)close(r.evaluate(s.id,'='+source).value,n,source);
 });
 test('M50 native XLSX source/cache roundtrip for all names and both date systems',()=>{

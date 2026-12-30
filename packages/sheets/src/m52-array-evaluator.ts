@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Original matrix and regression kernels; bounded work and explicit
  * protection for ill-conditioned/rank-deficient profiles. */
+import {StableMoments,StableSum,scalePow2} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {checkArraySize,type CalculationArray} from './array-values.js';
 type Scalar=Exclude<CellValue,{kind:'formula'}>;
@@ -47,8 +48,8 @@ function matrix(name:string,args:readonly (CalculationArray|undefined)[],tick:Ti
   if(Math.max(a.rows,a.columns,b.columns)>MAX_MATRIX)return unsupported();
   checkArraySize(a.rows,b.columns,max);const out:number[]=[];
   for(let i=0;i<a.rows;i++)for(let j=0;j<b.columns;j++){
-   let sum=0,comp=0;for(let k=0;k<a.columns;k++){tick();const term=x[i*a.columns+k]!*y[k*b.columns+j]!-comp,next=sum+term;comp=(next-sum)-term;sum=next;}
-   if(!Number.isFinite(sum))return err('#NUM!');out.push(sum);
+   const sum=new StableSum();for(let k=0;k<a.columns;k++){tick();sum.add(x[i*a.columns+k]!*y[k*b.columns+j]!);}
+   if(!Number.isFinite(sum.value))return err('#NUM!');out.push(sum.value);
   }return array(a.rows,b.columns,out,max);
  }
  if(a.rows!==a.columns)return err('#VALUE!');
@@ -115,18 +116,22 @@ function regression(name:string,args:readonly (CalculationArray|undefined)[],tic
  }
  if(p>MAX_PREDICTORS)return unsupported();
  const df=n-p-Number(constant);if(df<0)return unsupported();
- const mean=(v:number[])=>{let avg=0;for(let i=0;i<v.length;i++){tick();avg+=(v[i]!-avg)/(i+1);}return avg;};
- const yMean=constant?mean(y):0,xMeans=raw.map(v=>constant?mean(v):0);
- const centeredY=y.map(v=>v-yMean),scales:number[]=[],columns:number[][]=[];
+ const model=(values:number[])=>{
+  const m=new StableMoments();for(const v of values){tick();m.add(v);}return m;
+ };
+ const yModel=model(y),xModels=raw.map(model);
+ const coordinate=(m:StableMoments,v:number)=>constant?m.centered(v):scalePow2(v,-m.exponent);
+ const centeredY=y.map(v=>{tick();return coordinate(yModel,v);}),scales:number[]=[],columns:number[][]=[];
+ const coordinates=raw.map((v,j)=>v.map(x=>{tick();return coordinate(xModels[j]!,x);}));
  for(let j=0;j<p;j++){
-  const c=raw[j]!.map(v=>v-xMeans[j]!);let scale=0;for(const v of c){tick();scale=Math.max(scale,Math.abs(v));}
-  if(scale===0||!Number.isFinite(scale))return unsupported();scales.push(scale);columns.push(c.map(v=>v/scale));
+  const c=coordinates[j]!;let scale=0;for(const v of c){tick();scale=Math.max(scale,Math.abs(v));}
+  if(scale===0||!Number.isFinite(scale))return unsupported();scales.push(scale);columns.push(c.map(v=>{tick();return v/scale;}));
  }
  // Reorthogonalized modified Gram-Schmidt QR on centered and scaled X.
  // Rank-deficient/collinear cases are explicitly unsupported pending
  // Excel's column-selection policy, rather than inverting X'X.
  const q:number[][]=[],r=Array.from({length:p},()=>Array<number>(p).fill(0));
- const dot=(a:number[],b:number[])=>{let sum=0,c=0;for(let i=0;i<a.length;i++){tick();const v=a[i]!*b[i]!-c,next=sum+v;c=(next-sum)-v;sum=next;}return sum;};
+ const dot=(a:number[],b:number[])=>{let sum=0,c=0;for(let i=0;i<a.length;i++){tick();const v=a[i]!*b[i]!,next=sum+v;c+=Math.abs(sum)>=Math.abs(v)?(sum-next)+v:(v-next)+sum;sum=next;}return sum+c;};
  for(let j=0;j<p;j++){
   const v=columns[j]!.slice();
   for(let pass=0;pass<2;pass++)for(let k=0;k<j;k++){
@@ -136,10 +141,15 @@ function regression(name:string,args:readonly (CalculationArray|undefined)[],tic
   r[j]![j]=norm;q.push(v.map(x=>x/norm));
  }
  const solve=(rhs:number[])=>{const b=rhs.slice();for(let j=p-1;j>=0;j--){for(let k=j+1;k<p;k++){tick();b[j]!-=r[j]![k]!*b[k]!;}b[j]!/=r[j]![j]!;}return b;};
- const beta=solve(q.map(v=>dot(v,centeredY))).map((v,j)=>v/scales[j]!);
- let intercept=constant?yMean-dot(beta,xMeans):0;
- if(!Number.isFinite(intercept)||beta.some(v=>!Number.isFinite(v)))return unsupported();
- const fitted=(v:number[])=>intercept+dot(beta,v);
+ const normalizedBeta=solve(q.map(v=>dot(v,centeredY))).map((v,j)=>v/scales[j]!);
+ const beta=normalizedBeta.map((v,j)=>scalePow2(v,yModel.exponent-xModels[j]!.exponent));
+ const predictCentered=(v:number[])=>dot(normalizedBeta,v.map((x,j)=>coordinate(xModels[j]!,x)));
+ // Predict from centered coordinates, never by adding an enormous
+ // intercept to an almost-cancelling raw feature product.
+ const fitted=(v:number[])=>constant?yModel.fromCentered(predictCentered(v)):yModel.restore(predictCentered(v));
+ const intercept=constant?fitted(Array(p).fill(0)):0;
+ if(normalizedBeta.some(v=>!Number.isFinite(v)))return unsupported();
+ if(!predict&&(!Number.isFinite(intercept)||beta.some(v=>!Number.isFinite(v))))return unsupported();
  if(predict){
   const next=args[2];let rows=yGrid.rows,cols=yGrid.columns,features:number[][];
   if(!next)features=Array.from({length:n},(_,i)=>raw.map(v=>v[i]!));
@@ -161,17 +171,21 @@ function regression(name:string,args:readonly (CalculationArray|undefined)[],tic
  // Perfect fits and zero residual degrees of freedom require reference
  // comparison of Excel's special error cells; protect that profile.
  if(df<=0)return unsupported();
- let sse=0,sst=0;
- for(let i=0;i<n;i++){tick();const observed=y[i]!,fit=fitted(raw.map(v=>v[i]!));sse+=(observed-fit)**2;sst+=centeredY[i]!**2;}
+ const residualSquares=new StableSum(),totalSquares=new StableSum();
+ for(let i=0;i<n;i++){tick();const observed=centeredY[i]!,fit=dot(normalizedBeta,coordinates.map(v=>v[i]!));residualSquares.add((observed-fit)**2);totalSquares.add(observed**2);}
+ const sse=residualSquares.value,sst=totalSquares.value;
  if(!Number.isFinite(sse)||!Number.isFinite(sst)||sst<=0||sse<=sst*Number.EPSILON**2*64||sse>sst*(1+1e-10))return unsupported();
- const ssr=Math.max(0,sst-sse),mse=sse/df,sey=Math.sqrt(mse),f=(ssr/p)/mse;
- // Inverse triangular R gives covariance diagonal; intercept variance is
- // mse*(1/n + xMean' (X'X)^-1 xMean).
+ const ssr=Math.max(0,sst-sse),mse=sse/df,rootMse=Math.sqrt(mse),sey=yModel.restore(rootMse),f=(ssr/p)/mse;
+ // QR covariance diagonal in scaled coordinates; restore physical units
+ // after the square root. All residuals are formed on the normalized scale.
  const inverse=Array.from({length:p},(_,j)=>solve(Array.from({length:p},(_,i)=>i===j?1:0)));
- const se=beta.map((_,j)=>Math.sqrt(mse*inverse.reduce((sum,v)=>sum+(v[j]!/scales[j]!)**2,0)));
- const iv=constant?Math.sqrt(mse*(1/n+inverse.reduce((sum,v)=>sum+dot(v,xMeans.map((x,j)=>x/scales[j]!))**2,0))):0;
+ const se=beta.map((_,j)=>scalePow2(rootMse*Math.hypot(...inverse.map(v=>v[j]!))/scales[j]!,yModel.exponent-xModels[j]!.exponent));
+ const xMeans=xModels.map((x,j)=>-x.centered(0)/scales[j]!);
+ const iv=constant?yModel.restore(rootMse*Math.hypot(1/Math.sqrt(n),...inverse.map(v=>dot(v,xMeans)))):0;
+ const physicalSsr=scalePow2(ssr,2*yModel.exponent),physicalSse=scalePow2(sse,2*yModel.exponent);
+ if(!Number.isFinite(physicalSsr)||!Number.isFinite(physicalSse))return unsupported();
  const values:Scalar[]=[...coefficients.map(num),...se.reverse().map(num),constant?num(iv):err('#N/A')];
- for(const pair of [[1-sse/sst,sey],[f,df],[ssr,sse]]){
+ for(const pair of [[1-sse/sst,sey],[f,df],[physicalSsr,physicalSse]]){
   values.push(num(pair[0]!),num(pair[1]!));for(let j=2;j<p+1;j++){tick();values.push(err('#N/A'));}
  }
  checkArraySize(5,p+1,max);return {rows:5,columns:p+1,values};
