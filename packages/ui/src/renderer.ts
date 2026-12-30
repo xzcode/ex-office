@@ -11,6 +11,7 @@ import { availableLocales, TARGET_LOCALES, REGIONAL_LOCALES, resolveLocale, reso
 import {decorateOfficeButton,officeIcon,disposeOfficeRibbons} from './office-ribbon.js';
 import {CompatibilitySession,compatibilityWorkspace} from './compatibility-workspace.js';
 import {xlsxValueView,type XlsxPreviewState} from './xlsx-value-preview.js';
+import {disposeWorkspaceResources,registerWorkspaceCleanup} from './workspace-lifecycle.js';
 
 type WorkerType='inspect'|'serialize'|'recover'|'image'|'convert-doc'|'convert-docx'|'convert-xls'|'convert-xlsx'|'convert-ppt'|'convert-pptx';
 interface Tab {rtd?:RtdAttachment;rtdConnecting?:boolean;id:string;name:string;token?:string;session?:DocumentSession;recoveryCopy?:true;sourceOverlay?:true;originalName?:string;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
@@ -187,6 +188,7 @@ function updateDocumentTabs():void{
    view.kind=kind;
   }
   const selected=tab.id===active;
+  view.element.setAttribute('aria-busy',String(tab.busy||isSaving(tab.session)||!!tab.compatibility?.saving));
   view.element.setAttribute('aria-selected',String(selected));view.element.tabIndex=selected||active===null&&tabs.keys().next().value===tab.id?0:-1;
   view.element.title=(kind?officeEditorName(kind)+' · ':'')+title;
   const label=(dirty?'• ':'')+title;
@@ -480,7 +482,7 @@ function inspectionView(tab:Tab):void{
   const table=document.createElement('table');table.className='parts-table';const thead=document.createElement('thead'),tr=document.createElement('tr');for(const value of [t('part'),t('size'),t('digest')])tr.append(text('th',value));thead.append(tr);table.append(thead);const body=document.createElement('tbody');
   for(const entry of view.entries.slice(0,500)){const tr=document.createElement('tr');tr.append(text('td',entry.name),text('td',`${number(entry.size)} B`),text('td',entry.sha256));body.append(tr);}table.append(body);parts.append(table);if(view.entries.length>500)parts.append(text('p',t('entriesLimited',{count:number(view.entries.length)}),'muted'));
 }
-function render():void{if(composing)return;disposeOfficeRibbons($('#content'));$('#content').classList.remove('office-document-content','home-content');delete $('#content').dataset.editor;for(const previous of tabs.values()){previous.slidesState?.dispose?.();previous.pdfState?.detach?.();}applyLanguage();chrome();const tab=current();if(!tab){home();return;}if(tab.busy){const content=$('#content');const loading=document.createElement('div');loading.className='loading';loading.append(text('span','','spinner'),text('span',t('reading')),button(t('cancel'),()=>{cancelTask(tab.id);tab.busy=false;render();}));content.replaceChildren(loading);return;}if(tab.error){$('#content').replaceChildren(text('h1',tab.name),text('p',t(errorKey(tab.error.code)),'diagnostic error'));return;}if(tab.session)documentView(tab);else if(tab.compatibility){const content=$('#content');content.replaceChildren(text('h1',tab.name),compatibilityWorkspace(tab.compatibility,{t,change:chrome,render,error:errorMessage,setComposing:value=>{composing=value;}}));}else if(tab.pdfState){const content=$('#content');content.replaceChildren(pdfWorkspace({t,error:errorMessage,isCurrent:()=>current()===tab,print:()=>printCurrent(tab)},tab.pdfState));}else if(tab.inspection)inspectionView(tab);}
+function render():void{if(composing)return;disposeOfficeRibbons($('#content'));disposeWorkspaceResources($('#content'));$('#content').classList.remove('office-document-content','home-content');delete $('#content').dataset.editor;applyLanguage();chrome();const tab=current();if(!tab){home();return;}if(tab.busy){const content=$('#content');const loading=document.createElement('div');loading.className='loading';loading.append(text('span','','spinner'),text('span',t('reading')),button(t('cancel'),()=>{cancelTask(tab.id);tab.busy=false;render();}));content.replaceChildren(loading);return;}if(tab.error){$('#content').replaceChildren(text('h1',tab.name),text('p',t(errorKey(tab.error.code)),'diagnostic error'));return;}if(tab.session)documentView(tab);else if(tab.compatibility){const content=$('#content');content.replaceChildren(text('h1',tab.name),compatibilityWorkspace(tab.compatibility,{t,change:chrome,render,error:errorMessage,setComposing:value=>{composing=value;}}));}else if(tab.pdfState){const content=$('#content'),workspace=pdfWorkspace({t,error:errorMessage,isCurrent:()=>current()===tab,print:()=>printCurrent(tab)},tab.pdfState);registerWorkspaceCleanup(workspace,()=>tab.pdfState?.detach?.());content.replaceChildren(workspace);}else if(tab.inspection)inspectionView(tab);}
 async function refreshSettings():Promise<void>{const init=unwrap(await bridge.initialize());settings=init.settings;systemLocales=init.systemLocales;applyLanguage();recent();}
 async function newDraft(kind:DocumentKind,model?:OfficeDocument,format:'oex'|'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'='oex',local=false):Promise<void>{if(applicationKind&&kind!==applicationKind)throw new OfficeError('unsupported','Document kind does not belong to this editor');if(composing){notify('finishComposition');return;}if(!flushInputs())return;if(!local&&!model&&(!settings.openInTabs||windowRole==='document')){unwrap(await bridge.newWindow({kind,format}));return;}releaseSheetCalculation();if(tabs.size>=32)throw new OfficeError('limit',t('limitTabs'));const id=crypto.randomUUID();const document=model?validateDocument({...model,documentId:id,title:`${model.title} (${t('restore')})`}):createDocument(kind,id,`${t('untitled')} ${t(kind)}`);if((format==='doc'||format==='docx')&&document.kind!=='writer'||(format==='xls'||format==='xlsx')&&document.kind!=='sheets'||(format==='ppt'||format==='pptx')&&document.kind!=='slides')throw new OfficeError('invalid','Document kind does not match format');if(!model&&(document.kind==='writer'||document.kind==='slides')){const preference=settings.documentLanguage;const lang=preference==='system'?systemLocales.find(isDocumentLanguageTag)??'und':preference;document.defaultTextStyle.language=lang;if(format==='doc')document.defaultTextStyle.fontFamily='Arial';}
   const tab:Tab={id,name:document.title,session:new DocumentSession(document),busy:false,format};tabs.set(id,tab);active=id;await syncTabs();message('');render();}
@@ -539,8 +541,9 @@ async function printCurrent(tab:Tab|undefined):Promise<void>{
 async function openDialog():Promise<void>{if(composing){notify('finishComposition');return;}const file=unwrap(await bridge.openFile());if(file)await openFile(file);}
 async function openFile(file:OpenFileResult):Promise<void>{
   if(composing||!flushInputs()){if(!file.duplicate&&!tabs.has(file.documentId))unwrap(await bridge.releaseDocument(file.documentId,false));notify('finishComposition');return;}
-  releaseSheetCalculation();if(file.duplicate&&tabs.has(file.documentId)){active=file.documentId;render();return;}
+  if(file.duplicate&&tabs.has(file.documentId)){activateTab(file.documentId);return;}
   if(tabs.size>=32){unwrap(await bridge.releaseDocument(file.documentId,false));throw new OfficeError('limit',t('limitTabs'));}
+  releaseSheetCalculation();
   const tab:Tab={id:file.documentId,name:file.name,token:file.token,busy:true};tabs.set(tab.id,tab);active=tab.id;await syncTabs();message('');render();
   try{const inspection=await task<Inspection>(tab.id,'inspect',{bytes:file.bytes,filename:file.name,documentId:file.documentId});if(!tabs.has(tab.id))return;tab.inspection=inspection;
     if(inspection.editableWriter){const model=inspection.editableWriter;if(model.kind!=='writer'||model.documentId!==tab.id)throw new OfficeError('invalid','Invalid DOCX model identity');tab.session=new DocumentSession(model,{saved:true});tab.format=inspection.editableWriterFormat??'docx';}
@@ -557,7 +560,7 @@ async function openFile(file:OpenFileResult):Promise<void>{
       delete inspection.editableWriter;delete inspection.editableSheets;delete inspection.editableSlides;delete inspection.draft;
     }
   }catch(error){if(!tabs.has(tab.id))return;const f=asFailure(error);tab.error=f;}
-  finally{tab.busy=false;if(tabs.has(tab.id)){await syncTabs();await refreshSettings();render();}}
+  finally{tab.busy=false;if(tabs.has(tab.id)){await syncTabs();await refreshSettings();if(current()===tab)render();else chrome();}}
 }
 function flushInputs():boolean{if(composing)return false;const focused=document.activeElement;if(focused instanceof HTMLInputElement&&focused.id==='draft-title')focused.dispatchEvent(new Event('change'));return (current()?.sheetsState?.flush?.()??true)&&(current()?.slidesState?.flush?.()??true);}
 async function save(tab:Tab|undefined,saveAs=false,convertOverlay=false):Promise<boolean>{
@@ -589,7 +592,7 @@ async function save(tab:Tab|undefined,saveAs=false,convertOverlay=false):Promise
     if(!result){session.cancelSave(ticket);return false;}const wasCopy=!!tab.recoveryCopy||convertOverlay;tab.token=result.token;tab.name=result.name;session.completeSave(ticket);tab.lastCheckpoint=ticket.contentId;
     if(wasCopy){tab.recoveryCopy=undefined;tab.sourceOverlay=undefined;tab.originalName=undefined;tab.inspection=undefined;}
     if((tab.format==='docx'||tab.format==='doc'||tab.format==='xls'||tab.format==='xlsx'||tab.format==='pptx'||tab.format==='ppt')&&current()===tab){const title=$<HTMLInputElement>('#draft-title');if(title)title.value=tab.name;}
-    await syncTabs();await refreshSettings();if(wasCopy)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
+    await syncTabs();await refreshSettings();if(wasCopy&&current()===tab)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
   }catch(error){if(ticket&&session.saveState==='saving')session.cancelSave(ticket);if(tab.sourceOverlay&&!convertOverlay&&error instanceof OfficeError&&error.code==='unsupported'){notify('sourceOverlaySaveBlocked',true);return false;}throw error;}finally{chrome();}
 }
 async function closeTab(id:string):Promise<boolean>{

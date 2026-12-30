@@ -1,0 +1,130 @@
+{
+  "baseline": {
+    "observers": 1,
+    "targets": 1,
+    "detached": 0,
+    "workers": 0
+  },
+  "activeCalculation": {
+    "observers": 3,
+    "targets": 4,
+    "detached": 0,
+    "workers": 1
+  },
+  "samples": [
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 3,
+      "targets": 4,
+      "detached": 0,
+      "workers": 0
+    },
+    {
+      "observers": 4,
+      "targets": 6,
+      "detached": 0,
+      "workers": 0
+    }
+  ],
+  "checks": [
+    "background inspection retains draft",
+    "duplicate active open retains DOM",
+    "18 document switches release detached observers",
+    "saved cancelled draft preserves source"
+  ]
+}

@@ -22,6 +22,8 @@ export async function verifyM54Workspace(page,app,work,captureDir){
   assert.ok(measure.footerBottom<=measure.height+1&&measure.footerBottom>measure.contentBottom,kind+' footer clipping');
   assert.ok(measure.ribbonHeight<155,kind+' ribbon height '+measure.ribbonHeight);
   assert.equal(new Set(measure.ids).size,measure.ids.length,kind+' duplicate IDs');
+  assert.equal(await page.locator('#brand-name').isVisible(),true,kind+' visible product name at narrow width');
+  for(const id of ['home','save','about']){const box=await page.locator('#'+id).boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=measure.width+1,kind+' titlebar control clipped: '+id);}
  };
  await size(880,640);
  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
@@ -56,6 +58,8 @@ export async function verifyM54Workspace(page,app,work,captureDir){
  // without moving the editor to a stale tab after command activation.
  await page.locator('#ribbon-command-search').click();
  const input=page.locator('#ribbon-command-query');await input.fill('sheet font size');
+ await input.press('Escape');await input.waitFor({state:'hidden'});assert.equal(await page.locator('#ribbon-command-search').evaluate(el=>document.activeElement===el),true,'Escape closes a populated command search and restores focus');
+ await page.locator('#ribbon-command-search').click();await input.fill('sheet font size');
  const result=page.locator('.office-command-result[data-command-target="sheet-font-size"]');
  await result.waitFor();assert.equal(await input.getAttribute('role'),'combobox');
  const target=await input.getAttribute('aria-activedescendant');assert.ok(target);

@@ -279,7 +279,7 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
    if(!matches.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=t('ribbonCommandEmpty');list.append(empty);}
   };
   input.oninput=()=>{active=0;paint();};
-  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active+=e.key==='ArrowDown'?1:-1;paint();list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});}else if(e.key==='Enter'&&matches[active]){e.preventDefault();execute(matches[active]!);}};
+  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return;}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active+=e.key==='ArrowDown'?1:-1;paint();list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});}else if(e.key==='Enter'&&matches[active]){e.preventDefault();execute(matches[active]!);}};
   dialog.addEventListener('close',()=>{dialog.remove();if(!activated&&search.isConnected)search.focus({preventScroll:true});},{once:true});
   dialog.append(title,input,list,close);root.append(dialog);paint();dialog.showModal();input.focus();
  }

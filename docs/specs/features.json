@@ -277,6 +277,12 @@
       "acceptance": "桌面主题与标签",
       "status": "implemented",
       "evidence": [
+        "scripts/m55-workspace-check.mjs",
+        "scripts/m54-slides-check.mjs",
+        "scripts/m54-sheets-check.mjs",
+        "scripts/m54-writer-check.mjs",
+        "docs/M55-INTEGRATION-PERFORMANCE.md",
+        "docs/M54-EDITOR-POLISH.md",
         "docs/M54-SHARED-WORKBENCH.md",
         "tests/m54-workspace-navigation.test.ts",
         "scripts/m54-workspace-check.mjs",
@@ -309,7 +315,8 @@
         "apps/desktop/src/settings.ts",
         "packages/ui/src/formula-assistance-ui.ts",
         "packages/ui/formula-assistance.css",
-        "scripts/file-associations.mjs"
+        "scripts/file-associations.mjs",
+        "packages/ui/src/workspace-lifecycle.ts"
       ],
       "m1Acceptance": {
         "status": "verified",
@@ -682,6 +689,8 @@
       "acceptance": "表格、图片及输入",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-writer-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/m26-m29-interaction.test.ts",
         "scripts/m26-m29-interaction-check.mjs",
         "scripts/m21-m24-interaction-check.mjs",
@@ -1135,6 +1144,8 @@
       "acceptance": "网格/样式/稀疏数据",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-sheets-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/sheets-commands-recovery.test.ts",
         "docs/verification/m3/browser-result.json",
         "docs/M3-RECOVERY.md",
@@ -1654,6 +1665,8 @@
       "acceptance": "幻灯片场景和编辑",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-slides-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/m26-m29-interaction.test.ts",
         "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
@@ -1811,11 +1824,18 @@
       "acceptance": "性能",
       "status": "planned",
       "evidence": [
+        "scripts/benchmark-m55-pipeline.mjs",
+        "scripts/benchmark-m14-desktop.mjs",
+        "docs/benchmarks/m55-workspace-lifecycle.json",
+        "docs/benchmarks/m55-sheets-pipeline.json",
+        "docs/benchmarks/m55-baseline-desktop.json",
+        "docs/M55-INTEGRATION-PERFORMANCE.md",
         "docs/verification/m5/sheets-scroll-before.json",
         "docs/verification/m5/sheets-scroll-viewport.json"
       ],
       "remainingScope": [
-        "Final M5 same-host 100k headless scroll-frame p95 50 ms exceeds <=33 ms; complete cold-open and RSS budget remains open."
+        "Final M5 same-host 100k headless scroll-frame p95 50 ms exceeds <=33 ms; complete cold-open and RSS budget remains open.",
+        "M55 measured five native cold/warm repetitions on a 3.57 GiB Xeon Linux host plus a five-sample Node pipeline profile. Large-workbook open/recalculation/memory targets remain open; see exact measurements and scope in M55-INTEGRATION-PERFORMANCE.md. No QA-05 target or historical acceptance is relaxed."
       ]
     },
     {
@@ -1890,6 +1910,8 @@
       "acceptance": "公共消息键/语言包、系统识别、热切换、迁移与离线安全",
       "status": "implemented",
       "evidence": [
+        "tests/m54-workspace-navigation.test.ts",
+        "docs/M54-EDITOR-POLISH.md",
         "docs/M2-I18N.md",
         "https://github.com/xzcode/ex-office/actions/runs/45379428809",
         "https://github.com/xzcode/ex-office/actions/runs/45380700385",

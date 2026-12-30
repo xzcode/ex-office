@@ -1,0 +1,105 @@
+{
+  "scope": "Node pipeline diagnostic; not native first-paint, IPC, frame latency, process-tree peak, or QA-05 acceptance",
+  "fixture": {
+    "rows": 10000,
+    "columns": 10,
+    "storedCells": 100000,
+    "formulas": 1000,
+    "sourceBytes": 562302,
+    "formula": "=$A$1+row in J1:J1000"
+  },
+  "runtime": {
+    "node": "v24.21.0",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) CPU E5-26xx v4",
+    "logicalCpus": 2,
+    "ramGiB": 3.569957733154297
+  },
+  "samples": [
+    {
+      "inspectMs": 6078.114922999999,
+      "cloneToRendererMs": 270.1317999999992,
+      "sessionValidationCopyMs": 852.1139569999996,
+      "workerPackMs": 162.74481500000002,
+      "workerUnpackMs": 116.33040400000027,
+      "initialCalculationMs": 374.86834699999963,
+      "totalStagesMs": 7854.304245999998,
+      "rssAfterMiB": 661.53515625
+    },
+    {
+      "inspectMs": 4165.051017,
+      "cloneToRendererMs": 309.41060599999946,
+      "sessionValidationCopyMs": 462.05563299999994,
+      "workerPackMs": 69.93556600000011,
+      "workerUnpackMs": 64.92824200000177,
+      "initialCalculationMs": 470.27771199999916,
+      "totalStagesMs": 5541.658776,
+      "rssAfterMiB": 686.71484375
+    },
+    {
+      "inspectMs": 4365.003083,
+      "cloneToRendererMs": 347.6657349999987,
+      "sessionValidationCopyMs": 443.254359999999,
+      "workerPackMs": 101.98694199999954,
+      "workerUnpackMs": 70.08864800000083,
+      "initialCalculationMs": 541.118262,
+      "totalStagesMs": 5869.117029999998,
+      "rssAfterMiB": 683.82421875
+    },
+    {
+      "inspectMs": 3985.1088469999995,
+      "cloneToRendererMs": 329.3984560000026,
+      "sessionValidationCopyMs": 444.8949189999985,
+      "workerPackMs": 89.97618599999987,
+      "workerUnpackMs": 66.2090449999996,
+      "initialCalculationMs": 490.6496700000025,
+      "totalStagesMs": 5406.237123000003,
+      "rssAfterMiB": 699.80078125
+    },
+    {
+      "inspectMs": 4332.876654999996,
+      "cloneToRendererMs": 282.13365600000543,
+      "sessionValidationCopyMs": 519.8568809999997,
+      "workerPackMs": 144.96731600000203,
+      "workerUnpackMs": 62.83458800000517,
+      "initialCalculationMs": 424.0534639999969,
+      "totalStagesMs": 5766.722560000006,
+      "rssAfterMiB": 722.1015625
+    }
+  ],
+  "summary": {
+    "inspectMs": {
+      "median": 4332.876654999996,
+      "maximum": 6078.114922999999
+    },
+    "cloneToRendererMs": {
+      "median": 309.41060599999946,
+      "maximum": 347.6657349999987
+    },
+    "sessionValidationCopyMs": {
+      "median": 462.05563299999994,
+      "maximum": 852.1139569999996
+    },
+    "workerPackMs": {
+      "median": 101.98694199999954,
+      "maximum": 162.74481500000002
+    },
+    "workerUnpackMs": {
+      "median": 66.2090449999996,
+      "maximum": 116.33040400000027
+    },
+    "initialCalculationMs": {
+      "median": 470.27771199999916,
+      "maximum": 541.118262
+    },
+    "totalStagesMs": {
+      "median": 5766.722560000006,
+      "maximum": 7854.304245999998
+    },
+    "rssAfterMiB": {
+      "median": 686.71484375,
+      "maximum": 722.1015625
+    }
+  }
+}

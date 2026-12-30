@@ -20,5 +20,5 @@ test('M54 command search prefers labels to groups and IDs, supports normalized U
  assert.equal(rankCommand(a,'missing','home',[]),-Infinity);
  assert.ok(rankCommand(a,'','home',[a.id])>rankCommand(a,'','home',[]));
  validateCatalogs();
- for(const locale of availableLocales())for(const key of ['documentSwitcher','ribbonPreviousCommands','ribbonNextCommands'] as const)assert.ok(message(locale,key).trim());
+ for(const locale of availableLocales())for(const key of ['documentSwitcher','ribbonPreviousCommands','ribbonNextCommands','sheetFormulaExpand','sheetFormulaCollapse','sheetSwitcher'] as const)assert.ok(message(locale,key).trim());
 });
