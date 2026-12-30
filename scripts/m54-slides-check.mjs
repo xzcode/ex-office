@@ -6,6 +6,46 @@ import {openSlidesPptx} from '@office-ex/ooxml';
 import {shapeText} from '@office-ex/slides';
 import {revealControl} from './ribbon-test-controls.mjs';
 
+/** Resize the real native window across the thumbnail scrollbar threshold. */
+async function verifyThumbnailLayoutStability(page,app){
+ const bounds=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getContentBounds());
+ const railStyle=await page.locator('.slides-thumbnails').getAttribute('style');
+ async function stableGeometry(){
+  const frames=await page.evaluate(async()=>{
+   const rail=document.querySelector('.slides-thumbnails'),frames=[];
+   for(let i=0;i<24;i++){
+    await new Promise(requestAnimationFrame);
+    frames.push([rail.clientWidth,rail.clientHeight,...[...rail.children].flatMap(el=>{const b=el.getBoundingClientRect();return [b.x,b.y,b.width,b.height];})]);
+   }
+   return frames.slice(-12);
+  });
+  assert.equal(new Set(frames.map(frame=>JSON.stringify(frame))).size,1,'thumbnail bounds must stay stable across frames at the scrollbar threshold');
+ }
+ try{
+  // Measure the narrow, scrollbar-present layout without replacing the
+  // production gutter rule, then resize the native window just above it.
+  const metrics=await page.evaluate(async()=>{
+   const rail=document.querySelector('.slides-thumbnails');rail.style.overflowY='scroll';
+   for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+   const first=rail.firstElementChild.getBoundingClientRect(),last=rail.lastElementChild.getBoundingClientRect(),style=getComputedStyle(rail);
+   return {height:rail.clientHeight,contentHeight:last.bottom-first.top+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)};
+  });
+  await page.locator('.slides-thumbnails').evaluate((rail,style)=>{if(style===null)rail.removeAttribute('style');else rail.setAttribute('style',style);},railStyle);
+  const height=Math.round(bounds.height+Math.ceil(metrics.contentHeight)+2-metrics.height);
+  await app.evaluate(({BrowserWindow},height)=>{const win=BrowserWindow.getAllWindows()[0];win.setContentSize(win.getContentBounds().width,height);},height);
+  await stableGeometry();
+  const second=page.locator('.slides-thumbnail').nth(1);await second.click();assert.equal(await second.getAttribute('aria-current'),'true');
+  await (await revealControl(page,'#slide-present')).click();const dialog=page.locator('dialog.slides-presentation');
+  await dialog.waitFor({state:'visible'});await dialog.press('ArrowRight');await dialog.press('Escape');await dialog.waitFor({state:'hidden'});
+  // A real click must recover after native fullscreen closes. Playwright's
+  // normal actionability check remains enabled, including geometric stability.
+  await second.click();assert.equal(await second.getAttribute('aria-current'),'true');await stableGeometry();
+ }finally{
+  await page.locator('.slides-thumbnails').evaluate((rail,style)=>{if(style===null)rail.removeAttribute('style');else rail.setAttribute('style',style);},railStyle);
+  await app.evaluate(({BrowserWindow},bounds)=>BrowserWindow.getAllWindows()[0].setContentBounds(bounds),bounds);
+ }
+}
+
 /** Actual page/shape command ownership, responsive previews and native save. */
 export async function verifyM54Slides(page,app,work,captureDir){
  const modifier=process.platform==='darwin'?'Meta':'Control';
@@ -36,7 +76,7 @@ export async function verifyM54Slides(page,app,work,captureDir){
  await thumb().press(modifier+'+d');await count(2);
  await page.locator('#slide-canvas [data-shape-id]').dblclick();await page.locator('#slide-text-editor').fill('M54 duplicate page');await page.locator('.slides-stage').focus();
  await page.waitForFunction(()=>document.querySelector('#slide-canvas')?.textContent.includes('M54 duplicate page'));
- await thumb().focus();for(let n=3;n<=8;n++){await thumb().press(modifier+'+d');await count(n);}
+ await thumb().focus();for(let n=3;n<=8;n++){await thumb().press(modifier+'+d');await count(n);if(n===3)await verifyThumbnailLayoutStability(page,app);}
  assert.equal(await page.locator('.slides-thumbnail[tabindex="0"]').count(),1,'one keyboard tab stop in the page rail');
  await thumb().press('Home');assert.equal(await thumb().getAttribute('data-slide-id'),originalId);
  await thumb().press('End');const lastId=await thumb().getAttribute('data-slide-id');

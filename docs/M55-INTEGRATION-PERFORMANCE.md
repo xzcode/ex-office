@@ -87,8 +87,10 @@ Candidate source: local `36465979b29fd92e1b592b017c6ecc989101cd4f`,
 GitHub `9caff41a158b04eeb21630e5c0d68fd088bf6266`; both have exact tree
 `e8a2800cede64ba70c2f22e54b13ac090997bd55`. Raw candidate data and executable
 hashes: `docs/benchmarks/m55-final-desktop.json`. The run completed with exit 0
-on 2026-12-30 at 17:29 Asia/Kuala_Lumpur. Subsequent changes only add measured
-evidence and handoff documentation; the measured product code remains identical.
+on 2026-12-30 at 17:29 Asia/Kuala_Lumpur. These numbers describe the first
+integration candidate, before the platform-specific thumbnail-layout correction
+below. The raw report remains tied to that exact source rather than being
+relabeled as a measurement of a later build.
 
 Both columns report median / maximum. Time values are seconds and memory
 values are MiB (2^20 bytes). RSS includes the Electron process tree.
@@ -157,14 +159,43 @@ A separate format-reader optimization needs explicit equivalence and
 malformed-input evidence. Large-workbook opening, recalculation and memory
 budgets remain open: the candidate measurements exceed their numeric targets.
 
+## Platform feedback: thumbnail scrollbar feedback
+
+The first exact-source run, GitHub Actions 52721713570, passed verify and
+the Linux extracted/installed gates. Windows extracted and installed
+acceptance also passed. macOS extracted acceptance failed at the original
+M18 first thumbnail click after a slideshow: the target was visible but
+its geometry remained unstable for the entire 30-second click timeout.
+
+The issue was reproduced in a sandboxed native Linux window by changing
+its actual content size from 880 x 575 to 880 x 666. At a rail height of
+361 CSS px, a vertical scrollbar repeatedly appeared and disappeared;
+rail client width alternated 157/142 px, thumbnail height alternated
+108.125/116.5625 px and the second thumbnail's y position alternated
+350.125/358.5625 px. Reserving a stable scrollbar gutter broke this sizing
+feedback and allowed the original unforced click after presentation exit.
+
+The correction adds a stable scrollbar gutter to the thumbnail rail. The
+new regression first failed against the old build with two alternating
+geometry states where one stable state was required. After the CSS change,
+the unmodified M18 helper and the full M54 PPT helper passed with exit 0
+and no renderer page errors, including actual native PPTX save/readback
+and reopen. The helper resizes the real native window, asserts the last
+12 sampled frames have identical geometry, then checks ordinary clicks
+before and after presentation exit. No forced clicks, relaxed timeouts
+or removed assertions are used. The first failed platform result is
+retained here; corrected-source platform acceptance is required before merge. The follow-up PPT measurement is recorded
+separately so the earlier three-editor data keeps its original provenance.
+
 ## Verification checkpoint
 
 Targeted native acceptance passed for Doc, Xls, PPT, shared narrow-window
 navigation, background completion and lifecycle cleanup. Final full local
 check passed 996/996 with no failures or skips; TypeScript, architecture and
 build passed. Unmodified M31/M32 native formula/save regression passed. The
-five-run candidate comparison is complete above. Exact-source Windows,
-macOS ARM64 and Linux package/installation CI remains pending at this
-checkpoint; its final result must be read from PR #51 before acceptance.
+five-run first-candidate comparison is complete above. The initial platform
+results and discovered macOS layout defect are recorded above. Corrected-source
+Windows, macOS ARM64 and Linux package/installation CI must pass on PR #51
+before acceptance.
 No public release is claimed here. Full reference Office, human locale
 review and physical IME/accessibility acceptance remain separate.

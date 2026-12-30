@@ -762,6 +762,9 @@ html,body{width:100%;height:100%;overflow:hidden}
 @media (max-width: 560px) { .writer-style-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* M54.4 Slides page navigation and zoom. */
+/* Keep preview width independent of scrollbar presence: a responsive preview
+ * must not alternately create and remove the rail's own vertical overflow. */
+.slides-thumbnails{scrollbar-gutter:stable}
 .slides-thumbnail{position:relative;flex-shrink:0;outline-offset:2px;transition:background-color .12s,border-color .12s}
 .slides-thumbnail .slides-thumbnail-image{max-width:none;box-sizing:content-box}
 .slides-thumbnail[data-drop=before]::before,.slides-thumbnail[data-drop=after]::after{content:"";position:absolute;inset-inline:0;height:3px;background:var(--accent);border-radius:2px;z-index:1}
