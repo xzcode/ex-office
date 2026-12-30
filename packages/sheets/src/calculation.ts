@@ -12,6 +12,8 @@ import {resolveHyperlink,type HyperlinkTarget} from './hyperlink-target.js';
 import {filterXml} from './m52-filter-xml.js';
 import {LocalCubeContext,type CubeArgument,type CubeToken,type CubeRangeReader} from './m52-cube.js';
 import {lookupLocalRtd} from './m52-rtd.js';
+import {roundDecimal} from './decimal-stability.js';
+import {findTextPosition} from './text-search.js';
 import {StableSum,StableMoments} from './numerical-stability.js';
 const cubeFunctions:ReadonlySet<string>=new Set(['CUBEMEMBER','CUBEMEMBERPROPERTY','CUBESET','CUBESETCOUNT','CUBERANKEDMEMBER','CUBEVALUE','CUBEKPIMEMBER']);
 import {getPivotData} from './m52-pivot-query.js';
@@ -294,7 +296,7 @@ function comparison(a: CalculatedValue, b: CalculatedValue): number {
  * executable regular expressions. Every backtrack is charged to the same
  * calculation budget as a cell lookup. */
 type WildToken={kind:'literal';value:string}|{kind:'star'|'any'};
-function wildcardMatcher(pattern:string,tick:()=>void,prefix=false):(text:string)=>boolean{
+function wildcardMatcher(pattern:string,tick:()=>void):(text:string)=>boolean{
   const raw=Array.from(pattern.toUpperCase()),tokens:WildToken[]=[];
   for(let i=0;i<raw.length;i++){
     tick();const c=raw[i]!;
@@ -303,7 +305,6 @@ function wildcardMatcher(pattern:string,tick:()=>void,prefix=false):(text:string
     else if(c==='?')tokens.push({kind:'any'});
     else tokens.push({kind:'literal',value:c});
   }
-  if(prefix&&tokens.at(-1)?.kind!=='star')tokens.push({kind:'star'});
   return text=>{
     const chars=Array.from(text.toUpperCase());let i=0,j=0,star=-1,resume=0;
     while(i<chars.length){
@@ -359,17 +360,7 @@ const statisticAliases:Readonly<Record<string,string>>={
   'STDEV.S':'STDEV','STDEV.P':'STDEVP','VAR.S':'VAR','VAR.P':'VARP'
 };
 function decimalRound(value: number, digits: number, mode:'nearest'|'up'|'down'='nearest'): NumberValue | ErrorValue {
-  const precision = Math.trunc(digits);
-  if (precision > 308) return num(value);
-  if (precision < -308) return mode==='up'&&value!==0?error('#NUM!'):num(0);
-  const shift = (n: number, exponent: number): number => {
-    const [base, exp = "0"] = String(n).split("e");
-    return Number(`${base}e${Number(exp) + exponent}`);
-  };
-  const shifted = shift(Math.abs(value), precision);
-  if (!Number.isFinite(shifted)) return num(value);
-  const rounded=mode==='up'?Math.ceil(shifted)||Number(value!==0):mode==='down'?Math.floor(shifted):Math.floor(shifted+0.5);
-  return num(Math.sign(value) * shift(rounded, -precision));
+  return num(roundDecimal(value,digits,mode));
 }
 function sameValue(a: CellValue | undefined, b: CellValue | undefined): boolean {
   if (a === b) return true;
@@ -1183,12 +1174,7 @@ export class WorkbookCalculator {
             const start=integer(2,1);if(typeof start!=='number')return start;
             const hay=text(1);
             if(start<1||start>hay.length+Number(!s.length))return error('#VALUE!');
-            if(name==='SEARCHB'&&/[*?~]/.test(s)){
-              const matcher=wildcardMatcher(s,tick,true);
-              for(let i=start-1;i<hay.length;i++){for(let j=i;j<hay.length;j++)tick();if(matcher(hay.slice(i)))return num(i+1);}
-              return error('#VALUE!');
-            }
-            const pos=(name==='SEARCHB'?hay.toUpperCase():hay).indexOf(name==='SEARCHB'?s.toUpperCase():s,start-1);
+            const pos=findTextPosition(s,hay,start-1,name==='SEARCHB',name==='SEARCHB',tick);
             return pos<0?error('#VALUE!'):num(pos+1);
           }
           const first=integer(1,1);if(typeof first!=='number')return first;
@@ -1862,19 +1848,8 @@ export class WorkbookCalculator {
         const start=integer(2,1);if(typeof start!=='number')return start;
         const needle=Array.from(text(0)),hay=Array.from(text(1));
         if(start<1||start>hay.length+Number(!needle.length))return error('#VALUE!');
-        // SEARCH wildcards retain explicit tilde escapes; match a substring,
-        // not a regex. Test only candidate starts within the evaluation budget.
-        if(name==='SEARCH'&&/[*?~]/.test(text(0))){
-          const matcher=wildcardMatcher(text(0),tick,true);
-          for(let i=start-1;i<hay.length;i++){for(let j=i;j<hay.length;j++)tick();if(matcher(hay.slice(i).join('')))return num(i+1);}
-          return error('#VALUE!');
-        }
-        for(let i=start-1;i<=hay.length-needle.length;i++){
-          tick();let equal=true;
-          for(let j=0;j<needle.length;j++){tick();const a=hay[i+j]!,b=needle[j]!;if((name==='FIND'?a:a.toUpperCase())!==(name==='FIND'?b:b.toUpperCase())){equal=false;break;}}
-          if(equal)return num(i+1);
-        }
-        return error('#VALUE!');
+        const pos=findTextPosition(text(0),text(1),start-1,name==='SEARCH',name==='SEARCH',tick);
+        return pos<0?error('#VALUE!'):num(pos+1);
       }
       if(['COUNTIF','COUNTIFS','SUMIF','SUMIFS','AVERAGEIF','AVERAGEIFS','MAXIFS','MINIFS'].includes(name)){
         const countOnly=name.startsWith('COUNT'),average=name.startsWith('AVERAGE'),extreme=name==='MAXIFS'||name==='MINIFS',multi=name.endsWith('IFS'),n=node.args.length;

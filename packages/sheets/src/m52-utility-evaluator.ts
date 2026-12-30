@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {StableMoments,interpolate} from './numerical-stability.js';
+import {roundDecimal} from './decimal-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {checkArraySize,type CalculationArray} from './array-values.js';
 import {numberFormatter} from './intl-cache.js';
@@ -129,8 +130,8 @@ export function splitText(source:Scalar,columns:CalculationArray|undefined,rows:
 }
 export function dollarText(value:number,places:number):Result{
  const digits=Math.trunc(places);if(digits>20||digits< -15||Math.abs(value)>=1e21)return unknown();
- const precision=Math.max(0,digits),factor=10**digits;
- const rounded=digits<0?Math.round(Math.abs(value)*factor)/factor:Math.abs(value);
+ const precision=Math.max(0,digits);
+ const rounded=digits<0?roundDecimal(Math.abs(value),digits):Math.abs(value);
  // Deterministic canonical-US text, not the UI region's currency.
  const formatted=numberFormatter('en-US',{style:'currency',currency:'USD',minimumFractionDigits:precision,maximumFractionDigits:precision}).format(rounded);
  return str(value<0&&rounded!==0?'('+formatted+')':formatted);

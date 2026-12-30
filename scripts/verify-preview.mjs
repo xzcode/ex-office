@@ -2,6 +2,7 @@ import {verifyM52LocalData} from './m52-local-data-check.mjs';
 import {verifyM53NumericalStability} from './m53-numerical-stability-check.mjs';
 import {verifyM53FinancialStability} from './m53-financial-stability-check.mjs';
 import {verifyM53StatisticalStability} from './m53-statistical-stability-check.mjs';
+import {verifyM53BoundaryCompatibility} from './m53-boundary-compatibility-check.mjs';
 import {verifyM46Print} from './m46-print-check.mjs';
 import {verifyM34DynamicArrays,verifySavedM34DynamicArrays} from './m34-dynamic-array-check.mjs';
 import {verifyM32FunctionArguments,verifySavedM32FunctionArguments} from './m32-function-arguments-check.mjs';
@@ -144,6 +145,7 @@ try{
  await verifyM53NumericalStability(page,app,work);record('M53 stable sum, large-offset variance, dependent recalc and native cache verified');
  await verifyM53FinancialStability(page,app,work);record('M53 bracketed financial rates, stable annuities, cash-flow recalc and native cache verified');
  await verifyM53StatisticalStability(page,app,work);record('M53 tail quantiles, exact binomial jumps and centered regression spill/native cache verified');
+ await verifyM53BoundaryCompatibility(page,app,work);record('M53 complete date/clock text, decimal boundaries, long wildcard search and native cache verified');
  await verifyM14Pdf(page,app,work);record('Deferred local PDF engine and isolated native export verified');
  await page.locator('#new-xlsx').click();await page.waitForSelector('#sheets-scroll [role=gridcell]');
  const sheetsPdf=join(work,'m46-native.pdf');await verifyM46Print(page,app,sheetsPdf);

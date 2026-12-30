@@ -1,3 +1,4 @@
+import {formulaDateSerial} from './formula-temporal.js';
 import {presentValue,futureValue,loanPayment,loanPeriods,loanInterest,discountedValue,solveCashflowRate} from './financial-stability.js';
 // SPDX-License-Identifier: MIT
 /** Original, deterministic M37 calculation kernels. No external office engine.
@@ -33,8 +34,7 @@ const minDate=(system:System)=>system==='1904'?0:367;
 const origin=(system:System)=>system==='1904'?Date.UTC(1904,0,1):Date.UTC(1899,11,31);
 const DAY=86400000;
 function dateInput(v:Scalar|undefined,system:System):number|ErrorValue|Unsupported{
- if(v?.kind==='string')return unsupported();
- const n=numeric(v);if(typeof n!=='number')return n;
+ const n=v?.kind==='string'?formulaDateSerial(v.value,system):numeric(v);if(typeof n!=='number')return n;
  if(n<0||n>=lastDate(system)+1)return err('#NUM!');
  const day=Math.floor(n);return day<minDate(system)?unsupported():day;
 }

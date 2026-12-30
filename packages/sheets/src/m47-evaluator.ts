@@ -1,3 +1,4 @@
+import {formulaDateSerial} from './formula-temporal.js';
 import {logRatio,discountedValue,solveCashflowRate,solveAnnuityRate,modifiedRate} from './financial-stability.js';
 // SPDX-License-Identifier: MIT
 /** Original bounded scalar, collection and rectangular database kernels.
@@ -38,7 +39,7 @@ function gather(args:readonly M47Input[],tick:Tick):number[]|Err{
  return out;
 }
 function date(v:Scalar|undefined,system:System):number|Err|Unsupported{
- if(v?.kind==='string')return unsupported();const n=numeric(v);if(typeof n!=='number')return n;
+ const n=v?.kind==='string'?formulaDateSerial(v.value,system):numeric(v);if(typeof n!=='number')return n;
  const lo=system==='1904'?0:367,hi=system==='1904'?2957003:2958465;
  return n<0||n>=hi+1?err('#NUM!'):n<lo?unsupported():Math.floor(n);
 }
