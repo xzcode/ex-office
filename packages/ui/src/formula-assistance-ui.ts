@@ -29,10 +29,11 @@ export interface FormulaArgumentSession {
  preview(request:FormulaArgumentPreviewRequest):FormulaArgumentPreview|Promise<FormulaArgumentPreview>;
  commit(source:string):boolean|Promise<boolean>;
  pickRange(callbacks:{change(reference:string):void;finish():void;cancel():void}):()=>void;
- close(committed:boolean):void;
+ close(committed:boolean,disposed?:boolean):void;
 }
+export type FormulaInputElement=HTMLInputElement|HTMLTextAreaElement;
 export interface FormulaAssistantHost{
- readonly root:HTMLElement;readonly inputs:readonly HTMLInputElement[];readonly format?:'xls'|'xlsx'|'oex';
+ readonly root:HTMLElement;readonly inputs:readonly FormulaInputElement[];readonly format?:'xls'|'xlsx'|'oex';
  t(key:MessageKey,args?:Readonly<Record<string,string|number>>):string;
  options():{mode:'canonical'|'regional';locale:string};composing():boolean;
  beginArguments():FormulaArgumentSession;
@@ -50,9 +51,9 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
  const help=element('div',undefined,'sheets-function-help');help.id='sheets-function-help';help.setAttribute('role','status');help.setAttribute('aria-live','polite');
  const keyboard=element('small',t('formulaShortcutHelp'),'sheets-function-keyboard');
  panel.append(suggestions,help,keyboard);root.append(panel);
- let active:HTMLInputElement|undefined,state:FormulaAssistance={},selected=0,suppressed='',library:HTMLDialogElement|undefined;
+ let active:FormulaInputElement|undefined,state:FormulaAssistance={},selected=0,suppressed='',library:HTMLDialogElement|undefined,disposeLibrary:(()=>void)|undefined,disposed=false;
  const allowed=(name:string)=>host.format!=='xls'||isLegacyFormulaFunction(name);
- const fingerprint=(input:HTMLInputElement)=>input.id+'\0'+input.value+'\0'+input.selectionStart+'\0'+input.selectionEnd;
+ const fingerprint=(input:FormulaInputElement)=>input.id+'\0'+input.value+'\0'+input.selectionStart+'\0'+input.selectionEnd;
  const signature=(info:FormulaFunctionInfo,name:string,argument?:number)=>{
   const line=element('code');line.dir='ltr';line.append(document.createTextNode(name+'('));
   const separator=host.options().mode==='regional'?formulaSeparators(host.options().locale).argument:',';
@@ -64,12 +65,12 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   line.append(document.createTextNode(')'));return line;
  };
  function hide(suppress=false){if(suppress&&active)suppressed=fingerprint(active);panel.hidden=true;for(const input of inputs){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}}
- function position(input:HTMLInputElement){
+ function position(input:FormulaInputElement){
   const box=input.getBoundingClientRect(),width=Math.max(240,Math.min(560,window.innerWidth-24));panel.style.width=width+'px';
   const left=Math.max(8,Math.min(box.left,window.innerWidth-width-8));panel.style.left=left+'px';panel.style.top=Math.min(window.innerHeight-40,box.bottom+3)+'px';
   const height=panel.getBoundingClientRect().height;if(box.bottom+height+12>window.innerHeight&&box.top>height+8)panel.style.top=(box.top-height-3)+'px';
  }
- function update(input:HTMLInputElement){
+ function update(input:FormulaInputElement){
   if(library||host.composing()||input.readOnly||input.hidden||!root.isConnected||document.activeElement!==input){hide();return;}
   if(suppressed===fingerprint(input)){hide();return;}
   const next=getFormulaAssistance(input.value,input.selectionStart??input.value.length,host.options());
@@ -98,12 +99,12 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   if(items.length)input.setAttribute('aria-activedescendant','sheets-function-option-'+selected);else input.removeAttribute('aria-activedescendant');
   position(input);suggestions.querySelector<HTMLElement>('[aria-selected=true]')?.scrollIntoView({block:'nearest'});
  }
- function apply(input:HTMLInputElement,edit:FormulaTextEdit){
+ function apply(input:FormulaInputElement,edit:FormulaTextEdit){
   input.focus();input.value=edit.source;input.setSelectionRange(edit.selectionStart,edit.selectionEnd);suppressed='';selected=0;
   input.dispatchEvent(new Event('input',{bubbles:true}));update(input);
  }
- function applyCompletion(input:HTMLInputElement,name:string){const edit=completeFormulaFunction(input.value,input.selectionStart??input.value.length,name,host.options());if(edit)apply(input,edit);}
- function keydown(input:HTMLInputElement,event:KeyboardEvent):boolean{
+ function applyCompletion(input:FormulaInputElement,name:string){const edit=completeFormulaFunction(input.value,input.selectionStart??input.value.length,name,host.options());if(edit)apply(input,edit);}
+ function keydown(input:FormulaInputElement,event:KeyboardEvent):boolean{
   if(event.isComposing||host.composing()||input.readOnly)return false;
   if(event.key==='F3'&&event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey){event.preventDefault();event.stopPropagation();openLibrary(input);return true;}
   const toggle=event.key==='F4'&&!event.altKey&&!event.ctrlKey&&!event.metaKey||event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='t';
@@ -118,8 +119,8 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   }
   return false;
  }
- function openLibrary(input:HTMLInputElement){
-  if(library||host.composing()||input.readOnly)return;
+ function openLibrary(input:FormulaInputElement){
+  if(disposed||library||host.composing()||input.readOnly)return;
   active=input;hide();const source=input.value,start=input.selectionStart??source.length,end=input.selectionEnd??start;
   const session=host.beginArguments(),dialog=element('dialog',undefined,'sheets-function-dialog');dialog.id='sheets-function-dialog';library=dialog;
   type Frame={draft:FunctionArgumentDraft;parentArgument?:number};
@@ -127,11 +128,12 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   const current=()=>frames.at(-1)!;
   const updateValue=(index:number,value:string)=>{const frame=current(),values=[...frame.draft.values],supplied=[...frame.draft.supplied];values[index]=value;supplied[index]=value.trim()!=='';frame.draft={...frame.draft,values,supplied};};
   const stopPreview=()=>{previewId++;if(previewTimer!==undefined){clearTimeout(previewTimer);previewTimer=undefined;}};
-  function finish(committed=false){
+  function finish(committed=false,disposing=false){
    if(ended)return;ended=true;stopPreview();rangeStop?.();rangeStop=undefined;picker?.remove();picker=undefined;
-   dialog.close();dialog.remove();library=undefined;session.close(committed);
-   if(!committed&&input.isConnected){input.focus({preventScroll:true});input.setSelectionRange(start,end);hide(true);}
+   dialog.close();dialog.remove();library=undefined;disposeLibrary=undefined;session.close(committed,disposing);
+   if(!committed&&!disposing&&input.isConnected){input.focus({preventScroll:true});input.setSelectionRange(start,end);hide(true);}
   }
+  disposeLibrary=()=>finish(false,true);
   const button=(key:MessageKey,id:string,action:()=>void)=>{const b=element('button',t(key));b.type='button';b.id=id;b.onclick=()=>{if(!composing&&!host.composing()&&!committing)action();};return b;};
   function fullSource(localSource:string):string{
    let result=localSource;
@@ -291,9 +293,9 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-haspopup','listbox');input.setAttribute('aria-controls',suggestions.id);input.setAttribute('aria-expanded','false');
   input.addEventListener('input',()=>{suppressed='';selected=0;update(input);});
   input.addEventListener('click',()=>update(input));input.addEventListener('focus',()=>update(input));input.addEventListener('select',()=>update(input));
-  input.addEventListener('keyup',event=>{if(!['Escape','Tab','Enter','ArrowUp','ArrowDown'].includes(event.key))update(input);});
+  input.addEventListener('keyup',event=>{if(event instanceof KeyboardEvent&&!['Escape','Tab','Enter','ArrowUp','ArrowDown'].includes(event.key))update(input);});
   input.addEventListener('compositionstart',()=>hide());input.addEventListener('compositionend',()=>queueMicrotask(()=>update(input)));
-  input.addEventListener('blur',event=>{if(event.relatedTarget instanceof Node&&panel.contains(event.relatedTarget))return;hide();});
+  input.addEventListener('blur',event=>{if(event instanceof FocusEvent&&event.relatedTarget instanceof Node&&panel.contains(event.relatedTarget))return;hide();});
  }
  // A delayed grid scroll or scrolling the assistance list must not
  // dismiss a still-focused formula draft. Reposition without rebuilding
@@ -304,5 +306,5 @@ export function installFormulaAssistance(host:FormulaAssistantHost){
   if(active?.isConnected&&document.activeElement===active&&!host.composing())position(active);
   else hide();
  },true);
- return{keydown,update,hide,openLibrary};
+ return{keydown,update,hide,openLibrary,dispose(){if(disposed)return;disposed=true;disposeLibrary?.();hide();active=undefined;panel.remove();}};
 }

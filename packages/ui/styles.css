@@ -652,3 +652,126 @@ body{-webkit-user-select:none;user-select:none}
 .sheet-print-dialog label[hidden]{display:none}
 
 .sheets-cell.sheet-formula-link{color:var(--accent,#2463b5);text-decoration:underline;cursor:pointer;}
+
+/* M54 shared workbench: a fixed viewport, live ribbon paging and document
+ * navigation. The document canvas/grid owns scrolling, not the OS shell. */
+html,body{width:100%;height:100%;overflow:hidden}
+#app{height:100%;min-width:0;min-height:0;overflow:hidden}
+#app>main{overflow:hidden}
+#content.office-document-content{min-width:0;min-height:0;overflow:hidden}
+.office-document-content .writer-workspace,.office-document-content .writer-native-workspace,.office-document-content .writer-page-workbench{min-width:0;min-height:0;overflow:hidden}
+.office-document-content .writer-page-workbench .writer-native-viewport{min-width:0}
+.office-document-content .writer-pagebar{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.office-document-content .writer-pagebar::-webkit-scrollbar{display:none}
+.office-document-content>.document-header{min-height:34px}
+.office-document-content>.document-header #draft-title{min-width:0;flex:1}
+.office-document-content[data-editor=writer]{--accent:#3265da;--accent-soft:#eaf0ff}
+.office-document-content[data-editor=sheets]{--accent:#168448;--accent-soft:#e5f4eb}
+.office-document-content[data-editor=slides]{--accent:#c25631;--accent-soft:#fff0e9}
+:root[data-theme=dark] .office-document-content[data-editor=writer]{--accent:#8eaeff;--accent-soft:#293a5b}
+:root[data-theme=dark] .office-document-content[data-editor=sheets]{--accent:#a5e5bb;--accent-soft:#294638}
+:root[data-theme=dark] .office-document-content[data-editor=slides]{--accent:#ffbd9e;--accent-soft:#4b3026}
+.office-ribbon-panels{display:flex;align-items:stretch;min-width:0}
+.office-ribbon-viewport{flex:1;min-width:0}
+.office-ribbon-panel{height:96px;scrollbar-width:none;scroll-behavior:auto}
+.office-ribbon-panel::-webkit-scrollbar{display:none}
+.office-ribbon-scroll{width:30px;min-width:30px;flex:0 0 30px;align-self:stretch;display:grid;place-items:center;padding:0;border:0;border-radius:0;background:var(--sidebar);color:var(--accent);border-inline-end:1px solid var(--line)}
+.office-ribbon-scroll:last-child{border-inline-end:0;border-inline-start:1px solid var(--line)}
+.office-ribbon-scroll:disabled{opacity:1;color:var(--muted);cursor:default}
+.office-ribbon-scroll:not(:disabled):hover{background:var(--accent-soft);color:var(--accent)}
+.office-ribbon-scroll .office-icon{width:19px;height:19px}
+.office-ribbon-group-title{padding-inline:3px}
+.office-command-search{display:flex;align-items:center;gap:6px;min-width:32px;background:var(--sidebar);color:var(--muted)}
+.office-command-search .office-icon{width:16px;height:16px;flex:0 0 16px}
+.office-command-search-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.office-command-dialog{box-shadow:0 16px 48px #0003}
+.office-command-result[aria-selected=true]{background:var(--accent-soft);border-color:var(--accent)}
+#office-titlebar .tablist{scrollbar-width:none}
+#office-titlebar .tablist::-webkit-scrollbar{display:none}
+#office-titlebar .tab{flex:0 0 auto;min-width:128px;max-width:208px;gap:6px;position:relative;border-radius:6px;background:transparent}
+#office-titlebar .tab:hover{background:var(--accent-soft)}
+#office-titlebar .tab[aria-selected=true]{background:var(--surface);border-color:var(--line)}
+#office-titlebar .tab[aria-selected=true]::after{content:'';height:2px;position:absolute;inset-inline:9px;inset-block-end:-1px;border-radius:2px;background:var(--tab-accent,var(--accent))}
+#office-titlebar .tab[data-editor-kind=writer]{--tab-accent:#3265da}
+#office-titlebar .tab[data-editor-kind=sheets]{--tab-accent:#168448}
+#office-titlebar .tab[data-editor-kind=slides]{--tab-accent:#c25631}
+#office-titlebar .tab-title{min-width:0;flex:1}
+#office-titlebar .tab-close{flex:0 0 auto;height:22px;min-width:22px;padding:0 3px;border-radius:4px}
+#office-titlebar .tab-close:hover{background:var(--accent-soft);color:var(--text)}
+#office-titlebar .document-switcher{display:flex;align-items:center;justify-content:center;gap:2px;padding:4px 6px;height:30px;min-width:35px;flex:none;font-size:11px;font-variant-numeric:tabular-nums;border-radius:5px;color:var(--muted)}
+#office-titlebar .document-switcher .office-icon{width:14px;height:14px;flex-basis:14px}
+.document-switcher-list{display:flex;flex-direction:column;gap:4px;max-height:min(420px,60vh);overflow:auto;margin:12px 0}
+.document-switcher-row{display:flex;align-items:center;width:100%;gap:9px;text-align:start;padding:8px 10px;border-color:transparent;background:var(--surface);min-width:0}
+.document-switcher-row[aria-current=true]{background:var(--accent-soft);border-color:var(--accent)}
+.document-switcher-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.document-switcher-kind{font-size:11px;color:var(--muted);flex:none}
+@media(max-width:1100px){
+ #app.office-editor-shell #office-titlebar{gap:5px;padding-inline-end:8px}
+ #app.office-editor-shell #office-titlebar .tablist{flex:1 1 0;max-width:none}
+ #app.office-editor-shell #office-titlebar .titlebar-drag-space{flex:0 0 18px;min-width:18px}
+ #app.office-editor-shell #office-titlebar .brand>span{display:inline;font-size:13px}
+ #app.office-editor-shell #office-titlebar .brand{gap:4px}
+ #app.office-editor-shell #office-titlebar .toolbar-actions #save-as{width:30px;padding:0!important}
+ #app.office-editor-shell #office-titlebar .toolbar-actions #save-as .office-command-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .office-ribbon-tab{padding-inline:13px}
+ .office-ribbon-group{padding-inline:9px}
+ .office-ribbon-row button{padding-inline:5px}
+}
+@media(max-width:960px){
+ .office-command-search{padding-inline:7px;margin-inline:4px;max-width:34px}
+ .office-command-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .office-ribbon-collapse{margin-inline-end:4px}
+ .office-document-content>.document-header{gap:5px;padding-inline:7px}
+ .office-document-content>.document-header .status-chip{max-width:76px}
+}
+
+/* M54.3 worksheet navigation and expanded draft editing. */
+.sheets-workspace .sheets-formula-bar{align-items:flex-start;gap:4px}
+.sheets-workspace .sheets-formula-bar #sheets-formula{display:block;box-sizing:border-box;min-width:0;min-height:29px;height:29px;padding:5px 8px;font-size:13px;line-height:18px;border:1px solid var(--line);border-radius:4px;resize:none;background:var(--surface);color:var(--text);overflow:auto}
+.sheets-workspace .sheets-formula-bar.expanded #sheets-formula{height:92px}
+.sheets-workspace .sheets-formula-bar.editing #sheets-formula{border-color:var(--accent)}
+.sheets-workspace .sheets-formula-action,.sheets-workspace .sheets-fx{flex:none;min-width:28px;width:28px;height:29px;padding:2px 4px;border-color:transparent;border-radius:4px;font-size:17px;line-height:22px;background:transparent;box-shadow:none}
+.sheets-workspace .sheets-formula-action:disabled{opacity:.36}
+.sheets-workspace .sheets-formula-action:not(:disabled):hover,.sheets-workspace .sheets-fx:not(:disabled):hover{background:var(--accent-soft);color:var(--accent)}
+.sheets-workspace .sheets-bottom{gap:5px;min-width:0}
+.sheets-workspace .sheet-tabs{flex:1;min-width:0;scrollbar-width:thin}
+.sheets-workspace .sheet-tabs button{flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.sheets-workspace .sheet-switcher{flex:none;width:126px;min-width:70px;max-width:25%;height:28px;padding:3px 5px;border-color:transparent;background:var(--surface);font-size:12px}
+.sheets-workspace #sheet-add{flex:none;min-width:30px;height:29px;border:0;background:transparent;box-shadow:none;padding:3px 6px}
+@media(max-width:960px){.sheets-workspace .sheets-formula-bar #sheets-address{width:82px}.sheets-workspace .sheet-switcher{width:100px}}
+
+/* M54 EX Doc: live named-style previews and keyboard navigation. */
+.writer-style-launch > button { display: flex; align-items: center; gap: 12px; inline-size: 240px; block-size: 34px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); text-align: start; }
+.writer-style-launch .writer-style-gallery-preview { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writer-style-launch small { flex: none; color: var(--muted); font-size: 10px; }
+.writer-style-gallery-dialog { inline-size: min(660px, calc(100vw - 48px)); max-block-size: calc(100vh - 48px); overflow: auto; }
+.writer-style-gallery-dialog h2 { margin-block: 0 14px; }
+.writer-style-gallery-dialog > input[type=search] { inline-size: 100%; box-sizing: border-box; margin-block-end: 14px; }
+.writer-style-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-block-size: 360px; overflow: auto; padding: 3px; }
+.writer-style-gallery-item { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-block-size: 84px; min-inline-size: 0; padding: 14px 12px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; text-align: start; }
+.writer-style-gallery-item[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.writer-style-gallery-item .writer-style-gallery-preview { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.5; }
+.writer-style-gallery-item small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; margin-block-start: 6px; }
+.writer-style-gallery-reset { display: flex; align-items: center; gap: 8px; margin-block: 16px; }
+.writer-style-gallery-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.writer-style-gallery-count { margin-inline-end: auto; color: var(--muted); }
+.writer-navigation-tabs { display: flex; gap: 4px; margin-block-start: 6px; }
+.writer-navigation-tabs button { flex: 1; min-inline-size: 0; padding: 5px 3px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.writer-navigation-tabs button[aria-selected=true] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.writer-page-thumb:focus-visible, .writer-outline-item:focus-visible, .writer-style-gallery-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .writer-style-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* M54.4 Slides page navigation and zoom. */
+/* Keep preview width independent of scrollbar presence: a responsive preview
+ * must not alternately create and remove the rail's own vertical overflow. */
+.slides-thumbnails{scrollbar-gutter:stable}
+.slides-thumbnail{position:relative;flex-shrink:0;outline-offset:2px;transition:background-color .12s,border-color .12s}
+.slides-thumbnail .slides-thumbnail-image{max-width:none;box-sizing:content-box}
+.slides-thumbnail[data-drop=before]::before,.slides-thumbnail[data-drop=after]::after{content:"";position:absolute;inset-inline:0;height:3px;background:var(--accent);border-radius:2px;z-index:1}
+.slides-thumbnail[data-drop=before]::before{top:-6px}.slides-thumbnail[data-drop=after]::after{bottom:-6px}
+.slides-bottom-zoom{flex-shrink:0;white-space:nowrap}
+#slide-zoom-range{width:100px;min-width:56px;height:20px;padding:0;border:0;accent-color:var(--accent)}
+#slide-zoom-value{min-width:42px;text-align:center;font-variant-numeric:tabular-nums;direction:ltr;font-size:11px}
+#slide-zoom-fit[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
+@media(max-width:960px){#slide-zoom-range{width:70px}.slides-bottom-zoom{gap:2px}}
+@media(prefers-reduced-motion:reduce){.slides-thumbnail{transition:none}}

@@ -119,12 +119,12 @@ test('M31 month arithmetic clamps Gregorian month ends and truncates month offse
   assert.deepEqual(run('EOMONTH',[n(0),n(-1)]),err('#NUM!'));
 });
 
-test('M31 date-text parsing remains explicitly unsupported without a calculation locale',()=>{
+test('M31 ambiguous date text stays unsupported; explicit complete dates and clocks are admitted',()=>{
   for(const name of ['YEAR','MONTH','DAY','HOUR','MINUTE','SECOND','WEEKDAY'])assert.deepEqual(run(name,[s('03/04/2024')]),{kind:'unsupported'});
   for(const name of ['EDATE','EOMONTH'])assert.deepEqual(run(name,[s('01/02/2024'),n(1)]),{kind:'unsupported'});
   assert.deepEqual(run('DAYS',[s('60'),n(1)]),{kind:'unsupported'});
-  assert.deepEqual(run('DAYS',[s('1-MAR-2024'),s('29-FEB-2024')]),{kind:'unsupported'});
-  assert.deepEqual(run('HOUR',[s('12:30 PM')]),{kind:'unsupported'});
+  assert.deepEqual(run('DAYS',[s('1-MAR-2024'),s('29-FEB-2024')]),n(1));
+  assert.deepEqual(run('HOUR',[s('12:30 PM')]),n(12));
 });
 
 test('M31 date functions validate arity and the date-base range; unknown dispatch stays open',()=>{

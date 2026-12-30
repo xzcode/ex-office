@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** SHT-03: scalar date/time functions, independent of locale and host timezone.
- * Date-text parsing is deliberately deferred until a calculation locale is
- * available. Keep an unsupported result rather than manufacturing a date.
+ * Explicit complete date/clock text is supported independently of locale.
+ * Ambiguous regional text remains unsupported rather than guessed.
  * Normative behavior: Microsoft DATE/TIME/DAYS/WEEKDAY/EDATE/EOMONTH help;
  * MS-XLS 2.5.65 DateAsNum; MS-OI29500 2.1.1054 TIME.
  */
 import type { CellValue } from '@office-ex/core';
+import {formulaDateSerial} from './formula-temporal.js';
 
 type Scalar = Exclude<CellValue, {kind:'formula'}>;
 type ErrorValue = Extract<Scalar, {kind:'error'}>;
@@ -24,18 +25,18 @@ const monthStarts = [0,31,59,90,120,151,181,212,243,273,304,334];
 const monthLengths = [31,28,31,30,31,30,31,31,30,31,30,31];
 const isLeapYear = (year:number):boolean => year%4===0&&(year%100!==0||year%400===0);
 
-function coerce(value:Scalar,dateText=false):Coerced {
+function coerce(value:Scalar,system:DateSystem,dateText=false,allowTime=false):Coerced {
   if(value.kind==='error')return value;
   if(value.kind==='blank')return 0;
   if(value.kind==='boolean')return value.value?1:0;
   if(value.kind==='number')return Number.isFinite(value.value)?value.value:error('#NUM!');
-  // Canonical numeric strings only. Date strings must not be guessed from the
-  // UI locale or delegated to Date.parse (which also depends on the platform).
+  // Numeric strings retain existing scalar coercion. The explicit date
+  // profile below never delegates to locale-sensitive Date.parse.
   const text=value.value.trim();
   if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(text)){
     const parsed=Number(text);return Number.isFinite(parsed)?parsed:error('#NUM!');
   }
-  return dateText&&text!==''?unsupported():error('#VALUE!');
+  return dateText?formulaDateSerial(text,system,true,allowTime):error('#VALUE!');
 }
 
 /** Gregorian day number; month is normalized before calling. Arithmetic,
@@ -81,15 +82,13 @@ export function evaluateDateFunction(name:string,args:readonly Scalar[],dateSyst
   const argumentError=args.find((value):value is ErrorValue=>value.kind==='error');
   if(argumentError)return argumentError;
 
-  // DAYS routes text through DATEVALUE, unlike numeric scalar coercion used
-  // by DATE's components. No locale-independent date-text subset is claimed.
-  if(name==='DAYS'&&args.some(value=>value.kind==='string')){
-    return args.some(value=>value.kind==='string'&&value.value.trim()==='')?error('#VALUE!'):unsupported();
-  }
+  // DAYS routes text through DATEVALUE, preserving the date-only
+  // conversion rule rather than interpreting a numeric string as a serial.
   const values:number[]=[];
   for(let index=0;index<args.length;index++){
-    const acceptsDateText=name!=='DATE'&&name!=='TIME'&&(index===0||name==='DAYS');
-    const value=coerce(args[index]!,acceptsDateText);
+    const arg=args[index]!,acceptsDateText=name!=='DATE'&&name!=='TIME'&&(index===0||name==='DAYS');
+    const value=name==='DAYS'&&arg.kind==='string'?formulaDateSerial(arg.value,dateSystem):
+      coerce(arg,dateSystem,acceptsDateText,['HOUR','MINUTE','SECOND'].includes(name));
     if(typeof value!=='number')return value;
     values.push(value);
   }

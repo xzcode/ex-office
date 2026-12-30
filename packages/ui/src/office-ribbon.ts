@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** Compact, localized ribbon presentation for existing live controls.
  * Moving nodes (not cloning them) preserves handlers, state and permissions. */
+import {nextRibbonOffset,rankCommand} from './ribbon-navigation.js';
 import type {MessageKey} from '@office-ex/i18n';
 type Translate=(key:MessageKey,args?:Readonly<Record<string,string|number>>)=>string;
-export interface RibbonState {ribbonTab?:string;ribbonCollapsed?:boolean}
+export interface RibbonState {ribbonTab?:string;ribbonCollapsed?:boolean;ribbonPositions?:Record<string,number>;ribbonRecent?:string[]}
 export interface RibbonGroup {label:MessageKey;rows:(HTMLElement|undefined)[][]}
 export interface RibbonTab {id:string;label:MessageKey;groups:RibbonGroup[]}
 const NS='http://www.w3.org/2000/svg';
@@ -15,6 +16,7 @@ const paths:Record<string,string>={
  recovery:'M4 9a8 8 0 1 1 0 6 M4 4v5h5 M12 7v5l4 2',
  info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 10v7 M12 7h.1',
  arrowNext:'M9 5l7 7-7 7',
+ search:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',
  superscript:'M3 9l9 11 M12 9L3 20 M15 4a3 3 0 0 1 6 0c0 2-3 3-6 6h6',
  subscript:'M3 4l9 11 M12 4L3 15 M15 13a3 3 0 0 1 6 0c0 2-3 3-6 6h6',
  strike:'M6 8c0-3 3-5 6-5s6 1 6 4 M6 17c0 3 3 4 6 4s6-2 6-5 M3 12h18',
@@ -120,27 +122,76 @@ export function decorateOfficeButton(button:HTMLButtonElement,name=iconName(butt
 export function ribbonNodes(root:ParentNode,...ids:string[]):(HTMLElement|undefined)[]{
  return ids.map(id=>{const e=root.querySelector<HTMLElement>('#'+id);if(!e)return;return e.matches('input,select,textarea')?(e.closest('label')??e):e;});
 }
+const ribbonDisposers=new WeakMap<HTMLElement,()=>void>();
+/** Called before replacing a workspace. Capture the last actual scroll
+ * offset and detach resize/animation resources; no retained dead editors. */
+export function disposeOfficeRibbons(container:ParentNode):void{
+ for(const ribbon of container.querySelectorAll<HTMLElement>('.office-ribbon'))ribbonDisposers.get(ribbon)?.();
+}
 export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tabs:RibbonTab[],canSwitch:()=>boolean=()=>true):HTMLElement{
  const ribbon=document.createElement('section');ribbon.className='office-ribbon';ribbon.setAttribute('aria-label',t('ribbonCommands'));
  const strip=document.createElement('div');strip.className='office-ribbon-tabs';strip.setAttribute('role','tablist');strip.setAttribute('aria-label',t('ribbonCommands'));
  const tabBar=document.createElement('div');tabBar.className='office-ribbon-tabbar';tabBar.append(strip);ribbon.append(tabBar);
  const panels=document.createElement('div');panels.className='office-ribbon-panels';ribbon.append(panels);
+ const viewport=document.createElement('div');viewport.className='office-ribbon-viewport';
+ const navigation=(id:string,key:MessageKey)=>{
+  const b=document.createElement('button');b.type='button';b.id=id;b.className='office-ribbon-scroll';b.title=t(key);b.setAttribute('aria-label',t(key));b.hidden=true;
+  b.onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault();};
+  return b;
+ };
+ const previous=navigation('ribbon-scroll-previous','ribbonPreviousCommands'),next=navigation('ribbon-scroll-next','ribbonNextCommands');
+ panels.append(previous,viewport,next);
  const buttons:HTMLButtonElement[]=[],views:HTMLElement[]=[];
+ const positions=state.ribbonPositions??=(Object.create(null) as Record<string,number>);
+ const activeView=()=>views[tabs.findIndex(tab=>tab.id===state.ribbonTab)];
+ const rtl=(el:HTMLElement)=>getComputedStyle(el).direction==='rtl';
+ const offset=(el:HTMLElement)=>Math.max(0,el.scrollLeft*(rtl(el)?-1:1));
+ const move=(el:HTMLElement,value:number)=>{el.scrollLeft=Math.max(0,value)*(rtl(el)?-1:1);};
+ let frame=0,restore=false,disposed=false;
+ function capture(){const panel=activeView();if(!restore&&panel&&!panels.hidden&&panel.clientWidth>0&&panel.dataset.ribbonPanel)positions[panel.dataset.ribbonPanel]=offset(panel);}
+ function update(){
+  frame=0;if(disposed||!ribbon.isConnected)return;
+  const panel=activeView();if(!panel||panels.hidden)return;
+  // Compare against the entire frame, not the viewport reduced by the
+  // arrows. This prevents visibility oscillation near the fit threshold.
+  const overflow=panel.scrollWidth>panels.clientWidth+1;
+  previous.hidden=next.hidden=!overflow;
+  const max=Math.max(0,panel.scrollWidth-panel.clientWidth);
+  if(restore){restore=false;move(panel,Math.min(max,positions[panel.dataset.ribbonPanel!]??0));}
+  const x=offset(panel);previous.disabled=x<=1;next.disabled=x>=max-1;
+  const backwardIcon=rtl(panel)?'rightArrow':'leftArrow',forwardIcon=rtl(panel)?'leftArrow':'rightArrow';
+  if(previous.dataset.direction!==backwardIcon){previous.dataset.direction=backwardIcon;previous.replaceChildren(officeIcon(backwardIcon));next.replaceChildren(officeIcon(forwardIcon));}
+  capture();
+ }
+ function schedule(restorePosition=false){if(disposed)return;restore=restore||restorePosition;if(!frame)frame=requestAnimationFrame(update);}
+ function page(forward:boolean){
+  if(!root.isConnected||!canSwitch()||!root.isConnected)return;
+  const panel=activeView();if(!panel||panels.hidden)return;
+  const x=offset(panel),box=panel.getBoundingClientRect(),reverse=rtl(panel);
+  const boundaries=Array.from(panel.querySelectorAll<HTMLElement>('.office-ribbon-group'),g=>{
+   const b=g.getBoundingClientRect();return x+(reverse?box.right-b.right:b.left-box.left);
+  });
+  move(panel,nextRibbonOffset(x,panel.clientWidth,panel.scrollWidth,forward,boundaries));capture();schedule();
+ }
+ previous.onclick=()=>page(false);next.onclick=()=>page(true);
+ const remember=(id:string)=>{if(!id)return;state.ribbonRecent=[id,...(state.ribbonRecent??[]).filter(x=>x!==id)].slice(0,12);};
+ panels.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button.office-command');if(b&&!b.disabled)remember(b.id);},true);
+
  const collapse=document.createElement('button');collapse.type='button';collapse.id='ribbon-collapse';collapse.className='office-ribbon-collapse';collapse.setAttribute('aria-keyshortcuts','Control+F1');
  const prefix='ribbon-'+crypto.randomUUID();panels.id=prefix+'-panels';collapse.setAttribute('aria-controls',panels.id);
  const syncCollapse=()=>{
   const collapsed=!!state.ribbonCollapsed;panels.hidden=collapsed;ribbon.classList.toggle('is-collapsed',collapsed);
   const label=t(collapsed?'ribbonExpand':'ribbonCollapse');collapse.title=label+' (Ctrl+F1)';collapse.setAttribute('aria-label',label);collapse.setAttribute('aria-expanded',String(!collapsed));
-  collapse.replaceChildren(officeIcon(collapsed?'down':'up'));
+  collapse.replaceChildren(officeIcon(collapsed?'down':'up'));if(!collapsed)schedule(true);
  };
- function toggleCollapse(){if(!root.isConnected||!canSwitch())return;state.ribbonCollapsed=!state.ribbonCollapsed;syncCollapse();}
+ function toggleCollapse(){if(!root.isConnected||!canSwitch()||!root.isConnected)return;capture();state.ribbonCollapsed=!state.ribbonCollapsed;syncCollapse();}
  collapse.onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault();};collapse.onclick=toggleCollapse;
  const select=(id:string,focus=false)=>{
-  if(!canSwitch()||!root.isConnected)return false;
-  const index=Math.max(0,tabs.findIndex(tab=>tab.id===id));state.ribbonTab=tabs[index]!.id;
+  if(!root.isConnected||!canSwitch()||!root.isConnected)return false;
+  capture();const index=Math.max(0,tabs.findIndex(tab=>tab.id===id));state.ribbonTab=tabs[index]!.id;
   buttons.forEach((b,i)=>{b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;views[i]!.hidden=i!==index;});
   if(state.ribbonCollapsed){state.ribbonCollapsed=false;syncCollapse();}
-  buttons[index]?.scrollIntoView({block:'nearest',inline:'nearest'});
+  buttons[index]?.scrollIntoView({block:'nearest',inline:'nearest'});schedule(true);
   if(focus)buttons[index]?.focus({preventScroll:true});
   return true;
  };
@@ -169,11 +220,16 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
    }
    const label=document.createElement('div');label.className='office-ribbon-group-title';label.textContent=t(spec.label);group.append(tools,label);panel.append(group);
   }
-  views.push(panel);panels.append(panel);
+  panel.addEventListener('scroll',()=>{if(panel===activeView()&&!restore){capture();schedule();}},{passive:true});
+  panel.addEventListener('wheel',event=>{
+   if(!event.shiftKey||!event.deltaY||panel.scrollWidth<=panel.clientWidth)return;
+   event.preventDefault();move(panel,offset(panel)+event.deltaY*(event.deltaMode===1?24:1));capture();schedule();
+  },{passive:false});
+  views.push(panel);viewport.append(panel);
  }
  // Search uses the actual mounted controls, never duplicate handlers or
  // synthesize hidden commands that bypass the current selection/permissions.
- const search=document.createElement('button');search.type='button';search.id='ribbon-command-search';search.className='office-command-search';search.textContent=t('ribbonCommandSearch');search.title=t('ribbonCommandSearch')+' (Alt+Q)';
+ const search=document.createElement('button');search.type='button';search.id='ribbon-command-search';search.className='office-command-search';const searchLabel=document.createElement('span');searchLabel.className='office-command-search-label';searchLabel.textContent=t('ribbonCommandSearch');search.append(officeIcon('search'),searchLabel);search.title=t('ribbonCommandSearch')+' (Alt+Q)';
  search.setAttribute('aria-keyshortcuts','Alt+Q');search.setAttribute('aria-label',t('ribbonCommandSearch'));search.onmousedown=e=>e.preventDefault();tabBar.append(search,collapse);
  const available=(e:HTMLElement,panel:HTMLElement)=>{
   if(e.matches(':disabled')||e.getAttribute('aria-disabled')==='true'||e.closest('dialog'))return false;
@@ -185,9 +241,10 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
   const dialog=document.createElement('dialog');dialog.id='ribbon-command-dialog';dialog.className='office-command-dialog';
   const title=document.createElement('h2');title.id='ribbon-command-title';title.textContent=t('ribbonCommandSearch');dialog.setAttribute('aria-labelledby',title.id);
   const input=document.createElement('input');input.type='search';input.id='ribbon-command-query';input.placeholder=t('ribbonCommandPrompt');input.setAttribute('aria-label',t('ribbonCommandPrompt'));input.autocomplete='off';
-  const list=document.createElement('div');list.className='office-command-results';list.id='ribbon-command-results';
+  const list=document.createElement('div');list.className='office-command-results';list.id='ribbon-command-results';list.setAttribute('role','listbox');list.setAttribute('aria-label',t('ribbonCommandSearch'));
+  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',list.id);input.setAttribute('aria-expanded','true');
   const close=document.createElement('button');close.type='button';close.textContent=t('close');close.onclick=()=>dialog.close();
-  type Entry={target:HTMLElement;panel:HTMLElement;tab:string;label:string;group:string;haystack:string};
+  type Entry={target:HTMLElement;panel:HTMLElement;tab:string;label:string;group:string;id:string};
   const entries:Entry[]=[];
   for(const [i,panel]of views.entries()){
    for(const target of panel.querySelectorAll<HTMLElement>('button,input:not([type=hidden]):not([type=file]),select,textarea')){
@@ -195,37 +252,44 @@ export function installRibbon(root:HTMLElement,state:RibbonState,t:Translate,tab
     const label=(target.getAttribute('aria-label')||target.title||target.closest('label')?.querySelector('span')?.textContent||target.textContent||'').trim();
     if(!label)continue;
     const group=target.closest('.office-ribbon-group')?.querySelector('.office-ribbon-group-title')?.textContent??'';
-    entries.push({target,panel,tab:tabs[i]!.id,label,group:t(tabs[i]!.label)+' · '+group,haystack:(label+' '+group+' '+t(tabs[i]!.label)+' '+target.id.replaceAll('-',' ')).normalize('NFKC').toLocaleLowerCase()});
+    entries.push({target,panel,tab:tabs[i]!.id,label,group:t(tabs[i]!.label)+' · '+group,id:target.id});
    }
   }
   let matches:Entry[]=[],active=0,activated=false;
   function execute(entry:Entry){
    if(!available(entry.target,entry.panel))return;
-   dialog.close();if(!select(entry.tab)||!entry.target.isConnected||!available(entry.target,entry.panel))return;
-   activated=true;
-   if(entry.target instanceof HTMLButtonElement)entry.target.click();
-   else{entry.target.focus();entry.target.scrollIntoView({block:'nearest',inline:'nearest'});}
+   activated=true;dialog.close();
+   if(!select(entry.tab)||!entry.target.isConnected||!available(entry.target,entry.panel)){activated=false;return;}
+   remember(entry.id);restore=false;
+   if(entry.target instanceof HTMLButtonElement){entry.target.scrollIntoView({block:'nearest',inline:'nearest'});capture();entry.target.click();}
+   else{entry.target.focus({preventScroll:true});entry.target.scrollIntoView({block:'nearest',inline:'nearest'});capture();}
+   // Selection may request a queued position restore. Command activation
+   // takes precedence over that previous position.
+   schedule();
   }
   const paint=()=>{
-   list.replaceChildren();const terms=input.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-   matches=entries.filter(e=>available(e.target,e.panel)&&terms.every(term=>e.haystack.includes(term))).slice(0,100);active=Math.max(0,Math.min(active,matches.length-1));
+   list.replaceChildren();
+   matches=entries.filter(e=>available(e.target,e.panel)).map((entry,index)=>({entry,index,score:rankCommand(entry,input.value,state.ribbonTab??'',state.ribbonRecent??[])})).filter(e=>Number.isFinite(e.score)).sort((a,b)=>b.score-a.score||a.index-b.index).slice(0,100).map(e=>e.entry);
+   active=Math.max(0,Math.min(active,matches.length-1));if(matches.length)input.setAttribute('aria-activedescendant','ribbon-command-result-'+active);else input.removeAttribute('aria-activedescendant');
    for(const [i,entry] of matches.entries()){
-    const b=document.createElement('button');b.type='button';b.className='office-command-result';b.dataset.commandTarget=entry.target.id;b.setAttribute('aria-current',String(i===active));
+    const b=document.createElement('button');b.type='button';b.className='office-command-result';b.dataset.commandTarget=entry.target.id;b.id='ribbon-command-result-'+i;b.setAttribute('role','option');b.tabIndex=-1;b.setAttribute('aria-selected',String(i===active));b.setAttribute('aria-current',String(i===active));
     const label=document.createElement('strong');label.textContent=entry.label;const group=document.createElement('small');group.textContent=entry.group;b.append(label,group);
     b.onclick=()=>execute(entry);list.append(b);
    }
    if(!matches.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=t('ribbonCommandEmpty');list.append(empty);}
   };
   input.oninput=()=>{active=0;paint();};
-  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active+=e.key==='ArrowDown'?1:-1;paint();list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});}else if(e.key==='Enter'&&matches[active]){e.preventDefault();execute(matches[active]!);}};
+  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dialog.close();return;}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active+=e.key==='ArrowDown'?1:-1;paint();list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});}else if(e.key==='Enter'&&matches[active]){e.preventDefault();execute(matches[active]!);}};
   dialog.addEventListener('close',()=>{dialog.remove();if(!activated&&search.isConnected)search.focus({preventScroll:true});},{once:true});
   dialog.append(title,input,list,close);root.append(dialog);paint();dialog.showModal();input.focus();
  }
  search.onclick=openSearch;
  root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='F1'&&!event.altKey&&!event.shiftKey&&!event.isComposing&&!root.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();toggleCollapse();return;}if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.code==='KeyQ'&&!event.isComposing&&!root.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();openSearch();}},true);
  root.prepend(ribbon);
+ const observer=new ResizeObserver(()=>schedule());observer.observe(ribbon);observer.observe(viewport);
+ ribbonDisposers.set(ribbon,()=>{capture();disposed=true;observer.disconnect();if(frame)cancelAnimationFrame(frame);ribbonDisposers.delete(ribbon);});
  const initial=tabs.some(tab=>tab.id===state.ribbonTab)?state.ribbonTab!:tabs[0]!.id;
  // Initialization does not require an active editor or flush.
- state.ribbonTab=initial;buttons.forEach((b,i)=>{const active=tabs[i]!.id===initial;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;views[i]!.hidden=!active;});syncCollapse();
+ state.ribbonTab=initial;buttons.forEach((b,i)=>{const active=tabs[i]!.id===initial;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;views[i]!.hidden=!active;});syncCollapse();schedule(true);
  return ribbon;
 }

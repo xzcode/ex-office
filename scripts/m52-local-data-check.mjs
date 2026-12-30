@@ -39,6 +39,23 @@ const publish=async value=>{const tmp=join(work,'producer-next.json');await writ
  await publish(44);
  await page.waitForFunction(()=>document.querySelector('[data-address="B1"]')?.textContent==='44',{},{timeout:15000});
  await value('B2','88');
+ // Canceling a close must retain the current document, its authorization
+ // and live polling. Use the real native confirmation route.
+ await app.evaluate(({dialog})=>{
+  globalThis.__m54ClosePromptCount=0;
+  dialog.showMessageBox=async()=>{globalThis.__m54ClosePromptCount++;return {response:2,checkboxChecked:false};};
+ });
+ await page.locator('.tab[aria-selected=true] .tab-close').click();
+ for(let i=0;i<100;i++){if(await app.evaluate(()=>globalThis.__m54ClosePromptCount===1))break;await new Promise(r=>setTimeout(r,50));}
+ assert.equal(await app.evaluate(()=>globalThis.__m54ClosePromptCount),1,'dirty RTD close must ask once');
+ await page.locator('#sheets-scroll').focus();await publish(45);
+ await page.waitForFunction(()=>document.querySelector('[data-address="B1"]')?.textContent==='45',null,{timeout:15000});
+ assert.equal(await page.locator('#sheet-rtd-toggle').getAttribute('aria-pressed'),'true');
+ await value('B2','90');
+ await publish(44);await page.locator('#sheets-scroll').focus();
+ await page.waitForFunction(()=>document.querySelector('[data-address="B1"]')?.textContent==='44',null,{timeout:15000});
+ await value('B2','88');
+ await app.evaluate(({dialog})=>{delete globalThis.__m54ClosePromptCount;dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});});
  await (await revealControl(page,'#sheet-rtd-toggle')).click();
  await page.waitForFunction(()=>document.querySelector('#sheet-rtd-toggle')?.getAttribute('aria-pressed')==='false');
  await publish(99);await new Promise(r=>setTimeout(r,2600));await value('B1','44');
@@ -54,6 +71,7 @@ const publish=async value=>{const tmp=join(work,'producer-next.json');await writ
  }catch{}await new Promise(r=>setTimeout(r,100));}
  assert.ok(saved,'Native CUBE/RTD XLSX save did not complete');
 
+ await page.waitForFunction(()=>document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent==='m52-cube-rtd.xlsx'&&!document.querySelector('#save')?.disabled);
  await page.locator('.tab[aria-selected=true] .tab-close').click();
  await page.waitForFunction(()=>!document.querySelector('.tab[aria-selected=true]'));
 }

@@ -3,27 +3,14 @@ import { assert,graphemeBoundaries } from '@office-ex/contracts';
 import type { Cell, CellValue, SheetRichRun, SheetConditionalRule, ConditionalCellStyle, DeepReadonly } from '@office-ex/core';
 import { parseFormula, serializeFormula, formulaSeparators, type ParseFormulaOptions, type FormulaError } from './formula.js';
 import { numberFormatter, dateFormatter } from './intl-cache.js';
+import {decimalTextNumber} from './decimal-stability.js';
 import {regionalNumberInput,regionalNumberSymbols,parseDateInput,parseClockInput,regionalCurrencyInput} from './regional.js';
 export {regionalCurrencyFormat,regionalNumericSource} from './regional.js';
 import type { CalculationCell, CalculatedValue } from './calculation.js';
 export interface DisplayOptions { locale?:string; dateSystem?:'1900'|'1904' }
 export interface CellInputOptions extends ParseFormulaOptions, DisplayOptions { type?:'text'|'date'|'time'|'number'; inputHint?:'date'|'time'; currency?:string }
-var dayMilliseconds = 864e5;
-function utcDate(year:number, month:number, day:number): Date {
-  const date = /* @__PURE__ */ new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(0, 0, 0, 0);
-  return date;
-}
-export function dateToSerial(year:number, month:number, day:number, dateSystem: "1900"|"1904" = "1900"):number {
-  assert([year, month, day].every(Number.isInteger) && year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= 31, "invalid", "Invalid calendar date");
-  if (dateSystem === "1900" && year === 1900 && month === 2 && day === 29) return 60;
-  const date = utcDate(year, month, day);
-  assert(date.getUTCFullYear() === year && date.getUTCMonth() + 1 === month && date.getUTCDate() === day, "invalid", "Invalid calendar date");
-  if (dateSystem === "1904") return (date.getTime() - utcDate(1904, 1, 1).getTime()) / dayMilliseconds;
-  const serial = (date.getTime() - utcDate(1899, 12, 31).getTime()) / dayMilliseconds;
-  return serial >= 60 ? serial + 1 : serial;
-}
+import {dateToSerial,dayMilliseconds,utcDate} from './calendar-serial.js';
+export {dateToSerial} from './calendar-serial.js';
 export function serialToDate(serial:number, dateSystem:"1900"|"1904" = "1900") {
   assert(Number.isFinite(serial) && serial >= 0 && serial <= (dateSystem === "1904" ? 295700399999999e-8 : 295846599999999e-8), "invalid", "Excel date is outside supported display range");
   let whole = Math.floor(serial), ms = Math.round((serial - whole) * dayMilliseconds);
@@ -47,7 +34,7 @@ function numericInput(text:string, options:CellInputOptions):{value:number;perce
     if(normalized.endsWith('%')){percent=true;normalized=normalized.slice(0,-1).trim();}
     if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized))return;
   }
-  const value=Number(normalized)/(percent?100:1);
+  const value=decimalTextNumber(normalized,percent?-2:0);
   assert(Number.isFinite(value),'invalid','Numeric input is outside binary64 range');
   return {value,percent};
 }

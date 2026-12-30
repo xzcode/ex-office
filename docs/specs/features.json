@@ -277,6 +277,15 @@
       "acceptance": "桌面主题与标签",
       "status": "implemented",
       "evidence": [
+        "scripts/m55-workspace-check.mjs",
+        "scripts/m54-slides-check.mjs",
+        "scripts/m54-sheets-check.mjs",
+        "scripts/m54-writer-check.mjs",
+        "docs/M55-INTEGRATION-PERFORMANCE.md",
+        "docs/M54-EDITOR-POLISH.md",
+        "docs/M54-SHARED-WORKBENCH.md",
+        "tests/m54-workspace-navigation.test.ts",
+        "scripts/m54-workspace-check.mjs",
         "docs/M26-M29-OFFICE-INTERACTION.md",
         "scripts/m26-m29-interaction-check.mjs",
         "docs/M25-FILL-OBJECT-VISIBILITY.md",
@@ -298,12 +307,16 @@
         "packages/ui/index.html",
         "packages/ui/styles.css",
         "packages/ui/src/renderer.ts",
+        "packages/ui/src/office-ribbon.ts",
+        "packages/ui/src/ribbon-navigation.ts",
+        "packages/i18n/src/m54-catalogs.ts",
         "packages/ui/src/font-metrics.ts",
         "apps/desktop/src/main.ts",
         "apps/desktop/src/settings.ts",
         "packages/ui/src/formula-assistance-ui.ts",
         "packages/ui/formula-assistance.css",
-        "scripts/file-associations.mjs"
+        "scripts/file-associations.mjs",
+        "packages/ui/src/workspace-lifecycle.ts"
       ],
       "m1Acceptance": {
         "status": "verified",
@@ -676,6 +689,8 @@
       "acceptance": "表格、图片及输入",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-writer-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/m26-m29-interaction.test.ts",
         "scripts/m26-m29-interaction-check.mjs",
         "scripts/m21-m24-interaction-check.mjs",
@@ -1129,6 +1144,8 @@
       "acceptance": "网格/样式/稀疏数据",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-sheets-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/sheets-commands-recovery.test.ts",
         "docs/verification/m3/browser-result.json",
         "docs/M3-RECOVERY.md",
@@ -1264,7 +1281,11 @@
         "scripts/m53-financial-stability-check.mjs",
         "docs/M53-STATISTICAL-STABILITY.md",
         "tests/m53-statistical-stability.test.ts",
-        "scripts/m53-statistical-stability-check.mjs"
+        "scripts/m53-statistical-stability-check.mjs",
+        "docs/M53-BOUNDARY-COMPATIBILITY.md",
+        "tests/m53-boundary-compatibility.test.ts",
+        "tests/m53_boundary_oracle.py",
+        "scripts/m53-boundary-compatibility-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1321,7 +1342,8 @@
         "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required.",
         "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required.",
         "M53 second candidate: bracketed log-rate IRR/RATE/XIRR, stable NPV/XNPV, limiting annuities, cumulative interest and coupon yield precision; independent Decimal and native cache evidence. Full reference Excel and exact-source platform acceptance remain required.",
-        "M53 third candidate: direct log-tail normal/beta/gamma/t/F, log-coordinate inverse, mode-centered binomial jumps with bounded exact comparison, exact sample-mean differences and centered/scaled QR prediction; independent tail references, native caches and spill evidence. Full reference Excel and exact-source platform acceptance remain required."
+        "M53 third candidate: direct log-tail normal/beta/gamma/t/F, log-coordinate inverse, mode-centered binomial jumps with bounded exact comparison, exact sample-mean differences and centered/scaled QR prediction; independent tail references, native caches and spill evidence. Full reference Excel and exact-source platform acceptance remain required.",
+        "M53 fourth candidate: explicit complete date/clock coercion, shortest-decimal rounding and percent scaling, charged bounded code-point search; independent Decimal/datetime/wildcard oracle and native caches. Calculation locale, broader Excel date/collation semantics and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1448,7 +1470,11 @@
         "scripts/m53-financial-stability-check.mjs",
         "docs/M53-STATISTICAL-STABILITY.md",
         "tests/m53-statistical-stability.test.ts",
-        "scripts/m53-statistical-stability-check.mjs"
+        "scripts/m53-statistical-stability-check.mjs",
+        "docs/M53-BOUNDARY-COMPATIBILITY.md",
+        "tests/m53-boundary-compatibility.test.ts",
+        "tests/m53_boundary_oracle.py",
+        "scripts/m53-boundary-compatibility-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1498,7 +1524,8 @@
         "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required.",
         "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required.",
         "M53 second candidate: bracketed log-rate IRR/RATE/XIRR, stable NPV/XNPV, limiting annuities, cumulative interest and coupon yield precision; independent Decimal and native cache evidence. Full reference Excel and exact-source platform acceptance remain required.",
-        "M53 third candidate: direct log-tail normal/beta/gamma/t/F, log-coordinate inverse, mode-centered binomial jumps with bounded exact comparison, exact sample-mean differences and centered/scaled QR prediction; independent tail references, native caches and spill evidence. Full reference Excel and exact-source platform acceptance remain required."
+        "M53 third candidate: direct log-tail normal/beta/gamma/t/F, log-coordinate inverse, mode-centered binomial jumps with bounded exact comparison, exact sample-mean differences and centered/scaled QR prediction; independent tail references, native caches and spill evidence. Full reference Excel and exact-source platform acceptance remain required.",
+        "M53 fourth candidate: explicit complete date/clock coercion, shortest-decimal rounding and percent scaling, charged bounded code-point search; independent Decimal/datetime/wildcard oracle and native caches. Calculation locale, broader Excel date/collation semantics and exact-source platform acceptance remain open."
       ]
     },
     {
@@ -1638,6 +1665,8 @@
       "acceptance": "幻灯片场景和编辑",
       "status": "implemented",
       "evidence": [
+        "scripts/m54-slides-check.mjs",
+        "docs/M54-EDITOR-POLISH.md",
         "tests/m26-m29-interaction.test.ts",
         "tests/m25-fill-visibility.test.ts",
         "tests/m21-m24-interaction.test.ts",
@@ -1795,11 +1824,20 @@
       "acceptance": "性能",
       "status": "planned",
       "evidence": [
+        "docs/benchmarks/m55-slides-layout-fixed.json",
+        "docs/benchmarks/m55-final-desktop.json",
+        "scripts/benchmark-m55-pipeline.mjs",
+        "scripts/benchmark-m14-desktop.mjs",
+        "docs/benchmarks/m55-workspace-lifecycle.json",
+        "docs/benchmarks/m55-sheets-pipeline.json",
+        "docs/benchmarks/m55-baseline-desktop.json",
+        "docs/M55-INTEGRATION-PERFORMANCE.md",
         "docs/verification/m5/sheets-scroll-before.json",
         "docs/verification/m5/sheets-scroll-viewport.json"
       ],
       "remainingScope": [
-        "Final M5 same-host 100k headless scroll-frame p95 50 ms exceeds <=33 ms; complete cold-open and RSS budget remains open."
+        "Final M5 same-host 100k headless scroll-frame p95 50 ms exceeds <=33 ms; complete cold-open and RSS budget remains open.",
+        "M55 completed five native cold/warm runs for baseline and first candidate, then five further PPT runs after the scrollbar-layout correction, on a 3.57 GiB Xeon Linux host. Initial-candidate 100k Xls open median 7.06 s, 1,000-dependent UI update 427 ms and sampled single-document RSS 963 MiB exceed the original numeric goals; Doc first-open median is 3.24 s. Corrected PPT first-open median/max 2.73/2.89 s is recorded separately with its exact source. QA-05 remains open, including formal memory, physical interaction and reference-machine acceptance. See full metrics, regressions and measurement scope in M55-INTEGRATION-PERFORMANCE.md. No historical target or acceptance is relaxed."
       ]
     },
     {
@@ -1874,6 +1912,8 @@
       "acceptance": "公共消息键/语言包、系统识别、热切换、迁移与离线安全",
       "status": "implemented",
       "evidence": [
+        "tests/m54-workspace-navigation.test.ts",
+        "docs/M54-EDITOR-POLISH.md",
         "docs/M2-I18N.md",
         "https://github.com/xzcode/ex-office/actions/runs/45379428809",
         "https://github.com/xzcode/ex-office/actions/runs/45380700385",

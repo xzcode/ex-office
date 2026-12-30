@@ -8,15 +8,17 @@ import { createPdfViewState, pdfWorkspace, disposePdfViewState, type PdfViewStat
 import type { Inspection } from '@office-ex/format-service';
 import type { DesktopBridge, OpenFileResult, PublicSettings, RecoveryItem, MenuAction } from './desktop-api.js';
 import { availableLocales, TARGET_LOCALES, REGIONAL_LOCALES, resolveLocale, resolveRegion, localeDirection, localeLabel, isMessageKey, message as translate, diagnosticKey, errorKey, formatNumber, formatDate, type MessageKey } from '@office-ex/i18n';
-import {decorateOfficeButton,officeIcon} from './office-ribbon.js';
+import {decorateOfficeButton,officeIcon,disposeOfficeRibbons} from './office-ribbon.js';
 import {CompatibilitySession,compatibilityWorkspace} from './compatibility-workspace.js';
 import {xlsxValueView,type XlsxPreviewState} from './xlsx-value-preview.js';
+import {disposeWorkspaceResources,registerWorkspaceCleanup} from './workspace-lifecycle.js';
 
 type WorkerType='inspect'|'serialize'|'recover'|'image'|'convert-doc'|'convert-docx'|'convert-xls'|'convert-xlsx'|'convert-ppt'|'convert-pptx';
 interface Tab {rtd?:RtdAttachment;rtdConnecting?:boolean;id:string;name:string;token?:string;session?:DocumentSession;recoveryCopy?:true;sourceOverlay?:true;originalName?:string;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
 const $=<T extends HTMLElement>(selector:string):T=>document.querySelector<T>(selector)!;
 const bridge:DesktopBridge=window.office;
 const tabs=new Map<string,Tab>();
+const closingTabs=new Set<string>();
 const tasks=new Map<string,{worker:Worker;reject:(error:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
 let windowRole:'home'|'document'='home';
 let applicationKind:DocumentKind|undefined;
@@ -138,16 +140,91 @@ function showHome(section:HomeSection):void{
  if(windowRole==='document'){run(async()=>{if(composing||!flushInputs())return;unwrap(await bridge.showHome());});return;}
  if(composing){notify('finishComposition');return;}if(!flushInputs())return;releaseSheetCalculation();active=null;homeSection=section;render();
 }
-function chrome():void{
-  const list=$('#tablist');list.replaceChildren();
-  for(const tab of tabs.values()){
-    const element=document.createElement('div');element.className='tab';element.setAttribute('role','tab');element.setAttribute('aria-selected',String(tab.id===active));element.tabIndex=0;
-    const title=displayTitle(tab);
-    const kind=editorKind(tab);if(kind){element.dataset.editorKind=kind;element.append(moduleMark(kind,true));element.title=officeEditorName(kind)+' · '+title;}
-    element.append(text('span',`${(tab.session?.dirty??tab.compatibility?.dirty)?'• ':''}${title}`,'tab-title'));
-    element.onclick=()=>{if(composing){notify('finishComposition');return;}if(!flushInputs())return;releaseSheetCalculation();active=tab.id;render();};element.onkeydown=e=>{if(composing){notify('finishComposition');return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!flushInputs())return;releaseSheetCalculation();active=tab.id;render();}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if(!flushInputs())return;releaseSheetCalculation();const ids=[...tabs.keys()],i=ids.indexOf(tab.id);active=ids[(i+((e.key==='ArrowRight')===(localeDirection(uiLocale())==='ltr')?1:ids.length-1))%ids.length]!;render();const selected=document.querySelector<HTMLElement>('.tab[aria-selected=true]');selected?.focus();}};
-    const close=button('×',()=>run(async()=>{await closeTab(tab.id);}),'tab-close');close.setAttribute('aria-label',`${t('close')} ${title}`);close.onclick=e=>{e.stopPropagation();run(async()=>{await closeTab(tab.id);});};element.append(close);list.append(element);
+type DocumentTabView={element:HTMLElement;title:HTMLElement;close:HTMLButtonElement;kind?:DocumentKind};
+const tabViews=new Map<string,DocumentTabView>();
+const switcher=$<HTMLButtonElement>('#document-switcher');
+let lastChromeActive:string|null=null;
+function activateTab(id:string,focus=false):boolean{
+ if(!tabs.has(id)||closingTabs.has(id))return false;
+ // Re-clicking the selected document must not destroy an editor or its
+ // caret, live formula input, open panel, or pending calculation.
+ if(active!==id){
+  if(composing){notify('finishComposition');return false;}if(!flushInputs())return false;
+  if(!tabs.has(id)||closingTabs.has(id))return false;
+  releaseSheetCalculation();active=id;render();
+ }
+ if(focus)tabViews.get(id)?.element.focus({preventScroll:true});
+ return true;
+}
+function ensureTabVisible(element:HTMLElement):void{
+ const list=$('#tablist'),rect=element.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+ if(rect.left<bounds.left)list.scrollLeft+=rect.left-bounds.left-3;
+ else if(rect.right>bounds.right)list.scrollLeft+=rect.right-bounds.right+3;
+}
+function updateDocumentTabs():void{
+ const list=$('#tablist');
+ for(const [id,view]of tabViews)if(!tabs.has(id)){view.element.remove();tabViews.delete(id);}
+ for(const tab of tabs.values()){
+  let view=tabViews.get(tab.id);
+  const kind=editorKind(tab),title=displayTitle(tab),dirty=tab.session?.dirty??tab.compatibility?.dirty??false;
+  if(!view){
+   const element=document.createElement('div');element.className='tab';element.id='document-tab-'+tab.id;element.dataset.tabId=tab.id;element.setAttribute('role','tab');element.setAttribute('aria-controls','content');
+   const label=text('span','','tab-title'),close=button('×',()=>{},'tab-close');close.tabIndex=-1;close.onclick=e=>{e.stopPropagation();run(async()=>{await closeTab(tab.id);});};
+   element.append(label,close);element.onclick=()=>{activateTab(tab.id);};
+   element.onkeydown=e=>{
+    if(e.target!==element||e.isComposing)return;
+    if(e.key==='Delete'){e.preventDefault();run(async()=>{if(await closeTab(tab.id)){const selected=active&&tabViews.get(active);if(selected)selected.element.focus({preventScroll:true});else $('#home').focus({preventScroll:true});}});return;}
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();activateTab(tab.id,true);return;}
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();const ids=[...tabs.keys()],i=ids.indexOf(tab.id),forward=(e.key==='ArrowRight')===(localeDirection(uiLocale())==='ltr');
+    const next=e.key==='Home'?ids[0]:e.key==='End'?ids.at(-1):ids[(i+(forward?1:ids.length-1))%ids.length];
+    if(next)activateTab(next,true);
+   };
+   view={element,title:label,close};tabViews.set(tab.id,view);list.append(element);
   }
+  if(view.kind!==kind){
+   view.element.querySelector('.home-module-mark')?.remove();
+   if(kind){view.element.dataset.editorKind=kind;view.element.prepend(moduleMark(kind,true));}else delete view.element.dataset.editorKind;
+   view.kind=kind;
+  }
+  const selected=tab.id===active;
+  view.element.setAttribute('aria-busy',String(tab.busy||isSaving(tab.session)||!!tab.compatibility?.saving));
+  view.element.setAttribute('aria-selected',String(selected));view.element.tabIndex=selected||active===null&&tabs.keys().next().value===tab.id?0:-1;
+  view.element.title=(kind?officeEditorName(kind)+' · ':'')+title;
+  const label=(dirty?'• ':'')+title;
+  if(view.title.textContent!==label)view.title.textContent=label;
+  view.close.setAttribute('aria-label',t('close')+' '+title);view.close.title=t('close')+' '+title;
+ }
+ switcher.hidden=tabs.size<2;switcher.title=t('documentSwitcher');switcher.setAttribute('aria-label',t('documentSwitcher')+' ('+tabs.size+')');
+ switcher.querySelector<HTMLElement>('.document-switcher-count')!.textContent=number(tabs.size);
+ const content=$('#content');
+ if(active&&tabs.has(active)){content.setAttribute('role','tabpanel');content.setAttribute('aria-labelledby','document-tab-'+active);}
+ else{content.removeAttribute('role');content.removeAttribute('aria-labelledby');}
+ if(lastChromeActive!==active){lastChromeActive=active;const selected=active&&tabViews.get(active);if(selected)requestAnimationFrame(()=>{if(selected.element.isConnected&&selected.element.getAttribute('aria-selected')==='true')ensureTabVisible(selected.element);});}
+}
+switcher.append(officeIcon('chevron'),text('span','','document-switcher-count'));
+switcher.onclick=()=>{
+ if(composing||document.querySelector('dialog[open]')||!flushInputs()||tabs.size<2)return;
+ const dialog=document.createElement('dialog');dialog.id='document-switcher-dialog';dialog.className='office-command-dialog document-switcher-dialog';
+ const heading=text('h2',t('documentSwitcher'));heading.id='document-switcher-heading';dialog.setAttribute('aria-labelledby',heading.id);
+ const list=text('div','','document-switcher-list');list.setAttribute('role','list');
+ let activated=false;
+ const items:HTMLButtonElement[]=[];
+ for(const tab of tabs.values()){
+  const kind=editorKind(tab),title=displayTitle(tab),dirty=tab.session?.dirty??tab.compatibility?.dirty??false;
+  const row=button('',()=>{if(!tabs.has(tab.id)||closingTabs.has(tab.id))return;activated=true;dialog.close();if(!activateTab(tab.id,true))activated=false;},'document-switcher-row');
+  row.dataset.tabId=tab.id;row.setAttribute('aria-current',tab.id===active?'true':'false');row.title=title;row.disabled=closingTabs.has(tab.id);
+  row.append(moduleMark(kind??'file',true),text('span',(dirty?'• ':'')+title,'document-switcher-name'),text('small',kind?officeEditorName(kind):'', 'document-switcher-kind'));
+  const item=text('div','');item.setAttribute('role','listitem');item.append(row);list.append(item);items.push(row);
+ }
+ list.onkeydown=e=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||e.isComposing)return;e.preventDefault();const enabled=items.filter(item=>!item.disabled),i=enabled.indexOf(document.activeElement as HTMLButtonElement);const target=e.key==='Home'?enabled[0]:e.key==='End'?enabled.at(-1):enabled[(i+(e.key==='ArrowDown'?1:enabled.length-1))%enabled.length];target?.focus();};
+ const close=button(t('close'),()=>dialog.close());dialog.append(heading,list,close);
+ dialog.addEventListener('close',()=>{dialog.remove();if(!activated&&switcher.isConnected&&!switcher.hidden)switcher.focus({preventScroll:true});},{once:true});
+ document.body.append(dialog);dialog.showModal();(items.find(item=>item.getAttribute('aria-current')==='true'&&!item.disabled)??items.find(item=>!item.disabled)??close).focus();
+};
+new ResizeObserver(()=>{const selected=active&&tabViews.get(active);if(selected)ensureTabVisible(selected.element);}).observe($('#tablist'));
+function chrome():void{
+  updateDocumentTabs();
   const tab=current(),session=tab?.session,kind=editorKind(tab)??applicationKind;
   shellMode(!!tab);document.title=tab?displayTitle(tab)+' — '+officeEditorName(kind):officeEditorName(applicationKind);
   const brand=$('#home'),suite=brand.querySelector<HTMLImageElement>('.brand-icon')!;
@@ -253,7 +330,7 @@ function execute(tab:Tab,command:DocumentCommand,rerender=true,validationApprove
 interface RtdAttachment {readonly binding:string;readonly name:string;lastPayload:string;timer?:ReturnType<typeof setTimeout>}
 function rtdReady(tab:Tab):boolean{
  const focus=document.activeElement;
- return current()===tab&&!!tab.session&&!tab.busy&&!isSaving(tab.session)&&!composing&&!closing&&!document.querySelector('dialog[open]')&&!(focus instanceof HTMLInputElement||focus instanceof HTMLTextAreaElement||focus instanceof HTMLSelectElement||focus instanceof HTMLElement&&focus.isContentEditable);
+ return current()===tab&&!!tab.session&&!tab.busy&&!isSaving(tab.session)&&!composing&&!closing&&!closingTabs.has(tab.id)&&!document.querySelector('dialog[open]')&&!(focus instanceof HTMLInputElement||focus instanceof HTMLTextAreaElement||focus instanceof HTMLSelectElement||focus instanceof HTMLElement&&focus.isContentEditable);
 }
 async function stopLocalRtd(tab:Tab,refresh=true):Promise<void>{
  const state=tab.rtd;tab.rtd=undefined;if(state?.timer!==undefined)clearTimeout(state.timer);
@@ -405,7 +482,7 @@ function inspectionView(tab:Tab):void{
   const table=document.createElement('table');table.className='parts-table';const thead=document.createElement('thead'),tr=document.createElement('tr');for(const value of [t('part'),t('size'),t('digest')])tr.append(text('th',value));thead.append(tr);table.append(thead);const body=document.createElement('tbody');
   for(const entry of view.entries.slice(0,500)){const tr=document.createElement('tr');tr.append(text('td',entry.name),text('td',`${number(entry.size)} B`),text('td',entry.sha256));body.append(tr);}table.append(body);parts.append(table);if(view.entries.length>500)parts.append(text('p',t('entriesLimited',{count:number(view.entries.length)}),'muted'));
 }
-function render():void{if(composing)return;$('#content').classList.remove('office-document-content','home-content');delete $('#content').dataset.editor;for(const previous of tabs.values()){previous.slidesState?.dispose?.();previous.pdfState?.detach?.();}applyLanguage();chrome();const tab=current();if(!tab){home();return;}if(tab.busy){const content=$('#content');const loading=document.createElement('div');loading.className='loading';loading.append(text('span','','spinner'),text('span',t('reading')),button(t('cancel'),()=>{cancelTask(tab.id);tab.busy=false;render();}));content.replaceChildren(loading);return;}if(tab.error){$('#content').replaceChildren(text('h1',tab.name),text('p',t(errorKey(tab.error.code)),'diagnostic error'));return;}if(tab.session)documentView(tab);else if(tab.compatibility){const content=$('#content');content.replaceChildren(text('h1',tab.name),compatibilityWorkspace(tab.compatibility,{t,change:chrome,render,error:errorMessage,setComposing:value=>{composing=value;}}));}else if(tab.pdfState){const content=$('#content');content.replaceChildren(pdfWorkspace({t,error:errorMessage,isCurrent:()=>current()===tab,print:()=>printCurrent(tab)},tab.pdfState));}else if(tab.inspection)inspectionView(tab);}
+function render():void{if(composing)return;disposeOfficeRibbons($('#content'));disposeWorkspaceResources($('#content'));$('#content').classList.remove('office-document-content','home-content');delete $('#content').dataset.editor;applyLanguage();chrome();const tab=current();if(!tab){home();return;}if(tab.busy){const content=$('#content');const loading=document.createElement('div');loading.className='loading';loading.append(text('span','','spinner'),text('span',t('reading')),button(t('cancel'),()=>{cancelTask(tab.id);tab.busy=false;render();}));content.replaceChildren(loading);return;}if(tab.error){$('#content').replaceChildren(text('h1',tab.name),text('p',t(errorKey(tab.error.code)),'diagnostic error'));return;}if(tab.session)documentView(tab);else if(tab.compatibility){const content=$('#content');content.replaceChildren(text('h1',tab.name),compatibilityWorkspace(tab.compatibility,{t,change:chrome,render,error:errorMessage,setComposing:value=>{composing=value;}}));}else if(tab.pdfState){const content=$('#content'),workspace=pdfWorkspace({t,error:errorMessage,isCurrent:()=>current()===tab,print:()=>printCurrent(tab)},tab.pdfState);registerWorkspaceCleanup(workspace,()=>tab.pdfState?.detach?.());content.replaceChildren(workspace);}else if(tab.inspection)inspectionView(tab);}
 async function refreshSettings():Promise<void>{const init=unwrap(await bridge.initialize());settings=init.settings;systemLocales=init.systemLocales;applyLanguage();recent();}
 async function newDraft(kind:DocumentKind,model?:OfficeDocument,format:'oex'|'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'='oex',local=false):Promise<void>{if(applicationKind&&kind!==applicationKind)throw new OfficeError('unsupported','Document kind does not belong to this editor');if(composing){notify('finishComposition');return;}if(!flushInputs())return;if(!local&&!model&&(!settings.openInTabs||windowRole==='document')){unwrap(await bridge.newWindow({kind,format}));return;}releaseSheetCalculation();if(tabs.size>=32)throw new OfficeError('limit',t('limitTabs'));const id=crypto.randomUUID();const document=model?validateDocument({...model,documentId:id,title:`${model.title} (${t('restore')})`}):createDocument(kind,id,`${t('untitled')} ${t(kind)}`);if((format==='doc'||format==='docx')&&document.kind!=='writer'||(format==='xls'||format==='xlsx')&&document.kind!=='sheets'||(format==='ppt'||format==='pptx')&&document.kind!=='slides')throw new OfficeError('invalid','Document kind does not match format');if(!model&&(document.kind==='writer'||document.kind==='slides')){const preference=settings.documentLanguage;const lang=preference==='system'?systemLocales.find(isDocumentLanguageTag)??'und':preference;document.defaultTextStyle.language=lang;if(format==='doc')document.defaultTextStyle.fontFamily='Arial';}
   const tab:Tab={id,name:document.title,session:new DocumentSession(document),busy:false,format};tabs.set(id,tab);active=id;await syncTabs();message('');render();}
@@ -464,8 +541,9 @@ async function printCurrent(tab:Tab|undefined):Promise<void>{
 async function openDialog():Promise<void>{if(composing){notify('finishComposition');return;}const file=unwrap(await bridge.openFile());if(file)await openFile(file);}
 async function openFile(file:OpenFileResult):Promise<void>{
   if(composing||!flushInputs()){if(!file.duplicate&&!tabs.has(file.documentId))unwrap(await bridge.releaseDocument(file.documentId,false));notify('finishComposition');return;}
-  releaseSheetCalculation();if(file.duplicate&&tabs.has(file.documentId)){active=file.documentId;render();return;}
+  if(file.duplicate&&tabs.has(file.documentId)){activateTab(file.documentId);return;}
   if(tabs.size>=32){unwrap(await bridge.releaseDocument(file.documentId,false));throw new OfficeError('limit',t('limitTabs'));}
+  releaseSheetCalculation();
   const tab:Tab={id:file.documentId,name:file.name,token:file.token,busy:true};tabs.set(tab.id,tab);active=tab.id;await syncTabs();message('');render();
   try{const inspection=await task<Inspection>(tab.id,'inspect',{bytes:file.bytes,filename:file.name,documentId:file.documentId});if(!tabs.has(tab.id))return;tab.inspection=inspection;
     if(inspection.editableWriter){const model=inspection.editableWriter;if(model.kind!=='writer'||model.documentId!==tab.id)throw new OfficeError('invalid','Invalid DOCX model identity');tab.session=new DocumentSession(model,{saved:true});tab.format=inspection.editableWriterFormat??'docx';}
@@ -482,7 +560,7 @@ async function openFile(file:OpenFileResult):Promise<void>{
       delete inspection.editableWriter;delete inspection.editableSheets;delete inspection.editableSlides;delete inspection.draft;
     }
   }catch(error){if(!tabs.has(tab.id))return;const f=asFailure(error);tab.error=f;}
-  finally{tab.busy=false;if(tabs.has(tab.id)){await syncTabs();await refreshSettings();render();}}
+  finally{tab.busy=false;if(tabs.has(tab.id)){await syncTabs();await refreshSettings();if(current()===tab)render();else chrome();}}
 }
 function flushInputs():boolean{if(composing)return false;const focused=document.activeElement;if(focused instanceof HTMLInputElement&&focused.id==='draft-title')focused.dispatchEvent(new Event('change'));return (current()?.sheetsState?.flush?.()??true)&&(current()?.slidesState?.flush?.()??true);}
 async function save(tab:Tab|undefined,saveAs=false,convertOverlay=false):Promise<boolean>{
@@ -514,12 +592,31 @@ async function save(tab:Tab|undefined,saveAs=false,convertOverlay=false):Promise
     if(!result){session.cancelSave(ticket);return false;}const wasCopy=!!tab.recoveryCopy||convertOverlay;tab.token=result.token;tab.name=result.name;session.completeSave(ticket);tab.lastCheckpoint=ticket.contentId;
     if(wasCopy){tab.recoveryCopy=undefined;tab.sourceOverlay=undefined;tab.originalName=undefined;tab.inspection=undefined;}
     if((tab.format==='docx'||tab.format==='doc'||tab.format==='xls'||tab.format==='xlsx'||tab.format==='pptx'||tab.format==='ppt')&&current()===tab){const title=$<HTMLInputElement>('#draft-title');if(title)title.value=tab.name;}
-    await syncTabs();await refreshSettings();if(wasCopy)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
+    await syncTabs();await refreshSettings();if(wasCopy&&current()===tab)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
   }catch(error){if(ticket&&session.saveState==='saving')session.cancelSave(ticket);if(tab.sourceOverlay&&!convertOverlay&&error instanceof OfficeError&&error.code==='unsupported'){notify('sourceOverlaySaveBlocked',true);return false;}throw error;}finally{chrome();}
 }
-async function closeTab(id:string):Promise<boolean>{if(composing){notify('finishComposition');return false;}const tab=tabs.get(id);if(!tab)return true;if(tab.session?.saveState==='saving'||tab.compatibility?.saving){notify('working');return false;}if(id===active&&!flushInputs())return false;if(tab.rtdConnecting)return false;if(tab.rtd)await stopLocalRtd(tab);await syncTabs();const decision=unwrap(await bridge.confirmClose(id));if(decision==='cancel')return false;if(decision==='save'&&!await save(tab))return false;
-  if((tab.session?.dirty??tab.compatibility?.dirty)&&decision==='save')return false; // A new edit during save must still be reviewed.
-  releaseSheetCalculation(id);cancelTask(id);cancelTask(`${id}-save`);cancelTask(`${id}-recovery`);cancelTask(`${id}-image`);cancelTask(`${id}-convert`);cancelTask(`${id}-export`);cancelTask(`${id}-print`);unwrap(await bridge.releaseDocument(id,decision==='discard'));tab.slidesState?.dispose?.();if(tab.pdfState)await disposePdfViewState(tab.pdfState);tab.session?.close();tabs.delete(id);if(active===id)active=[...tabs.keys()].at(-1)??null;await syncTabs();if(windowRole==='document'&&!closing){unwrap(await bridge.finishClose());return true;}render();return true;}
+async function closeTab(id:string):Promise<boolean>{
+ if(composing){notify('finishComposition');return false;}const tab=tabs.get(id);if(!tab)return true;
+ if(closingTabs.has(id)||tab.session?.saveState==='saving'||tab.compatibility?.saving){notify('working');return false;}
+ if(id===active&&!flushInputs())return false;if(tab.rtdConnecting)return false;
+ closingTabs.add(id);
+ try{
+  // While confirmation is outstanding, suspend feed polling without
+  // revoking authorization. Cancel must leave the document unchanged.
+  await syncTabs();const decision=unwrap(await bridge.confirmClose(id));if(decision==='cancel')return false;
+  if(decision==='save'&&!await save(tab))return false;
+  if((tab.session?.dirty??tab.compatibility?.dirty)&&decision==='save')return false;
+  if(tab.rtd)await stopLocalRtd(tab,false);
+  releaseSheetCalculation(id);cancelTask(id);for(const name of ['save','recovery','image','convert','export','print'])cancelTask(id+'-'+name);
+  unwrap(await bridge.releaseDocument(id,decision==='discard'));tab.slidesState?.dispose?.();if(tab.pdfState)await disposePdfViewState(tab.pdfState);tab.session?.close();
+  const wasActive=active===id,index=[...tabs.keys()].indexOf(id);tabs.delete(id);
+  if(wasActive){const ids=[...tabs.keys()];active=ids[Math.min(index,ids.length-1)]??null;}
+  await syncTabs();
+  if(windowRole==='document'&&!closing){unwrap(await bridge.finishClose());return true;}
+  // Closing a background tab must not recreate the active editor.
+  if(wasActive)render();else chrome();return true;
+ }finally{closingTabs.delete(id);}
+}
 async function closeWindow():Promise<void>{if(closing)return;closing=true;let finished=false;try{for(const id of [...tabs.keys()])if(!await closeTab(id))return;unwrap(await bridge.finishClose());finished=true;}finally{closing=false;if(!finished)await bridge.cancelWindowClose();}}
 async function checkpoint(tab:Tab):Promise<void>{const session=tab.session;if(!session||!session.dirty||session.contentId===tab.lastCheckpoint||session.saveState==='saving'||tab.busy)return;const snapshot=session.snapshot(),savedMarker=session.lastSavedContentId;const bytes=await task<Uint8Array>(`${tab.id}-recovery`,'serialize',{document:snapshot.document});if(!tabs.has(tab.id)||!session.dirty||isSaving(session)||session.lastSavedContentId!==savedMarker)return;unwrap(await bridge.checkpoint({documentId:tab.id,contentId:snapshot.contentId,revision:snapshot.revision,bytes}));tab.lastCheckpoint=snapshot.contentId;}
 async function restore(entry:RecoveryItem):Promise<void>{if(!settings.openInTabs||windowRole==='document'){unwrap(await bridge.restoreWindow(entry.id));return;}const result=unwrap(await bridge.recover(entry.id));const model=await task<OfficeDocument>('recover','recover',{bytes:result.bytes});await newDraft(model.kind,model);notify('recovered');}

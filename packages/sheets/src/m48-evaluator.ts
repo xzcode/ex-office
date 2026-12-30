@@ -3,7 +3,9 @@
  * workbook evaluator so no formula text or hidden data are exposed. */
 import {StableMoments,StablePairedMoments,StableSum} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
-import {dateToSerial,serialToDate,formatCellValue,isSupportedNumberFormat} from './formatting.js';
+import {serialToDate,formatCellValue,isSupportedNumberFormat} from './formatting.js';
+import {parseFormulaTemporal,formulaDateSerial} from './formula-temporal.js';
+import {decimalTextNumber,roundDecimal} from './decimal-stability.js';
 import {evaluateM37Scalar,type M37Result} from './m37-evaluator.js';
 import {type M47Input} from './m47-evaluator.js';
 import {DISTRIBUTIONS,distribution} from './m48-statistics.js';
@@ -32,26 +34,33 @@ const list=(v:M47Input|undefined):readonly Scalar[]=>!v?[]:'values'in v?v.values
 const atom=(v:M47Input|undefined)=>v&&'value'in v?v.value:undefined;
 const lastDate=(s:System)=>s==='1904'?2957003:2958465;
 function date(v:Scalar|undefined,s:System):number|Err|Unsupported{
- if(v?.kind==='string')return unsupported();const n=numeric(v);if(typeof n!=='number')return n;
+ const n=v?.kind==='string'?formulaDateSerial(v.value,s):numeric(v);if(typeof n!=='number')return n;
  return n<0||n>=lastDate(s)+1?err('#NUM!'):s==='1900'&&n<367?unsupported():Math.floor(n);
 }
-function dateText(v:string,s:System):M37Result{
- const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());if(!m)return unsupported();
- try{const n=dateToSerial(Number(m[1]),Number(m[2]),Number(m[3]),s);return n<0||n>lastDate(s)?err('#VALUE!'):num(n);}catch{return err('#VALUE!');}
+function dateText(v:Scalar|undefined,s:System):M37Result{
+ if(v?.kind!=='string')return err('#VALUE!');
+ const value=formulaDateSerial(v.value,s);return typeof value==='number'?num(value):value;
 }
-function timeText(v:string):M37Result{
- const m=/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(v.trim());if(!m)return unsupported();
- const h=Number(m[1]),min=Number(m[2]),sec=Number(m[3]??0)+Number('0.'+(m[4]??'0'));
- return h>=24||min>=60||sec>=60?err('#VALUE!'):num((h*3600+min*60+sec)/86400);
+function timeText(v:Scalar|undefined,s:System):M37Result{
+ if(v?.kind!=='string')return err('#VALUE!');
+ const value=parseFormulaTemporal(v.value,s);
+ if(value.kind==='date'||value.kind==='time')return value.clock===undefined?unsupported():num(value.clock);
+ return value;
 }
 function numberText(v:string,decimal:string,group:string,allowEmpty:boolean):M37Result{
- let t=v.replace(/ /g,'');if(!t)return allowEmpty?num(0):err('#VALUE!');
  if(decimal.length!==1||group.length!==1||decimal===group||/[\d%+\-]/.test(decimal+group))return err('#VALUE!');
- let pct=0;while(t.endsWith('%')){pct++;t=t.slice(0,-1);}if(!t||t.includes('%'))return err('#VALUE!');
+ let t=v.replace(/ /g,'');if(!t)return allowEmpty?num(0):err('#VALUE!');
+ let end=t.length;while(end>0&&t.charCodeAt(end-1)===37)end--;const pct=t.length-end;if(pct)t=t.slice(0,end);if(!t||t.includes('%'))return err('#VALUE!');
  const parts=t.split(decimal);if(parts.length>2||parts[1]?.includes(group))return err('#VALUE!');
- const canon=parts[0]!.split(group).join('')+(parts.length===2?'.'+parts[1]:'');
+ const whole=parts[0]!;
+ // Group separators are allowed in the integer part, never the
+ // fractional or scientific exponent part.
+ if(!/[eE]/.test(group)){
+  const e=whole.search(/[eE]/);if(e>=0&&(parts.length>1||whole.slice(e).includes(group)))return err('#VALUE!');
+ }
+ const canon=whole.split(group).join('')+(parts.length===2?'.'+parts[1]:'');
  if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(canon))return err('#VALUE!');
- const n=Number(canon);return num(n*0.01**pct);
+ return num(decimalTextNumber(canon,-2*pct));
 }
 const romanTable:readonly [number,string][]=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
 function roman(n:number){let out='';for(const [value,letters]of romanTable)while(n>=value){n-=value;out+=letters;}return out;}
@@ -83,8 +92,8 @@ export function evaluateM48Scalar(name:string,args:readonly (Scalar|undefined)[]
  const firstError=args.slice(0,name==='TEXTBEFORE'||name==='TEXTAFTER'?5:args.length).find((v):v is Err=>v?.kind==='error');if(firstError)return firstError;
  if(name==='COMPLEX'||name.startsWith('IM'))return complexScalar(name,args,numeric);
  if(name==='CONVERT'){const n=numeric(args[0]);return typeof n==='number'?convertUnit(n,text(args[1]),text(args[2])):n;}
- if(name==='DATEVALUE')return dateText(text(args[0]),s);
- if(name==='TIMEVALUE')return timeText(text(args[0]));
+ if(name==='DATEVALUE')return dateText(args[0],s);
+ if(name==='TIMEVALUE')return timeText(args[0],s);
  if(name==='DATEDIF'||name==='YEARFRAC'){
   const a=date(args[0],s),b=date(args[1],s);if(typeof a!=='number')return a;if(typeof b!=='number')return b;
   if(name==='YEARFRAC'){const basis=numeric(args[2]);return typeof basis==='number'?yearFraction(a,b,Math.trunc(basis),s):basis;}
@@ -94,7 +103,11 @@ export function evaluateM48Scalar(name:string,args:readonly (Scalar|undefined)[]
  if(name==='VALUE'||name==='NUMBERVALUE'){
   const v=args[0];if(v?.kind==='number')return v;if(v?.kind==='boolean')return err('#VALUE!');
   if(name==='VALUE'){
-   const t=text(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(t))return dateText(t,s);if(/^\d{1,2}:\d{2}/.test(t))return timeText(t);
+   const t=text(v).trim(),temporal=parseFormulaTemporal(t,s);
+   if(temporal.kind==='date')return num(temporal.day+(temporal.clock??0));
+   if(temporal.kind==='time')return num(temporal.clock);
+   if(temporal.kind==='error')return temporal;
+   if(/^\d{1,4}[/:]/.test(t)||/^\d{4}-\d{2}-\d{2}/.test(t)||/^\d{1,2}-[A-Za-z]/.test(t))return unsupported();
    // Explicit canonical English numeric subset. Locale-dependent currency
    // strings are not guessed from the process locale.
    return numberText(t,'.',',',false);
@@ -147,7 +160,7 @@ export function evaluateM48Scalar(name:string,args:readonly (Scalar|undefined)[]
  case 'PERMUT':case 'PERMUTATIONA':{const n=Math.trunc(a),k=Math.trunc(b);if(a<0||b<0||name==='PERMUT'&&k>n||!Number.isSafeInteger(n)||!Number.isSafeInteger(k))return err('#NUM!');
   if(name==='PERMUTATIONA')return num(n**k);let out=1;for(let i=0;i<k;i++){tick();out*=n-i;if(!Number.isFinite(out))return err('#NUM!');}return num(out);}
  case 'ROMAN':{const n=Math.trunc(a);if(a<0||n>3999)return err('#VALUE!');if(b!==0)return unsupported();return str(roman(n));}
- case 'FIXED':{const digits=Math.trunc(args[1]===undefined?2:b);if(digits>20||digits< -15)return unsupported();const step=10**Math.min(0,digits),n=digits<0?Math.sign(a)*Math.floor(Math.abs(a)*step+0.5)/step:a;
+ case 'FIXED':{const digits=Math.trunc(args[1]===undefined?2:b);if(digits>20||digits< -15)return unsupported();const n=digits<0?roundDecimal(a,digits):a;if(!Number.isFinite(n))return err('#NUM!');
   return str(new Intl.NumberFormat('en-US',{useGrouping:c===0,minimumFractionDigits:Math.max(0,digits),maximumFractionDigits:Math.max(0,digits)}).format(n));}
  case 'DOLLARDE':case 'DOLLARFR':{const n=Math.trunc(b);if(b<0)return err('#NUM!');if(n<1)return err('#DIV/0!');const magnitude=Math.abs(a),whole=Math.floor(magnitude),part=magnitude-whole,base=10**String(n).length;return num(Math.sign(a)*(whole+(name==='DOLLARDE'?part*base/n:part*n/base)));}
  case 'CUMIPMT':case 'CUMPRINC':{
