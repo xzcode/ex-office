@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {StableMoments,interpolate} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {checkArraySize,type CalculationArray} from './array-values.js';
 import {numberFormatter} from './intl-cache.js';
@@ -12,7 +13,7 @@ const num=(value:number):Scalar=>Number.isFinite(value)?{kind:'number',value:val
 const unknown=():Unsupported=>({kind:'unsupported'});
 const str=(value:string):Scalar=>value.length<=32767?{kind:'string',value}:err('#VALUE!');
 export function aggregateValues(code:number,values:readonly Scalar[],ignoreErrors:boolean,k:number|undefined,tick:Tick):Result{
- let count=0,nonblank=0,sum=0,mean=0,m2=0,min=Infinity,max=-Infinity,product=1;
+ let count=0,nonblank=0,min=Infinity,max=-Infinity,product=1;const moments=new StableMoments();
  const ordered:number[]=[];
  for(const v of values){
   tick();if(v.kind==='error'){
@@ -21,22 +22,22 @@ export function aggregateValues(code:number,values:readonly Scalar[],ignoreError
   }
   if(v.kind!=='blank')nonblank++;
   if(v.kind!=='number')continue;
-  count++;sum+=v.value;const delta=v.value-mean;mean+=delta/count;m2+=delta*(v.value-mean);
+  count++;if([1,7,8,9,10,11].includes(code))moments.add(v.value);
   min=Math.min(min,v.value);max=Math.max(max,v.value);product*=v.value;
   if(code>=12)ordered.push(v.value);
  }
  switch(code){
- case 1:return count?num(sum/count):err('#DIV/0!');
+ case 1:return count?num(moments.mean):err('#DIV/0!');
  case 2:return num(count);
  case 3:return num(nonblank);
  case 4:return num(count?max:0);
  case 5:return num(count?min:0);
  case 6:return num(count?product:0);
- case 7:return count>1?num(Math.sqrt(m2/(count-1))):err('#DIV/0!');
- case 8:return count?num(Math.sqrt(m2/count)):err('#DIV/0!');
- case 9:return num(sum);
- case 10:return count>1?num(m2/(count-1)):err('#DIV/0!');
- case 11:return count?num(m2/count):err('#DIV/0!');
+ case 7:return count>1?num(moments.deviation(count-1)):err('#DIV/0!');
+ case 8:return count?num(moments.deviation(count)):err('#DIV/0!');
+ case 9:return num(moments.sum);
+ case 10:return count>1?num(moments.variance(count-1)):err('#DIV/0!');
+ case 11:return count?num(moments.variance(count)):err('#DIV/0!');
  }
  if(!count)return err('#NUM!');
  if(code===13){
@@ -47,7 +48,7 @@ export function aggregateValues(code:number,values:readonly Scalar[],ignoreError
   return err('#N/A');
  }
  ordered.sort((a,b)=>{tick();return a-b;});
- if(code===12){const h=(count-1)/2;return num((ordered[Math.floor(h)]!+ordered[Math.ceil(h)]!)/2);}
+ if(code===12){const h=(count-1)/2;return num(interpolate(ordered[Math.floor(h)]!,ordered[Math.ceil(h)]!,h-Math.floor(h)));}
  if(k===undefined)return err('#VALUE!');
  if(code===14||code===15){const rank=Math.trunc(k);if(rank<1||rank>count)return err('#NUM!');return num(ordered[code===14?count-rank:rank-1]!);}
  const exclusive=code===18||code===19,quart=code===17||code===19;
@@ -56,7 +57,7 @@ export function aggregateValues(code:number,values:readonly Scalar[],ignoreError
  const rank=exclusive?(count+1)*p-1:(count-1)*p;
  if(rank<0||rank>count-1)return err('#NUM!');
  const lo=Math.floor(rank),hi=Math.ceil(rank);
- return num(ordered[lo]!+(ordered[hi]!-ordered[lo]!)*(rank-lo));
+ return num(interpolate(ordered[lo]!,ordered[hi]!,rank-lo));
 }
 export function lookupUtility(target:Scalar,keys:CalculationArray,results:CalculationArray|undefined,tick:Tick):Result{
  if(target.kind==='error')return target;

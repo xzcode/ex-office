@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Original, deterministic M37 calculation kernels. No external office engine.
  * Integer/binary64 profiles and work are bounded; unverified cases stay uncomputed. */
+import {StableMoments,StablePairedMoments,StableSum,interpolate} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 type Scalar=Exclude<CellValue,{kind:'formula'}>;
 type ErrorValue=Extract<Scalar,{kind:'error'}>;
@@ -228,23 +229,22 @@ function paired(name:string,args:readonly M37Input[],tick:Tick):M37Result{
  const toList=(a:M37Input)=>'values'in a?a.values:a.value===undefined?[]:[a.value];
  const y=toList(left),x=toList(right);
  if(y.length!==x.length)return err('#N/A');
- let n=0,mx=0,my=0,sx=0,sy=0,cross=0;
+ const moments=new StablePairedMoments();
  for(let j=0;j<x.length;j++){
   tick();const a=x[j]!,b=y[j]!;if(a.kind==='error')return a;if(b.kind==='error')return b;
   if(a.kind!=='number'||b.kind!=='number')continue;
-  n++;const dx=a.value-mx,dy=b.value-my;mx+=dx/n;my+=dy/n;sx+=dx*(a.value-mx);sy+=dy*(b.value-my);cross+=dx*(b.value-my);
+  moments.add(a.value,b.value);
  }
- if(!n)return err('#DIV/0!');
- if(name==='COVAR'||name==='COVARIANCE.P')return num(cross/n);
- if(name==='COVARIANCE.S')return n<2?err('#DIV/0!'):num(cross/(n-1));
+ const n=moments.count;if(!n)return err('#DIV/0!');
+ if(name==='COVAR'||name==='COVARIANCE.P')return num(moments.covariance(n));
+ if(name==='COVARIANCE.S')return n<2?err('#DIV/0!'):num(moments.covariance(n-1));
  if(name==='CORREL'||name==='PEARSON'||name==='RSQ'){
-  if(n<2||sx<=0||sy<=0)return err('#DIV/0!');
-  const r=Math.max(-1,Math.min(1,cross/Math.sqrt(sx)/Math.sqrt(sy)));return num(name==='RSQ'?r*r:r);
+  if(n<2||moments.x.normalizedM2<=0||moments.y.normalizedM2<=0)return err('#DIV/0!');
+  const r=moments.correlation();return num(name==='RSQ'?r*r:r);
  }
- if(n<2||sx<=0)return err('#DIV/0!');
- const slope=cross/sx,intercept=my-slope*mx;
- if(forecast){const v=numeric(scalarInput(args[0]));return typeof v==='number'?num(intercept+slope*v):v;}
- return num(name==='SLOPE'?slope:intercept);
+ if(n<2||moments.x.normalizedM2<=0)return err('#DIV/0!');
+ if(forecast){const v=numeric(scalarInput(args[0]));return typeof v==='number'?num(moments.predict(v)):v;}
+ return num(name==='SLOPE'?moments.slope:moments.predict(0));
 }
 export function evaluateM37Range(name:string,args:readonly M37Input[],system:System,tick:Tick):M37Result{
  if(name==='WORKDAY'||name==='NETWORKDAYS')return workCalendar(name,args,system,tick);
@@ -292,8 +292,9 @@ export function evaluateM37Range(name:string,args:readonly M37Input[],system:Sys
  if(name==='SUMSQ'){let sum=0;for(const x of values){tick();sum+=x*x;}return num(sum);}
  if(!values.length)return err(quantile?'#NUM!':ranked?'#N/A':'#DIV/0!');
  if(name==='AVEDEV'||name==='DEVSQ'){
-  let mean=0,count=0;for(const x of values){tick();mean+=(x-mean)/++count;}
-  let sum=0;for(const x of values){tick();sum+=name==='AVEDEV'?Math.abs(x-mean):(x-mean)**2;}return num(name==='AVEDEV'?sum/count:sum);
+  const moments=new StableMoments();for(const x of values){tick();moments.add(x);}
+  if(name==='DEVSQ')return num(moments.variance(1));
+  const sum=new StableSum();for(const x of values){tick();sum.add(Math.abs(moments.centered(x)));}return num(moments.restore(sum.mean(moments.count)));
  }
  if(ranked){
   const n=numeric(scalarInput(args[0])),order=numeric(scalarInput(args[2]));
@@ -309,7 +310,7 @@ export function evaluateM37Range(name:string,args:readonly M37Input[],system:Sys
   const at=exclusive?(values.length+1)*frac-1:(values.length-1)*frac;
   if(at<0||at>values.length-1)return err('#NUM!');
   values.sort((a,b)=>{tick();return a-b;});
-  const i=Math.floor(at),j=Math.ceil(at);return num(values[i]!+(values[j]!-values[i]!)*(at-i));
+  const i=Math.floor(at),j=Math.ceil(at);return num(interpolate(values[i]!,values[j]!,at-i));
  }
  return unsupported();
 }

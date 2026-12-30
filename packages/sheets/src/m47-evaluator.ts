@@ -2,6 +2,7 @@
 /** Original bounded scalar, collection and rectangular database kernels.
  * Numeric contracts follow documented Excel argument semantics; unverified
  * locale, date, and multiple-root profiles fail closed. */
+import {StableMoments,StableSum} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {M47_BY_NAME} from './m47-catalog.js';
 import type {M37Input,M37Result} from './m37-evaluator.js';
@@ -186,12 +187,12 @@ function evaluateDatabase(name:string,args:readonly M47Input[],compile:CompileDa
  if(name==='DCOUNT')return num(selected.filter(v=>v.kind==='number').length);
  const failure=selected.find((v):v is Err=>v.kind==='error');if(failure)return failure;
  const values=selected.filter((v):v is Extract<Scalar,{kind:'number'}>=>v.kind==='number').map(v=>v.value);
- if(name==='DSUM')return num(values.reduce((a,b)=>a+b,0));
+ if(name==='DSUM'){const sum=new StableSum();for(const x of values){tick();sum.add(x);}return num(sum.value);}
  if(name==='DPRODUCT')return num(values.length?values.reduce((a,b)=>a*b,1):0);
  if(name==='DMIN'||name==='DMAX')return num(values.length?(name==='DMIN'?Math.min(...values):Math.max(...values)):0);
- const m=moments(values,tick);if(name==='DAVERAGE')return m.n?num(m.mean):err('#DIV/0!');
- const sample=name==='DVAR'||name==='DSTDEV',den=m.n-Number(sample);if(den<=0)return err('#DIV/0!');
- return num(name.startsWith('DSTDEV')?Math.sqrt(m.m2/den):m.m2/den);
+ const m=new StableMoments();for(const x of values){tick();m.add(x);}if(name==='DAVERAGE')return m.count?num(m.mean):err('#DIV/0!');
+ const sample=name==='DVAR'||name==='DSTDEV',den=m.count-Number(sample);if(den<=0)return err('#DIV/0!');
+ return num(name.startsWith('DSTDEV')?m.deviation(den):m.variance(den));
 }
 function customCalendar(name:string,args:readonly M47Input[],system:System,tick:Tick):M37Result{
  const start=date(atom(args[0]),system),second=name==='NETWORKDAYS.INTL'?date(atom(args[1]),system):numeric(atom(args[1]));if(typeof start!=='number')return start;if(typeof second!=='number')return second;
