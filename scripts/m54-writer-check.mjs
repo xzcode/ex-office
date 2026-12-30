@@ -20,6 +20,10 @@ export async function verifyM54Writer(page,app,work,captureDir){
  await page.locator('#writer-style-gallery-search').fill('Head');assert.equal(await gallery.locator('.writer-style-gallery-item').count(),1);
  assert.ok(await gallery.locator('.writer-style-gallery-preview').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>20),'Gallery renders named style typography');
  await page.locator('#writer-style-gallery-search').press('Escape');await gallery.waitFor({state:'hidden'});
+ // The queued close callback removes the gallery and restores the range;
+ // visibility alone does not establish that selection restoration has run.
+ await gallery.waitFor({state:'detached',timeout:10000});
+ await page.waitForFunction(()=>document.activeElement===document.querySelector('#writer-page-input'),null,{timeout:10000});
  assert.equal(await workspace.getAttribute('data-revision'),before,'Cancel must not change the document');assert.equal(await editor.evaluate(el=>document.activeElement===el),true,'Cancel restores the original editing selection');
  await (await revealControl(page,'#writer-style-gallery')).click();await gallery.waitFor();
  await page.locator('#writer-style-gallery-search').fill('Normal');await page.locator('#writer-style-gallery-search').press('ArrowDown');

@@ -220,6 +220,30 @@ generated `dist/ui/styles.css` SHA-256 `8b710d7d966c1b63f3c4eb40cb5834da7c2a9483
 The generated stylesheet includes additional engine styles and is therefore
 expected to differ from the source stylesheet.
 
+## Native dialog acceptance synchronization
+
+Corrected-source CI 52724619959 passed the full 996-test verify job and
+independent interop. Linux passed the original M18 thumbnail/presentation
+checks, then failed the M54 command-search focus assertion. This was a
+separate acceptance synchronization defect rather than a scrollbar failure.
+
+A native event trace without changing product behavior showed that after
+the Escape handler returned, the dialog was already closed (`open=false`)
+but still connected and focus was on `sheets-scroll`. The same keydown
+microtask observed the same intermediate state. Only the later native
+`close` event callback removed the dialog and restored focus to
+`ribbon-command-search`. Waiting for a hidden input did not establish that
+this callback had run.
+
+The command-search and Writer style-cancel helpers now wait within a
+bounded deadline for real DOM removal and the required focus state, then
+retain their original focus, revision and selection assertions. Both
+targeted sandboxed native helpers passed with exit 0; syntax and diff
+checks passed. These synchronization changes do not change product focus behavior, force
+focus, remove assertions or substitute a fixed sleep. The earlier product measurements
+remain tied to their exact revisions; a test synchronization correction
+does not warrant repeating unrelated performance workloads.
+
 ## Verification checkpoint
 
 Targeted native acceptance passed for Doc, Xls, PPT, shared narrow-window

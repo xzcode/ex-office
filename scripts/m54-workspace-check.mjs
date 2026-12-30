@@ -58,7 +58,12 @@ export async function verifyM54Workspace(page,app,work,captureDir){
  // without moving the editor to a stale tab after command activation.
  await page.locator('#ribbon-command-search').click();
  const input=page.locator('#ribbon-command-query');await input.fill('sheet font size');
- await input.press('Escape');await input.waitFor({state:'hidden'});assert.equal(await page.locator('#ribbon-command-search').evaluate(el=>document.activeElement===el),true,'Escape closes a populated command search and restores focus');
+ await input.press('Escape');await input.waitFor({state:'hidden'});
+ // close() hides the dialog synchronously; removal and focus restoration
+ // occur in its queued native close event. Wait for that lifecycle to finish.
+ await page.locator('#ribbon-command-dialog').waitFor({state:'detached',timeout:10000});
+ await page.waitForFunction(()=>document.activeElement===document.querySelector('#ribbon-command-search'),null,{timeout:10000});
+ assert.equal(await page.locator('#ribbon-command-search').evaluate(el=>document.activeElement===el),true,'Escape closes a populated command search and restores focus');
  await page.locator('#ribbon-command-search').click();await input.fill('sheet font size');
  const result=page.locator('.office-command-result[data-command-target="sheet-font-size"]');
  await result.waitFor();assert.equal(await input.getAttribute('role'),'combobox');
