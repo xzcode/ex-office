@@ -81,7 +81,66 @@ Baseline source: local e296533bb3d867b055c459fe6a6602d9747eafab,
 remote 9ad6f456be0fb9c3ddfc7906e1cde286251a3daf, identical tree
 9a5a599392f28710e10a66babe2584aaf288de77.
 Raw data and executable hashes are in docs/benchmarks/m55-baseline-desktop.json.
-Final measurements are added with their measured source revision.
+## Five-run candidate comparison
+
+Candidate source: local `36465979b29fd92e1b592b017c6ecc989101cd4f`,
+GitHub `9caff41a158b04eeb21630e5c0d68fd088bf6266`; both have exact tree
+`e8a2800cede64ba70c2f22e54b13ac090997bd55`. Raw candidate data and executable
+hashes: `docs/benchmarks/m55-final-desktop.json`. The run completed with exit 0
+on 2026-12-30 at 17:29 Asia/Kuala_Lumpur. Subsequent changes only add measured
+evidence and handoff documentation; the measured product code remains identical.
+
+Both columns report median / maximum. Time values are seconds and memory
+values are MiB (2^20 bytes). RSS includes the Electron process tree.
+
+| Editor | Measurement | Baseline median / max | M55 median / max |
+|---|---|---:|---:|
+| Doc | Cold launch (s) | 1.33 / 1.53 | 1.33 / 1.62 |
+| Doc | First open (s) | 2.85 / 3.63 | 3.24 / 3.92 |
+| Doc | Warm reopen (s) | 2.65 / 2.73 | 2.75 / 2.78 |
+| Doc | Sampled single-document RSS (MiB) | 769.24 / 789.32 | 778.99 / 799.55 |
+| Doc | Peak RSS with temporary window overlap (MiB) | 989.65 / 1017.02 | 1022.43 / 1031.14 |
+| Xls | Cold launch (s) | 1.38 / 2.00 | 1.38 / 1.55 |
+| Xls | First open (s) | 7.52 / 8.11 | 7.06 / 7.30 |
+| Xls | Warm reopen (s) | 6.81 / 6.86 | 6.55 / 7.17 |
+| Xls | Sampled single-document RSS (MiB) | 959.42 / 1016.13 | 963.24 / 1012.68 |
+| Xls | Peak RSS with temporary window overlap (MiB) | 1369.90 / 1386.87 | 1375.44 / 1383.61 |
+| PPT | Cold launch (s) | 1.24 / 1.68 | 1.28 / 1.35 |
+| PPT | First open (s) | 2.60 / 2.96 | 2.73 / 3.22 |
+| PPT | Warm reopen (s) | 2.26 / 2.36 | 2.21 / 2.50 |
+| PPT | Sampled single-document RSS (MiB) | 732.36 / 755.75 | 749.35 / 761.84 |
+| PPT | Peak RSS with temporary window overlap (MiB) | 943.46 / 958.56 | 960.43 / 966.25 |
+
+| Xls interaction (ms) | Baseline median / p95 / max | M55 median / p95 / max |
+|---|---:|---:|
+| 1,000-dependent edit to visible result | 387.91 / 442.16 / 442.16 | 427.05 / 528.89 / 528.89 |
+| 100k-cell scroll frame | 16.70 / 33.40 / 83.30 | 16.70 / 16.70 / 50.00 |
+
+The observations are mixed. Xls first-open and warm-reopen medians decreased
+from 7.52/6.81 s to 7.06/6.55 s, and sampled scroll-frame p95 decreased from
+33.4 ms to 16.7 ms. Doc first-open median increased from 2.85 s to 3.24 s,
+and the Xls dependent-update median increased from 388 ms to 427 ms.
+Sampled memory did not materially decrease. Five non-interleaved runs on a
+shared virtual host do not establish causality or a general speedup. No
+performance improvement is inferred merely from removing unnecessary remounts.
+
+Against the unchanged QA-05 numeric goals, the observed Doc open time is
+above 2 s; Xls open time remains above 5 s, its 1,000-dependent edit/result
+latency remains above 200 ms, and its sampled single-document RSS exceeds
+800 MiB. PPT first-open median is below 3 s but its 3.22 s maximum exceeds
+3 s. All three cold-launch maxima are below 3 s. Xls scroll-frame p95 is
+below 33 ms in this run, with a 50 ms worst frame. These are diagnostic
+comparisons: the open metric includes new-window creation and the recalc
+metric includes UI delivery. The original contracts are not silently changed.
+
+Doc/PPT sampled single-document RSS below 800 MiB does not certify their
+peak single-document memory. The reported process peaks include old/new
+window overlap. Input-to-paint, slide dragging, physical display/IME, old
+format variants and reference-machine acceptance were not measured here.
+QA-05 therefore remains planned/open, including large-file opening,
+recalculation and memory. The measured regressions remain visible evidence
+for follow-up profiling, rather than being relabeled as successful optimization.
+
 
 An independent five-sample Node pipeline profile is retained as
 docs/benchmarks/m55-sheets-pipeline.json; its fixture uses the same occupied
@@ -96,13 +155,16 @@ cost on this host. Do not remove source validation, overwrite protection,
 immutable model ownership or workload limits to improve a benchmark.
 A separate format-reader optimization needs explicit equivalence and
 malformed-input evidence. Large-workbook opening, recalculation and memory
-budgets remain open if the measured results exceed the original targets.
+budgets remain open: the candidate measurements exceed their numeric targets.
 
 ## Verification checkpoint
 
 Targeted native acceptance passed for Doc, Xls, PPT, shared narrow-window
 navigation, background completion and lifecycle cleanup. Final full local
-regression, measured candidate comparison and exact-source Windows,
-macOS ARM64 and Linux package/installation results are recorded in HANDOFF.
+check passed 996/996 with no failures or skips; TypeScript, architecture and
+build passed. Unmodified M31/M32 native formula/save regression passed. The
+five-run candidate comparison is complete above. Exact-source Windows,
+macOS ARM64 and Linux package/installation CI remains pending at this
+checkpoint; its final result must be read from PR #51 before acceptance.
 No public release is claimed here. Full reference Office, human locale
 review and physical IME/accessibility acceptance remain separate.
