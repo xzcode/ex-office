@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Independent bounded distribution kernels. No production scientific-library
  * dependency; all iterations charge the workbook calculation budget. */
+import {BinomialWeights} from './binomial-stability.js';
+import {normalInverseLogTail} from './probability-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {evaluateM47Scalar} from './m47-evaluator.js';
 type Scalar=Exclude<CellValue,{kind:'formula'}>;
@@ -64,7 +66,7 @@ export function distribution(name:string,v:number[],tick:Tick):Result{
  }
  if(name==='CONFIDENCE'||name==='CONFIDENCE.NORM'){
   const n=Math.trunc(c);if(a<=0||a>=1||b<=0||n<1)return err('#NUM!');
-  const z=normal('NORM.S.INV',[1-a/2],tick);return typeof z==='number'?num(z*b/Math.sqrt(n)):z;
+  const z=normalInverseLogTail(Math.log(a)-Math.LN2,tick);return num((z/Math.sqrt(n))*b);
  }
  if(name==='LOGINV'||name==='LOGNORM.INV'){
   if(a<=0||a>=1||c<=0)return err('#NUM!');
@@ -73,7 +75,7 @@ export function distribution(name:string,v:number[],tick:Tick):Result{
  if(name==='LOGNORMDIST'||name==='LOGNORM.DIST'){
   if(a<=0||c<=0)return err('#NUM!');const z=(Math.log(a)-b)/c;
   if(name==='LOGNORMDIST'||d!==0){const x=normal('NORMSDIST',[z],tick);return typeof x==='number'?num(x):x;}
-  return num(Math.exp(-z*z/2)/(a*c*Math.sqrt(2*Math.PI)));
+  return num(Math.exp(-z*z/2-.5*Math.log(2*Math.PI)-Math.log(a)-Math.log(c)));
  }
  if(name==='EXPONDIST'||name==='EXPON.DIST'){
   if(a<0||b<=0)return err('#NUM!');return num(c!==0?-Math.expm1(-b*a):b*Math.exp(-b*a));
@@ -86,11 +88,13 @@ export function distribution(name:string,v:number[],tick:Tick):Result{
  if(name==='BINOMDIST'||name==='BINOM.DIST'){
   const k=Math.trunc(a),n=Math.trunc(b);if(k<0||n<0||k>n||c<0||c>1)return err('#NUM!');
   if(n>100000||d!==0&&k>10000)return {kind:'unsupported'};
+  if(n<=10000&&c>0&&c<1){const w=new BinomialWeights(n,c,tick);return num(d!==0?w.cdf(k):w.mass(k));}
   return num(binomial(k,n,c,d!==0,tick));
  }
  if(name==='BINOM.INV'||name==='CRITBINOM'){
   const n=Math.trunc(a);if(n<0||b<0||b>1||c<=0||c>=1)return err('#NUM!');if(n>10000)return {kind:'unsupported'};
-  let lo=0,hi=n;while(lo<hi){tick();const mid=Math.floor((lo+hi)/2);if(binomial(mid,n,b,true,tick)+1e-13>=c)hi=mid;else lo=mid+1;}return num(lo);
+  if(b===0)return num(0);if(b===1)return num(n);
+  const k=new BinomialWeights(n,b,tick).inverse(c);return k===undefined?{kind:'unsupported'}:num(k);
  }
  if(name==='POISSON'||name==='POISSON.DIST'){
   const k=Math.trunc(a);if(k<0||b<0)return err('#NUM!');if(b===0)return num(c!==0||k===0?1:0);

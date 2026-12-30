@@ -34,22 +34,33 @@ function betaFraction(a:number,b:number,x:number,tick:Tick):number{
  }
  return NaN;
 }
+// Retain both logistic coordinates and their logarithms. In particular,
+// 1-x is not a usable reconstruction of a tiny survival coordinate.
+type Coordinates=readonly [number,number,number,number];
+function logistic(logRatio:number):Coordinates{
+ if(logRatio<=0){const e=Math.exp(logRatio),l=-Math.log1p(e);return [e/(1+e),1/(1+e),logRatio+l,l];}
+ const e=Math.exp(-logRatio),l=-Math.log1p(e);return [1/(1+e),e/(1+e),l,-logRatio+l];
+}
+function betaCoordinates(q:Coordinates,a:number,b:number,tick:Tick):Pair{
+ const [x,y,lx,ly]=q;
+ if(lx===-Infinity)return [0,1];if(ly===-Infinity)return [1,0];
+ const reflect=x>(a+1)/(a+b+2);
+ const aa=reflect?b:a,bb=reflect?a:b;
+ const fraction=betaFraction(aa,bb,reflect?y:x,tick);
+ return pair(Math.exp(a*lx+b*ly-logBeta(a,b)+Math.log(fraction)-Math.log(aa)),reflect);
+}
 function betaPair(x:number,a:number,b:number,tick:Tick):Pair{
  if(x<=0)return [0,1];if(x>=1)return [1,0];
- if(x>(a+1)/(a+b+2)){
-  const v=betaPair(1-x,b,a,tick);return [v[1],v[0]];
- }
- const front=Math.exp(a*Math.log(x)+b*Math.log1p(-x)-logBeta(a,b));
- return pair(front*betaFraction(a,b,x,tick)/a);
+ return betaCoordinates([x,1-x,Math.log(x),Math.log1p(-x)],a,b,tick);
 }
 export function gammaPair(x:number,a:number,tick:Tick):Pair{
  if(x<=0)return [0,1];if(x===Infinity)return [1,0];
- const front=Math.exp(a*Math.log(x)-x-logGamma(a));
+ const front=a*Math.log(x)-x-logGamma(a);
  if(x<a+1){
   let term=1/a,sum=term;
   for(let n=1;n<=ITER;n++){
    tick();term*=x/(a+n);sum+=term;
-   if(Math.abs(term)<=Math.abs(sum)*EPS)return pair(sum*front);
+   if(Math.abs(term)<=Math.abs(sum)*EPS)return pair(Math.exp(Math.log(sum)+front));
   }
  }else{
   let b=x+1-a,c=1/TINY,d=1/nonzero(b),h=d;
@@ -57,49 +68,62 @@ export function gammaPair(x:number,a:number,tick:Tick):Pair{
    tick();const k=-i*(i-a);b+=2;
    d=1/nonzero(k*d+b);c=nonzero(b+k/c);
    const delta=d*c;h*=delta;
-   if(Math.abs(delta-1)<=EPS)return pair(front*h,true);
+   if(Math.abs(delta-1)<=EPS)return pair(Math.exp(front+Math.log(h)),true);
   }
  }
  return [NaN,NaN];
 }
-export function tTail(x:number,n:number,tick:Tick):number{
- if(x===0)return .5;
- return betaPair(n/(n+x*x),n/2,.5,tick)[0]/2;
+function studentCoordinates(logX:number,n:number):Coordinates{return logistic(2*logX-Math.log(n));}
+function tCentral(x:number,n:number,tick:Tick):number{
+ if(x===0)return 0;
+ return betaCoordinates(studentCoordinates(Math.log(x),n),.5,n/2,tick)[0];
 }
-export function fPair(x:number,n:number,m:number,tick:Tick):Pair{
- if(x===0)return [0,1];
- const ratio=n/m*x;
- if(ratio<=1)return betaPair(ratio/(1+ratio),n/2,m/2,tick);
- const q=betaPair(1/(1+ratio),m/2,n/2,tick);return [q[1],q[0]];
+export function tTailLog(logX:number,n:number,tick:Tick):number{
+ if(logX===-Infinity)return .5;if(logX===Infinity)return 0;
+ const [x,y,lx,ly]=studentCoordinates(logX,n);
+ if(x<.1)return .5-.5*betaCoordinates([x,y,lx,ly],.5,n/2,tick)[0];
+ return betaCoordinates([y,x,ly,lx],n/2,.5,tick)[0]/2;
 }
-/** Inverse over a nonnegative domain, using a directly evaluated tail.
- * Finite profile: a bracket up to 1e14, inverse probability >= 1e-12. */
+export function tTail(x:number,n:number,tick:Tick):number{return tTailLog(Math.log(Math.abs(x)),n,tick);}
+export function fPairLog(logX:number,n:number,m:number,tick:Tick):Pair{
+ return betaCoordinates(logistic(logX+Math.log(n)-Math.log(m)),n/2,m/2,tick);
+}
+export function fPair(x:number,n:number,m:number,tick:Tick):Pair{return fPairLog(Math.log(x),n,m,tick);}
+/** Monotonic inverse on representable positive binary64 coordinates.
+ * Logarithmic bracketing spans both small and large quantiles; no fixed
+ * absolute x tolerance and no subtraction of a rounded-to-one CDF. */
 function inverse(fn:(x:number)=>Pair,p:number,right:boolean,tick:Tick,max?:number):number{
- let lo=0,hi=max??1;
- const before=(v:Pair)=>right?v[1]>p:v[0]<p;
- let v=fn(hi);
- if(!Number.isFinite(v[0])||!Number.isFinite(v[1]))return NaN;
- if(max===undefined)while(before(v)&&hi<1e14){tick();hi*=2;v=fn(hi);if(!Number.isFinite(v[0])||!Number.isFinite(v[1]))return NaN;}
- if(before(v))return NaN;
- for(let i=0;i<180;i++){
+ let lo=Math.log(Number.MIN_VALUE),hi=Math.log(max??Number.MAX_VALUE);
+ const select=(v:Pair)=>v[right?1:0];
+ const before=(v:number)=>right?v>p:v<p;
+ const f0=select(fn(Number.MIN_VALUE)),f1=select(fn(max??Number.MAX_VALUE));
+ if(!Number.isFinite(f0)||!Number.isFinite(f1)||!before(f0)&&f0!==p||before(f1))return NaN;
+ if(f0===p)return Number.MIN_VALUE;if(f1===p)return max??Number.MAX_VALUE;
+ for(let i=0;i<100;i++){
   tick();const mid=lo+(hi-lo)/2;
-  if(mid===lo||mid===hi)return mid;
-  const val=fn(mid);
-  if(!Number.isFinite(val[0])||!Number.isFinite(val[1]))return NaN;
-  if(before(val))lo=mid;else hi=mid;
-  if(hi-lo<=Math.max(1e-300,Math.abs(mid)*EPS))return lo+(hi-lo)/2;
+  if(mid===lo||mid===hi||hi-lo<=4*Number.EPSILON*Math.max(1,Math.abs(mid)))return Math.exp(mid);
+  const value=select(fn(Math.exp(mid)));
+  if(!Number.isFinite(value))return NaN;
+  if(value===p)return Math.exp(mid);
+  if(before(value))lo=mid;else hi=mid;
  }
  return NaN;
 }
+const MIN_INVERSE_P=1e-100;
 function quantile(fn:(x:number)=>Pair,p:number,right:boolean,tick:Tick,max?:number):M37Result{
  if(p<0||p>1)return err('#NUM!');
  if(!right&&p===0||right&&p===1)return num(0);
  if(!right&&p===1||right&&p===0)return max===undefined?unknown():num(max);
- // Use the smaller tail for precision and keep extreme inversions protected.
  if(p>.5){p=1-p;right=!right;}
- if(p<1e-12)return unknown();
+ if(p<MIN_INVERSE_P)return unknown();
  const x=inverse(fn,p,right,tick,max);
  return Number.isFinite(x)?num(x):unknown();
+}
+function studentInverse(tail:number,n:number,tick:Tick):number{
+ if(tail===.5)return 0;
+ if(tail<MIN_INVERSE_P)return NaN;
+ if(tail>.25)return inverse(x=>pair(tCentral(x,n,tick)),1-2*tail,false,tick);
+ return inverse(x=>pair(tTail(x,n,tick),true),tail,true,tick);
 }
 const shape=(n:number)=>n>=.01&&n<=10000;
 const df=(n:number)=>Math.trunc(n);
@@ -166,15 +190,16 @@ export function evaluateM50Scalar(name:string,args:readonly (Scalar|undefined)[]
   if(!shape(b)||!shape(c))return unknown();
   if(inv){
    if(a<=0||a>1)return err('#NUM!');
-   const x=quantile(v=>betaPair(v,b,c,tick),a,false,tick,1);
-   return x.kind==='number'?num(l+(h-l)*x.value):x;
+   if(a===1)return num(h);
+   const reflect=a>.5,x=quantile(v=>betaPair(v,reflect?c:b,reflect?b:c,tick),reflect?1-a:a,false,tick,1);
+   return x.kind==='number'?num(reflect?h-(h-l)*x.value:l+(h-l)*x.value):x;
   }
   if(a<l||a>h)return err('#NUM!');
   const x=(a-l)/(h-l);
   if(!modern||d!==0)return finiteResult(betaPair(x,b,c,tick)[0]);
   if(x===0)return densityAtZero(b,(h-l)/c);
   if(x===1)return densityAtZero(c,(h-l)/b);
-  return finiteResult(Math.exp((b-1)*Math.log(x)+(c-1)*Math.log1p(-x)-logBeta(b,c))/(h-l));
+  return finiteResult(Math.exp((b-1)*Math.log(x)+(c-1)*Math.log1p(-x)-logBeta(b,c)-Math.log(h-l)));
  }
  if(name==='GAMMADIST'||name==='GAMMAINV'||name.startsWith('GAMMA.')){
   if(b<=0||c<=0)return err('#NUM!');if(!shape(b))return unknown();
@@ -186,7 +211,7 @@ export function evaluateM50Scalar(name:string,args:readonly (Scalar|undefined)[]
   if(d!==0)return finiteResult(gammaPair(a/c,b,tick)[0]);
   if(a===0)return densityAtZero(b,c);
   const x=a/c;if(!Number.isFinite(x))return num(0);
-  return finiteResult(Math.exp((b-1)*Math.log(x)-x-logGamma(b))/c);
+  return finiteResult(Math.exp((b-1)*Math.log(x)-x-logGamma(b)-Math.log(c)));
  }
  if(name==='CHIDIST'||name==='CHIINV'||name.startsWith('CHISQ.')){
   const n=df(b);if(n<1||n>1e10)return err('#NUM!');if(n>20000)return unknown();
@@ -207,12 +232,13 @@ export function evaluateM50Scalar(name:string,args:readonly (Scalar|undefined)[]
   if(name!=='F.DIST')return finiteResult(f(a)[1]);
   if(d!==0)return finiteResult(f(a)[0]);
   if(a===0)return densityAtZero(n/2,1);
-  return finiteResult(Math.exp(n/2*Math.log(n/m)+(n/2-1)*Math.log(a)-(n+m)/2*Math.log1p(n/m*a)-logBeta(n/2,m/2)));
+  const lx=Math.log(a),q=logistic(lx+Math.log(n)-Math.log(m));
+  return finiteResult(Math.exp(n/2*q[2]+m/2*q[3]-logBeta(n/2,m/2)-lx));
  }
  if(name==='CONFIDENCE.T'){
-  const size=df(c);if(a<=0||a>=1||b<=0||size<1)return err('#NUM!');if(size===1)return err('#DIV/0!');if(size>20001||a<2e-12)return unknown();
-  const x=inverse(v=>pair(tTail(v,size-1,tick),true),a/2,true,tick);
-  return finiteResult(x*b/Math.sqrt(size));
+  const size=df(c);if(a<=0||a>=1||b<=0||size<1)return err('#NUM!');if(size===1)return err('#DIV/0!');if(size>20001||a/2<MIN_INVERSE_P)return unknown();
+  const x=studentInverse(a/2,size-1,tick);
+  return finiteResult((x/Math.sqrt(size))*b);
  }
  if(name==='TDIST'||name==='TINV'||name.startsWith('T.')){
   const n=df(b);if(n<1)return err('#NUM!');if(n>20000)return unknown();
@@ -221,8 +247,7 @@ export function evaluateM50Scalar(name:string,args:readonly (Scalar|undefined)[]
    const two=name!=='T.INV';
    if(!two&&a===1)return unknown();
    const p=two?a/2:Math.min(a,1-a);
-   if(p===.5)return num(0);if(p<1e-12)return unknown();
-   const x=inverse(v=>pair(tTail(v,n,tick),true),p,true,tick);
+   const x=studentInverse(p,n,tick);
    return finiteResult(!two&&a<.5?-x:x);
   }
   if(name==='TDIST'||name==='T.DIST.2T'||name==='T.DIST.RT'){
@@ -232,7 +257,8 @@ export function evaluateM50Scalar(name:string,args:readonly (Scalar|undefined)[]
    return finiteResult(tails*tTail(a,n,tick));
   }
   if(c!==0){const tail=tTail(Math.abs(a),n,tick);return finiteResult(a<0?tail:1-tail);}
-  return finiteResult(Math.exp(logGamma((n+1)/2)-logGamma(n/2)-.5*Math.log(n*Math.PI)-(n+1)/2*Math.log1p(a*a/n)));
+  const q=studentCoordinates(Math.log(Math.abs(a)),n);
+  return finiteResult(Math.exp(logGamma((n+1)/2)-logGamma(n/2)-.5*Math.log(n*Math.PI)+(n+1)/2*q[3]));
  }
  return unknown();
 }

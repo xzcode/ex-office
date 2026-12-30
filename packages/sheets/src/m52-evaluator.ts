@@ -2,12 +2,12 @@
 /** Original statistical tests over actual samples. No production scientific
  * library. Preserve positional pairing; never compact the two arrays
  * independently for paired/contingency/probability tests. */
-import {StableMoments} from './numerical-stability.js';
+import {StableMoments,StableSum,scalePow2} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import type {M37Result} from './m37-evaluator.js';
 import type {M47Input} from './m47-evaluator.js';
-import {evaluateM47Scalar} from './m47-evaluator.js';
-import {gammaPair,fPair,tTail} from './m50-evaluator.js';
+import {normalCdf} from './probability-stability.js';
+import {gammaPair,fPairLog,tTailLog} from './m50-evaluator.js';
 type Scalar=Exclude<CellValue,{kind:'formula'}>;
 type Err=Extract<Scalar,{kind:'error'}>;
 type Tick=()=>void;
@@ -35,10 +35,17 @@ function numbers(v:M47Input|undefined,tick:Tick,strict=false):number[]|Err{
  for(const x of list(v)){tick();if(x.kind==='error')return x;if(x.kind==='number')out.push(x.value);else if(strict)return err('#VALUE!');}
  return out;
 }
-/** Stable centered moments shared with ordinary worksheet variance. */
-function stats(v:readonly number[],tick:Tick):{n:number;mean:number;variance:number}{
- const m=new StableMoments();for(const x of v){tick();m.add(x);}
- return {n:m.count,mean:m.mean,variance:m.count>1?m.variance(m.count-1):NaN};
+function stats(v:readonly number[],tick:Tick):StableMoments{
+ const m=new StableMoments();for(const x of v){tick();m.add(x);}return m;
+}
+function logHypot(a:number,b:number):number{
+ const m=Math.max(a,b);return m===-Infinity?m:m+.5*Math.log1p(Math.exp(2*(Math.min(a,b)-m)));
+}
+/** t statistic via exact mean difference at the standard-error scale.
+ * The fallback logarithm handles a quotient exceeding binary64. */
+function logStatistic(a:StableMoments,b:StableMoments,logSe:number):number{
+ const exponent=Math.floor(logSe/Math.LN2),d=Math.abs(a.meanDifferenceAt(b,exponent));
+ return Number.isFinite(d)?Math.log(d)-(logSe-exponent*Math.LN2):a.logAbsMeanDifference(b)-logSe;
 }
 function probability(n:number):M37Result{return Number.isFinite(n)?num(Math.min(1,Math.max(0,n))):unsupported();}
 export function evaluateM52Range(name:string,args:readonly M47Input[],tick:Tick):M37Result{
@@ -66,11 +73,14 @@ export function evaluateM52Range(name:string,args:readonly M47Input[],tick:Tick)
  if(name==='ZTEST'||name==='Z.TEST'){
   if(!first.length)return err('#N/A');
   const x=atom(args[1]);if(typeof x!=='number')return x;
-  const a=stats(first,tick);
-  const sigma=args[2]&&'value'in args[2]&&args[2].value!==undefined?atom(args[2]):Math.sqrt(a.variance);
-  if(typeof sigma!=='number')return sigma;
-  if(sigma<0)return err('#NUM!');if(!Number.isFinite(sigma)||sigma===0)return err('#DIV/0!');
-  return evaluateM47Scalar('NORM.S.DIST',[num((x-a.mean)*Math.sqrt(a.n)/sigma),{kind:'boolean',value:true}],'1900',tick);
+  const a=stats(first,tick),target=new StableMoments();target.add(x);
+  let logSd:number;
+  if(args[2]&&'value'in args[2]&&args[2].value!==undefined){
+   const sigma=atom(args[2]);if(typeof sigma!=='number')return sigma;if(sigma<0)return err('#NUM!');if(sigma===0)return err('#DIV/0!');logSd=Math.log(sigma);
+  }else{if(a.count<2||a.normalizedM2===0)return err('#DIV/0!');logSd=a.logDeviation(a.count-1);}
+  const logSe=logSd-.5*Math.log(a.count),exponent=Math.floor(logSe/Math.LN2);
+  const z=target.meanDifferenceAt(a,exponent)/Math.exp(logSe-exponent*Math.LN2);
+  return probability(normalCdf(z,tick));
  }
  const isChi=name==='CHITEST'||name==='CHISQ.TEST';
  const isT=name==='TTEST'||name==='T.TEST';
@@ -78,44 +88,57 @@ export function evaluateM52Range(name:string,args:readonly M47Input[],tick:Tick)
  if(name==='PROB'){
   if(first.length!==second.length)return err('#N/A');if(!first.length)return err('#NUM!');
   const lo=atom(args[2]);if(typeof lo!=='number')return lo;const hi=atom(args[3],lo);if(typeof hi!=='number')return hi;
-  let total=0,selected=0;for(let i=0;i<first.length;i++){tick();const p=second[i]!;if(p<=0||p>1)return err('#NUM!');total+=p;if(first[i]!>=Math.min(lo,hi)&&first[i]!<=Math.max(lo,hi))selected+=p;}
-  if(Math.abs(total-1)>1e-12)return err('#NUM!');return probability(selected);
+  const total=new StableSum(),selected=new StableSum();for(let i=0;i<first.length;i++){tick();const p=second[i]!;if(p<=0||p>1)return err('#NUM!');total.add(p);if(first[i]!>=Math.min(lo,hi)&&first[i]!<=Math.max(lo,hi))selected.add(p);}
+  if(Math.abs(total.value-1)>1e-12)return err('#NUM!');return probability(selected.value);
  }
  if(isChi){
   const [r,c]=shape(args[0]),[r2,c2]=shape(args[1]);
   if(first.length!==second.length||r!==r2||c!==c2||first.length<2)return err('#N/A');
   const df=r===1?c-1:c===1?r-1:(r-1)*(c-1);if(df<1||df>20000)return unsupported();
-  let chi=0;for(let i=0;i<first.length;i++){tick();const a=first[i]!,b=second[i]!;if(b===0)return err('#DIV/0!');if(b<0||a<0)return err('#NUM!');chi+=(a-b)**2/b;}
-  return probability(gammaPair(chi/2,df/2,tick)[1]);
+  const chi=new StableSum();let huge=false;for(let i=0;i<first.length;i++){tick();const a=first[i]!,b=second[i]!;if(b===0)return err('#DIV/0!');if(b<0||a<0)return err('#NUM!');const term=((a-b)/Math.sqrt(b))**2;if(!Number.isFinite(term))huge=true;else chi.add(term);}
+  return probability(gammaPair(huge?Infinity:chi.value/2,df/2,tick)[1]);
  }
  if(!isT){
   const a=stats(first,tick),b=stats(second,tick);
-  if(a.n<2||b.n<2||a.variance===0||b.variance===0)return err('#DIV/0!');
-  if(a.n>20001||b.n>20001||!Number.isFinite(a.variance)||!Number.isFinite(b.variance))return unsupported();
-  const tails=fPair(a.variance/b.variance,a.n-1,b.n-1,tick);
+  if(a.count<2||b.count<2||a.normalizedM2===0||b.normalizedM2===0)return err('#DIV/0!');
+  if(a.count>20001||b.count>20001)return unsupported();
+  const logRatio=2*(a.exponent-b.exponent)*Math.LN2+Math.log(a.normalizedM2/(a.count-1))-Math.log(b.normalizedM2/(b.count-1));
+  const tails=fPairLog(logRatio,a.count-1,b.count-1,tick);
   return probability(2*Math.min(...tails));
  }
  const tailArg=atom(args[2]),typeArg=atom(args[3]);if(typeof tailArg!=='number')return tailArg;if(typeof typeArg!=='number')return typeArg;
  const tails=Math.trunc(tailArg),kind=Math.trunc(typeArg);if(![1,2].includes(tails)||![1,2,3].includes(kind))return err('#NUM!');
- let statistic:number,df:number;
+ let logT:number,df:number;
  if(kind===1){
   const left=list(args[0]),right=list(args[1]);
   if(left.length!==right.length)return err('#N/A');
-  const differences:number[]=[];
+  let magnitude=0;
   for(let i=0;i<left.length;i++){tick();const a=left[i]!,b=right[i]!;if(a.kind==='error')return a;if(b.kind==='error')return b;
    if(a.kind!=='number'||b.kind!=='number')return unsupported();
-   differences.push(a.value-b.value);
+   magnitude=Math.max(magnitude,Math.abs(a.value),Math.abs(b.value));
   }
-  const a=stats(differences,tick);if(a.n<2||a.variance===0)return err('#DIV/0!');
-  statistic=Math.abs(a.mean)*Math.sqrt(a.n/a.variance);df=a.n-1;
+  const exponent=magnitude?Math.min(1023,Math.floor(Math.log2(magnitude))):0;
+  const a=new StableMoments(),zero=new StableMoments();zero.add(0);
+  for(let i=0;i<left.length;i++){tick();const x=(left[i] as {value:number}).value,y=(right[i] as {value:number}).value,d=x-y;
+   a.add(Number.isFinite(d)?scalePow2(d,-exponent):scalePow2(x,-exponent)-scalePow2(y,-exponent));
+  }
+  if(a.count<2||a.normalizedM2===0)return err('#DIV/0!');
+  logT=logStatistic(a,zero,a.logDeviation(a.count-1)-.5*Math.log(a.count));df=a.count-1;
  }else{
-  const a=stats(first,tick),b=stats(second,tick);if(a.n<2||b.n<2)return err('#DIV/0!');
-  let se:number;
-  if(kind===2){df=a.n+b.n-2;se=Math.sqrt(((a.n-1)*a.variance+(b.n-1)*b.variance)/df*(1/a.n+1/b.n));}
-  else{const v=a.variance/a.n,w=b.variance/b.n;se=Math.sqrt(v+w);df=(v+w)**2/(v*v/(a.n-1)+w*w/(b.n-1));}
-  if(se===0)return err('#DIV/0!');statistic=Math.abs(a.mean-b.mean)/se;
+  const a=stats(first,tick),b=stats(second,tick);if(a.count<2||b.count<2)return err('#DIV/0!');
+  const da=a.count-1,db=b.count-1,la=a.logDeviation(da),lb=b.logDeviation(db);
+  if(la===-Infinity&&lb===-Infinity)return err('#DIV/0!');
+  let logSe:number;
+  if(kind===2){
+   df=da+db;
+   logSe=logHypot(la+.5*Math.log(da/df),lb+.5*Math.log(db/df))+.5*Math.log(1/a.count+1/b.count);
+  }else{
+   const v=la-.5*Math.log(a.count),w=lb-.5*Math.log(b.count);
+   logSe=logHypot(v,w);df=1/(Math.exp(4*(v-logSe))/da+Math.exp(4*(w-logSe))/db);
+  }
+  logT=logStatistic(a,b,logSe);
  }
- if(!Number.isFinite(statistic)||!Number.isFinite(df)||df<1||df>20000)return unsupported();
+ if(Number.isNaN(logT)||!Number.isFinite(df)||df<1||df>20000)return unsupported();
  // Welch degrees of freedom are intentionally not truncated as TDIST would.
- return probability(tails*tTail(statistic,df,tick));
+ return probability(tails*tTailLog(logT,df,tick));
 }

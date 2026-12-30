@@ -3,6 +3,7 @@ import {logRatio,discountedValue,solveCashflowRate,solveAnnuityRate,modifiedRate
 /** Original bounded scalar, collection and rectangular database kernels.
  * Numeric contracts follow documented Excel argument semantics; unverified
  * locale, date, and multiple-root profiles fail closed. */
+import {erfc,erf,erfInterval,normalCdf as cdf,invNormal,normalDensity,standardDifference} from './probability-stability.js';
 import {StableMoments,StableSum} from './numerical-stability.js';
 import type {CellValue} from '@office-ex/core';
 import {M47_BY_NAME} from './m47-catalog.js';
@@ -36,28 +37,6 @@ function gather(args:readonly M47Input[],tick:Tick):number[]|Err{
  for(const a of args)for(const v of list(a)){tick();if(v.kind==='error')return v;if(v.kind==='number')out.push(v.value);else if(!a.reference&&v.kind!=='blank'){const n=numeric(v);if(typeof n!=='number')return n;out.push(n);}}
  return out;
 }
-// Q(1/2,x*x), evaluated with the convergent series for P near zero
-// and a modified-Lentz continued fraction for Q in the tail.
-function erfcPositive(x:number,tick:Tick):number{
- if(x===0)return 1;if(x>27.3)return 0;
- const z=x*x,base=Math.exp(-z+0.5*Math.log(z)-0.5*Math.log(Math.PI));
- if(z<1.5){let term=2,sum=term;for(let k=1;k<=200;k++){tick();term*=z/(k+0.5);sum+=term;if(Math.abs(term)<=Math.abs(sum)*1e-16)break;}return Math.max(0,1-base*sum);}
- let b=z+0.5,c=1e300,d=1/b,h=d;
- for(let k=1;k<=200;k++){tick();const a=-k*(k-0.5);b+=2;d=a*d+b;if(Math.abs(d)<1e-300)d=1e-300;c=b+a/c;if(Math.abs(c)<1e-300)c=1e-300;d=1/d;const delta=d*c;h*=delta;if(Math.abs(delta-1)<1e-15)break;}
- return base*h;
-}
-const erfc=(x:number,tick:Tick)=>x>=0?erfcPositive(x,tick):2-erfcPositive(-x,tick);
-function erf(x:number,tick:Tick):number{
- if(Math.abs(x)>=0.75)return Math.sign(x)*(1-erfcPositive(Math.abs(x),tick));
- // Direct odd power series preserves relative accuracy near zero.
- const z=x*x;let term=x,sum=x;for(let k=1;k<=80;k++){tick();term*=-z/k;const add=term/(2*k+1);sum+=add;if(Math.abs(add)<=Math.abs(sum)*1e-16)break;}return 2*sum/Math.sqrt(Math.PI);
-}
-const cdf=(x:number,tick:Tick)=>0.5*erfc(-x/Math.SQRT2,tick);
-function invNormal(p:number,tick:Tick):number{
- const tail=Math.min(p,1-p);let lo=0,hi=40;
- for(let i=0;i<80;i++){tick();const mid=(lo+hi)/2;if(0.5*erfcPositive(mid/Math.SQRT2,tick)>tail)lo=mid;else hi=mid;}
- return p===0.5?0:(p<0.5?-1:1)*(lo+hi)/2;
-}
 function date(v:Scalar|undefined,system:System):number|Err|Unsupported{
  if(v?.kind==='string')return unsupported();const n=numeric(v);if(typeof n!=='number')return n;
  const lo=system==='1904'?0:367,hi=system==='1904'?2957003:2958465;
@@ -90,7 +69,7 @@ export function evaluateM47Scalar(name:string,args:readonly (Scalar|undefined)[]
  if(name==='NORMDIST'||name==='NORM.DIST'||name==='NORM.S.DIST'){
   const standard=name==='NORM.S.DIST',x=numeric(args[0]),mean=standard?0:numeric(args[1]),sd=standard?1:numeric(args[2]),flag=logical(args[standard?1:3]);
   if(typeof x!=='number')return x;if(typeof mean!=='number')return mean;if(typeof sd!=='number')return sd;if(typeof flag!=='boolean')return flag;
-  if(sd<=0)return err('#NUM!');const z=(x-mean)/sd;return num(flag?cdf(z,tick):Math.exp(-z*z/2)/(Math.sqrt(2*Math.PI)*sd));
+  if(sd<=0)return err('#NUM!');const z=standardDifference(x,mean,sd);return num(flag?cdf(z,tick):normalDensity(z,sd));
  }
  const vals:number[]=[];for(const v of args){const n=numeric(v);if(typeof n!=='number')return n;vals.push(n);}
  const a=vals[0]??0,b=vals[1]??0,c=vals[2]??0,d=vals[3]??0;
@@ -113,10 +92,10 @@ export function evaluateM47Scalar(name:string,args:readonly (Scalar|undefined)[]
  case 'CEILING.MATH':case 'FLOOR.MATH':case 'CEILING.PRECISE':case 'FLOOR.PRECISE':case 'ISO.CEILING':{const step=Math.abs(args[1]===undefined?1:b),up=name.startsWith('CEILING')||name==='ISO.CEILING';return roundMultiple(a,step,a<0&&name.endsWith('.MATH')&&c!==0?!up:up);}
  case 'DELTA':return num(a===b?1:0);
  case 'GESTEP':return num(a>=b?1:0);
- case 'ERF':return num(args[1]===undefined?erf(a,tick):erf(b,tick)-erf(a,tick));
+ case 'ERF':return num(args[1]===undefined?erf(a,tick):erfInterval(a,b,tick));
  case 'ERF.PRECISE':return num(erf(a,tick));
  case 'ERFC':case 'ERFC.PRECISE':return num(erfc(a,tick));
- case 'STANDARDIZE':return c<=0?err('#NUM!'):num((a-b)/c);
+ case 'STANDARDIZE':return c<=0?err('#NUM!'):num(standardDifference(a,b,c));
  case 'NORMSDIST':return num(cdf(a,tick));
  case 'NORMINV':case 'NORM.INV':case 'NORMSINV':case 'NORM.S.INV':{const standard=name==='NORMSINV'||name==='NORM.S.INV',sd=standard?1:c;if(a<=0||a>=1||sd<=0)return err('#NUM!');return num((standard?0:b)+sd*invNormal(a,tick));}
  case 'RRI':return a<=0||b<=0||c<0?err('#NUM!'):num(Math.expm1(logRatio(c,b)/a));

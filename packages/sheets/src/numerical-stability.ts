@@ -3,7 +3,7 @@
  * intermediate sums/squares; centering at the first observation preserves
  * representable small differences in large-offset samples. All state is O(1).
  * This improves numerical stability, not a claim of exact Excel parity. */
-function scalePow2(value:number,exponent:number):number{
+export function scalePow2(value:number,exponent:number):number{
  if(value===0||!Number.isFinite(value))return value;
  while(exponent>1023){value*=2**1023;exponent-=1023;}
  while(exponent< -1022){value*=2**-1022;exponent+=1022;}
@@ -37,17 +37,35 @@ export class StableSum{
   const units=mantissa<<BigInt(e?e-1:0);
   this.#units+=(hi>>>31)?-units:units;
  }
+ /** Round an exact integer multiple of 2^-1074 divided by count and
+  * optionally scaled by 2^-scaleExponent. This also supports subtracting
+  * two exact sample means before rounding either mean separately. */
+ static #round(units:bigint,d:bigint,scaleExponent:number):number{
+  if(units===0n)return 0;
+  const negative=units<0n,a=negative?-units:units;
+  let exponent=a.toString(2).length-d.toString(2).length;
+  if(exponent>=0?a<(d<<BigInt(exponent)):(a<<BigInt(-exponent))<d)exponent--;
+  const shift=Math.max(scaleExponent,exponent-52),den=shift>=0?d<<BigInt(shift):d,numerator=shift>=0?a:a<<BigInt(-shift);
+  let q=numerator/den;const twice=2n*(numerator%den);
+  if(twice>den||twice===den&&(q&1n)===1n)q++;
+  const result=Number(q)*2**(shift-1074-scaleExponent);
+  return negative?-result:result;
+ }
  #result(count:number):number{
   if(this.#invalid||!Number.isSafeInteger(count)||count<1)return NaN;
-  if(this.#units===0n)return 0;
-  const negative=this.#units<0n,a=negative?-this.#units:this.#units,d=BigInt(count);
-  let exponent=a.toString(2).length-d.toString(2).length;
-  if(exponent>=0&&a<(d<<BigInt(exponent)))exponent--;
-  const shift=Math.max(0,exponent-52),den=d<<BigInt(shift);
-  let q=a/den;const twice=2n*(a%den);
-  if(twice>den||twice===den&&(q&1n)===1n)q++;
-  const result=Number(q)*2**(shift-1074);
-  return negative?-result:result;
+  return StableSum.#round(this.#units,BigInt(count),0);
+ }
+ differenceOfMeans(other:StableSum,leftCount:number,rightCount:number,scaleExponent=0):number{
+  if(this.#invalid||other.#invalid||leftCount<1||rightCount<1)return NaN;
+  const l=BigInt(leftCount),r=BigInt(rightCount);
+  return StableSum.#round(this.#units*r-other.#units*l,l*r,scaleExponent);
+ }
+ logAbsDifferenceOfMeans(other:StableSum,leftCount:number,rightCount:number):number{
+  if(this.#invalid||other.#invalid||leftCount<1||rightCount<1)return NaN;
+  const l=BigInt(leftCount),r=BigInt(rightCount),u=this.#units*r-other.#units*l;
+  if(u===0n)return -Infinity;
+  const a=u<0n?-u:u,shift=Math.max(0,a.toString(2).length-53);
+  return Math.log(Number(a>>BigInt(shift)))+(shift-1074)*Math.LN2-Math.log(leftCount)-Math.log(rightCount);
  }
  get value():number{return this.#result(1);}
  mean(count:number):number{return this.#result(count);}
@@ -60,6 +78,10 @@ export class StableMoments{
  get normalizedM2():number{return Math.max(0,this.#m2);}
  get sum():number{return this.#sum.value;}
  get mean():number{return this.#count?this.#sum.mean(this.#count):0;}
+ meanDifferenceAt(other:StableMoments,exponent:number):number{return this.#sum.differenceOfMeans(other.#sum,this.count,other.count,exponent);}
+ logAbsMeanDifference(other:StableMoments):number{return this.#sum.logAbsDifferenceOfMeans(other.#sum,this.count,other.count);}
+ logDeviation(denominator:number):number{return this.exponent*Math.LN2+.5*Math.log(this.normalizedM2/denominator);}
+
  /** Return the rescale factor and pre-/post-update centered differences for
   * paired online covariance. These differences share the current exponent. */
  add(value:number):{ratio:number;delta:number;remaining:number}{
