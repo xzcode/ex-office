@@ -153,8 +153,8 @@ export function evaluateM48Scalar(name:string,args:readonly (Scalar|undefined)[]
  case 'CUMIPMT':case 'CUMPRINC':{
   if(a<=0||b<=0||c<=0||d<1||e<d||e>b||![0,1].includes(f))return err('#NUM!');
   if(!Number.isInteger(b)||!Number.isInteger(d)||!Number.isInteger(e)||e-d+1>10000)return unsupported();
-  let total=0;for(let period=d;period<=e;period++){tick();const value=evaluateM37Scalar(name==='CUMIPMT'?'IPMT':'PPMT',[a,period,b,c,0,f].map(value=>({kind:'number',value})),s,tick);
-   if(value.kind!=='number')return value;total+=value.value;}return num(total);
+  const total=new StableSum();for(let period=d;period<=e;period++){tick();const value=evaluateM37Scalar(name==='CUMIPMT'?'IPMT':'PPMT',[a,period,b,c,0,f].map(value=>({kind:'number',value})),s,tick);
+   if(value.kind!=='number')return value;total.add(value.value);}return num(total.value);
  }
  default:return unsupported();
  }

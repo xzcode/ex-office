@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Regular coupon schedules use the maturity day (or month-end) as a
  * permanent anchor. No host-local date parser or currency rounding. */
+import {StableSum} from './numerical-stability.js';
+import {multiplyExp} from './financial-stability.js';
 import type {CellValue} from '@office-ex/core';
 import type {M37Result} from './m37-evaluator.js';
 import {dateToSerial,serialToDate} from './formatting.js';
@@ -82,29 +84,44 @@ function price(c:Coupon,rate:number,yieldRate:number,redemption:number,tick:Tick
  }
  return sum-accrued;
 }
-function yieldFor(c:Coupon,rate:number,target:number,redemption:number,tick:Tick):M37Result{
- if(c.n===1){
-  const payment=100*rate/c.frequency,dirty=target+payment*c.A/c.E;
-  if(dirty<=0)return err('#NUM!');
-  return num(((redemption+payment)/dirty-1)*c.frequency*c.E/c.DSC);
- }
- const atZero=price(c,rate,0,redemption,tick);
- if(!Number.isFinite(atZero))return unknown();
- if(Math.abs(atZero-target)<=1e-12*Math.max(1,target))return num(0);
- // Negative-yield multi-coupon profiles need a separate reference comparison.
- if(target>atZero)return unknown();
- let lo=0,hi=.1,p=price(c,rate,hi,redemption,tick);
- while(p>target&&hi<1e6){tick();hi*=2;p=price(c,rate,hi,redemption,tick);}
- if(!Number.isFinite(p)||p>target)return unknown();
- for(let k=0;k<100;k++){
+// A monotonic nonnegative coupon yield must be bracketed. Stop on a
+// representable interval, not a price-relative residual that can erase a
+// legitimate small yield. Preserve the existing negative-yield boundary.
+function solveCouponYield(residual:(y:number)=>number,tick:Tick):M37Result{
+ const zero=residual(0);if(!Number.isFinite(zero)||zero<0)return unknown();if(zero===0)return num(0);
+ let lo=0,hi=.1,p=residual(hi);
+ while(p>0&&hi<1e6){tick();hi*=2;p=residual(hi);}
+ if(!Number.isFinite(p)||p>0)return unknown();if(p===0)return num(hi);
+ for(let k=0;k<192;k++){
   tick();const mid=lo+(hi-lo)/2;
-  if(mid===lo||mid===hi)return num(mid);
-  const value=price(c,rate,mid,redemption,tick);
-  if(!Number.isFinite(value))return unknown();
-  if(value>target)lo=mid;else hi=mid;
-  if(Math.abs(value-target)<=Math.max(1,target)*1e-12)return num(mid);
+  if(mid===lo||mid===hi||hi-lo<=4*Number.EPSILON*hi)return num(mid);
+  const value=residual(mid);if(!Number.isFinite(value))return unknown();if(value===0)return num(mid);
+  if(value>0)lo=mid;else hi=mid;
  }
  return unknown();
+}
+function discountedCoupon(sum:StableSum,flow:number,exponent:number):void{
+ if(Math.abs(exponent)<.5){sum.add(flow);sum.add(flow*Math.expm1(exponent));}
+ else sum.add(multiplyExp(flow,exponent));
+}
+function yieldFor(c:Coupon,rate:number,target:number,redemption:number,tick:Tick):M37Result{
+ const payment=100*rate/c.frequency,accrued=payment*c.A/c.E,remaining=c.DSC/c.E;
+ const atZero=price(c,rate,0,redemption,tick);
+ if(!Number.isFinite(atZero))return unknown();if(target===atZero)return num(0);
+ if(c.n===1){
+  const dirty=target+accrued;if(dirty<=0)return err('#NUM!');
+  const residual=new StableSum();for(const v of [redemption,payment,-target,-accrued])residual.add(v);
+  return num(residual.value/dirty*c.frequency/remaining);
+ }
+ if(target>atZero)return unknown();
+ return solveCouponYield(y=>{
+  const log=Math.log1p(y/c.frequency),sum=new StableSum();sum.add(-target);sum.add(-accrued);
+  for(let i=0;i<c.n;i++){
+   tick();const exponent=-(remaining+i)*log;discountedCoupon(sum,payment,exponent);
+   if(i===c.n-1)discountedCoupon(sum,redemption,exponent);
+  }
+  return sum.value;
+ },tick);
 }
 function duration(c:Coupon,rate:number,yieldRate:number,tick:Tick):number{
  const payment=100*rate/c.frequency,log=Math.log1p(yieldRate/c.frequency);
@@ -258,20 +275,6 @@ function amor(name:string,args:readonly (Scalar|undefined)[],s:System,tick:Tick)
  }
  return unknown();
 }
-function solveOddYield(fn:(y:number)=>number,target:number,tick:Tick):M37Result{
- const zero=fn(0);if(!Number.isFinite(zero)||target>zero+1e-10*Math.max(1,target))return unknown();
- if(Math.abs(zero-target)<=1e-12*Math.max(1,target))return num(0);
- let lo=0,hi=.1,v=fn(hi);
- while(v>target&&hi<1e6){tick();hi*=2;v=fn(hi);}
- if(!Number.isFinite(v)||v>target)return unknown();
- for(let i=0;i<100;i++){
-  tick();const mid=lo+(hi-lo)/2,p=fn(mid);
-  if(!Number.isFinite(p))return unknown();
-  if(Math.abs(p-target)<=1e-12*Math.max(1,target)||mid===lo||mid===hi)return num(mid);
-  if(p>target)lo=mid;else hi=mid;
- }
- return unknown();
-}
 function oddSecurity(name:string,args:readonly (Scalar|undefined)[],s:System,tick:Tick):M37Result{
  const first=name.startsWith('ODDF'),isYield=name.endsWith('YIELD');
  const settlement=date(args[0],s),maturity=date(args[1],s),anchor=date(args[2],s),firstCoupon=first?date(args[3],s):undefined;
@@ -292,7 +295,8 @@ function oddSecurity(name:string,args:readonly (Scalar|undefined)[],s:System,tic
   const flow=redemption+payment*total,interest=payment*accrued;
   if(!isYield)return num(flow/(1+quote/f*remaining)-interest);
   const dirty=quote+interest;if(dirty<=0)return err('#NUM!');
-  return num((flow/dirty-1)*f/remaining);
+  const residual=new StableSum();for(const v of [redemption,payment*total,-quote,-interest])residual.add(v);
+  return num(residual.value/dirty*f/remaining);
  }
  const fc=firstCoupon!,regular=coupon(fc,maturity,f,basis,s,tick);
  if('kind'in regular)return regular;
@@ -308,7 +312,14 @@ function oddSecurity(name:string,args:readonly (Scalar|undefined)[],s:System,tic
   }
   return sum-payment*accrued;
  };
- return isYield?solveOddYield(fn,quote,tick):num(fn(quote));
+ if(!isYield)return num(fn(quote));
+ const zero=fn(0);if(!Number.isFinite(zero)||quote>zero)return unknown();if(quote===zero)return num(0);
+ return solveCouponYield(y=>{
+  const log=Math.log1p(y/f),sum=new StableSum();sum.add(-quote);sum.add(-payment*accrued);
+  discountedCoupon(sum,payment*total,-remaining*log);
+  for(let i=1;i<=regular.n;i++){tick();const exponent=-(remaining+i)*log;discountedCoupon(sum,payment,exponent);if(i===regular.n)discountedCoupon(sum,redemption,exponent);}
+  return sum.value;
+ },tick);
 }
 export function evaluateM52Finance(name:string,args:readonly (Scalar|undefined)[],s:System,tick:Tick):M37Result{
  const firstError=args.find((v):v is Err=>v?.kind==='error');if(firstError)return firstError;

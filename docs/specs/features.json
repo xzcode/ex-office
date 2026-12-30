@@ -1257,7 +1257,11 @@
         "docs/M53-NUMERICAL-STABILITY.md",
         "tests/m53-numerical-stability.test.ts",
         "tests/m53_numerical_oracle.py",
-        "scripts/m53-numerical-stability-check.mjs"
+        "scripts/m53-numerical-stability-check.mjs",
+        "docs/M53-FINANCIAL-STABILITY.md",
+        "tests/m53-financial-stability.test.ts",
+        "tests/m53_financial_oracle.py",
+        "scripts/m53-financial-stability-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1312,7 +1316,8 @@
         "M52 eighth candidate: ECMA.CEILING, HYPERLINK with explicit local/confirmed HTTP(S) activation, INFO automatic recalculation and retired memory modes, bounded offline FILTERXML; remaining external data/phonetic metadata and full compatibility remain open.",
         "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open.",
         "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required.",
-        "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required."
+        "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required.",
+        "M53 second candidate: bracketed log-rate IRR/RATE/XIRR, stable NPV/XNPV, limiting annuities, cumulative interest and coupon yield precision; independent Decimal and native cache evidence. Full reference Excel and exact-source platform acceptance remain required."
       ]
     },
     {
@@ -1432,7 +1437,11 @@
         "docs/M53-NUMERICAL-STABILITY.md",
         "tests/m53-numerical-stability.test.ts",
         "tests/m53_numerical_oracle.py",
-        "scripts/m53-numerical-stability-check.mjs"
+        "scripts/m53-numerical-stability-check.mjs",
+        "docs/M53-FINANCIAL-STABILITY.md",
+        "tests/m53-financial-stability.test.ts",
+        "tests/m53_financial_oracle.py",
+        "scripts/m53-financial-stability-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1480,7 +1489,8 @@
         "M52 eighth candidate: ECMA.CEILING, HYPERLINK with explicit local/confirmed HTTP(S) activation, INFO automatic recalculation and retired memory modes, bounded offline FILTERXML; remaining external data/phonetic metadata and full compatibility remain open.",
         "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open.",
         "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required.",
-        "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required."
+        "M53 first candidate: exact binary64 sums/means, scaled centered moments, paired covariance/regression and stable interpolation; shared formula/selection statistics, independent Fraction oracle and native cache evidence. Full reference Excel and platform acceptance remain required.",
+        "M53 second candidate: bracketed log-rate IRR/RATE/XIRR, stable NPV/XNPV, limiting annuities, cumulative interest and coupon yield precision; independent Decimal and native cache evidence. Full reference Excel and exact-source platform acceptance remain required."
       ]
     },
     {

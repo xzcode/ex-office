@@ -1,3 +1,4 @@
+import {presentValue,futureValue,loanPayment,loanPeriods,loanInterest,discountedValue,solveCashflowRate} from './financial-stability.js';
 // SPDX-License-Identifier: MIT
 /** Original, deterministic M37 calculation kernels. No external office engine.
  * Integer/binary64 profiles and work are bounded; unverified cases stay uncomputed. */
@@ -75,14 +76,6 @@ function baseConvert(name:string,args:readonly (Scalar|undefined)[]):M37Result{
  const value=n.toString(base).toUpperCase();
  return places===undefined?str(value):places<value.length?err('#NUM!'):str(value.padStart(places,'0'));
 }
-function annuity(r:number,n:number):{growth:number;factor:number}{
- if(r===0)return{growth:1,factor:n};
- const log=n*Math.log1p(r);return{growth:Math.exp(log),factor:Math.expm1(log)/r};
-}
-function payment(r:number,n:number,pv:number,fv:number,type:number):number{
- const {growth,factor}=annuity(r,n);
- return -(pv*growth+fv)/(factor*(1+r*type));
-}
 const finance=new Set(['PMT','PV','FV','NPER','IPMT','PPMT','SLN','SYD','EFFECT','NOMINAL']);
 export function evaluateM37Scalar(name:string,args:readonly (Scalar|undefined)[],system:System,tick:Tick):M37Result{
  const firstError=args.find((v):v is ErrorValue=>v?.kind==='error');if(firstError)return firstError;
@@ -105,24 +98,22 @@ export function evaluateM37Scalar(name:string,args:readonly (Scalar|undefined)[]
   const interest=name==='IPMT'||name==='PPMT',type=interest?f:e;
   if(a<=-1||![0,1].includes(type))return unsupported();
   if(name==='NPER'){
-   if(a===0)return b===0?err('#DIV/0!'):num(-(c+d)/b);
-   const adjusted=b*(1+a*type)/a,ratio=(adjusted-d)/(c+adjusted);
-   return ratio>0?num(Math.log(ratio)/Math.log1p(a)):err('#NUM!');
+   if(a===0&&b===0)return err('#DIV/0!');
+   return num(loanPeriods(a,b,c,d,type));
   }
   const periods=interest?c:b;if(periods<0)return unsupported();
   if(interest){
    if(b<1||b>periods)return err('#NUM!');
    if(!Number.isInteger(b))return unsupported();
    if(periods===0)return err('#NUM!');
-   const pmt=payment(a,periods,d,e,type),before=annuity(a,b-1);
-   let ipmt=-(d*before.growth+pmt*(1+a*type)*before.factor)*a;
-   if(type===1)ipmt=b===1?0:ipmt/(1+a);
+   const pmt=loanPayment(a,periods,d,e,type);
+   if(!Number.isFinite(pmt))return err('#NUM!');
+   const ipmt=loanInterest(a,b,periods,d,e,type,pmt);
    return num(name==='IPMT'?ipmt:pmt-ipmt);
   }
-  const {growth,factor}=annuity(a,periods),adjustment=factor*(1+a*type);
-  if(name==='FV')return num(-(d*growth+c*adjustment));
-  if(name==='PV')return num(-(d+c*adjustment)/growth);
-  return adjustment===0?err('#DIV/0!'):num(payment(a,periods,c,d,type));
+  if(name==='FV')return num(futureValue(a,periods,c,d,type));
+  if(name==='PV')return num(presentValue(a,periods,c,d,type));
+  return periods===0?err('#DIV/0!'):num(loanPayment(a,periods,c,d,type));
  }
  if(name.startsWith('BIT')){
   const limit=2**48-1;if(!Number.isInteger(a)||a<0||a>limit||!Number.isInteger(b))return err('#NUM!');
@@ -258,27 +249,14 @@ export function evaluateM37Range(name:string,args:readonly M37Input[],system:Sys
   if(name==='NPV'){
    const rate=numeric(scalarInput(args[0]));if(typeof rate!=='number')return rate;
    if(rate===-1)return err('#DIV/0!');if(rate< -1)return unsupported();
-   let value=0;for(let i=flows.length-1;i>=0;i--){tick();value=(value+flows[i]!)/(1+rate);}return num(value);
+   return num(discountedValue(flows,undefined,rate,1,tick));
   }
   if(!flows.some(v=>v<0)||!flows.some(v=>v>0))return err('#NUM!');
-  let changes=0,last=0,scale=0;
-  for(const v of flows){tick();scale=Math.max(scale,Math.abs(v));if(v!==0){const sign=Math.sign(v);if(last&&sign!==last)changes++;last=sign;}}
+  let changes=0,last=0;
+  for(const v of flows){tick();if(v!==0){const sign=Math.sign(v);if(last&&sign!==last)changes++;last=sign;}}
   if(changes!==1)return unsupported(); // multiple roots require Excel guess-oracle fixtures
   const guess=numeric(scalarInput(args[1]),0.1);if(typeof guess!=='number')return guess;
-  let r:number=guess;
-  if(r<=-1)return err('#NUM!');
-  for(let iteration=0;iteration<20;iteration++){
-   tick();const factor=1/(1+r);let val=0,derivative=0;
-   for(let i=flows.length-1;i>=0;i--){tick();derivative=derivative*factor+val;val=val*factor+flows[i]!/scale;}
-   derivative*= -factor*factor;
-   if(Math.abs(val)<1e-12)return num(r);
-   if(!Number.isFinite(derivative)||derivative===0)return err('#NUM!');
-   const next=r-val/derivative;
-   if(!Number.isFinite(next)||next<=-1)return err('#NUM!');
-   if(Math.abs(next-r)<=1e-10*Math.max(1,Math.abs(r)))return num(next);
-   r=next;
-  }
-  return err('#NUM!');
+  return num(solveCashflowRate(flows,undefined,guess,tick));
  }
  const ranked=name==='RANK'||name.startsWith('RANK.'),quantile=name.startsWith('PERCENTILE')||name.startsWith('QUARTILE');
  const data=ranked?[args[1]!]:quantile?[args[0]!]:args;
