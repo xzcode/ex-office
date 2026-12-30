@@ -1,3 +1,4 @@
+import {logRatio,discountedValue,solveCashflowRate,solveAnnuityRate,modifiedRate} from './financial-stability.js';
 // SPDX-License-Identifier: MIT
 /** Original bounded scalar, collection and rectangular database kernels.
  * Numeric contracts follow documented Excel argument semantics; unverified
@@ -73,17 +74,6 @@ function days360(a:Scalar|undefined,b:Scalar|undefined,method:Scalar|undefined,s
  else{if(last(start))d1=30;if(last(end))d2=d1>=30?30:31;}
  return num((end.getUTCFullYear()-start.getUTCFullYear())*360+(end.getUTCMonth()-start.getUTCMonth())*30+d2-d1);
 }
-// Root search in a monotonic signed-flow profile using the log-rate
-// coordinate; reject unbracketed or nonfinite functions.
-function rootRate(fn:(r:number)=>number,guess:number,tick:Tick):M37Result{
- if(!Number.isFinite(guess)||guess<=-1)return err('#NUM!');
- const mid=Math.log1p(guess);let a=mid,b=mid,fa=fn(Math.expm1(a)),fb=fa;
- if(!Number.isFinite(fa))return err('#NUM!');if(Math.abs(fa)<1e-12)return num(guess);
- for(let i=1;i<=40;i++){tick();a=Math.max(-20,mid-i*0.5);b=Math.min(20,mid+i*0.5);fa=fn(Math.expm1(a));fb=fn(Math.expm1(b));if(Number.isFinite(fa)&&Number.isFinite(fb)&&Math.sign(fa)!==Math.sign(fb))break;}
- if(!Number.isFinite(fa)||!Number.isFinite(fb)||Math.sign(fa)===Math.sign(fb))return err('#NUM!');
- for(let i=0;i<100;i++){tick();const m=(a+b)/2,r=Math.expm1(m),f=fn(r);if(!Number.isFinite(f))return err('#NUM!');if(Math.abs(f)<1e-12)return num(r);if(b-a<1e-14)return Math.abs(f)<1e-9?num(r):err('#NUM!');if(Math.sign(f)===Math.sign(fa)){a=m;fa=f;}else b=m;}
- return err('#NUM!');
-}
 function roundMultiple(a:number,b:number,up:boolean):Scalar{
  if(b===0)return num(0);const q=a/b,nearest=Math.round(q),v=Math.abs(q-nearest)<=Math.min(0.001,4*Number.EPSILON*Math.max(1,Math.abs(q)))?nearest:q;
  return num((up?Math.ceil(v):Math.floor(v))*b);
@@ -129,8 +119,8 @@ export function evaluateM47Scalar(name:string,args:readonly (Scalar|undefined)[]
  case 'STANDARDIZE':return c<=0?err('#NUM!'):num((a-b)/c);
  case 'NORMSDIST':return num(cdf(a,tick));
  case 'NORMINV':case 'NORM.INV':case 'NORMSINV':case 'NORM.S.INV':{const standard=name==='NORMSINV'||name==='NORM.S.INV',sd=standard?1:c;if(a<=0||a>=1||sd<=0)return err('#NUM!');return num((standard?0:b)+sd*invNormal(a,tick));}
- case 'RRI':return a<=0||b<=0||c<0?err('#NUM!'):num(Math.expm1(Math.log(c/b)/a));
- case 'PDURATION':return a<=0||b<=0||c<=0?err('#NUM!'):num(Math.log(c/b)/Math.log1p(a));
+ case 'RRI':return a<=0||b<=0||c<0?err('#NUM!'):num(Math.expm1(logRatio(c,b)/a));
+ case 'PDURATION':return a<=0||b<=0||c<=0?err('#NUM!'):num(logRatio(c,b)/Math.log1p(a));
  case 'ISPMT':return c===0?err('#DIV/0!'):c<0||b<0||b>=c?err('#NUM!'):num(-a*d*(1-b/c));
  case 'DB':case 'DDB':{
   const extra=args[4]===undefined?(name==='DB'?12:2):vals[4]!;if(a<0||b<0||c<=0||d<1||extra<=0||name==='DB'&&(extra>12||!Number.isInteger(extra)))return err('#NUM!');
@@ -143,11 +133,12 @@ export function evaluateM47Scalar(name:string,args:readonly (Scalar|undefined)[]
  }
  case 'RATE':{
   const fv=d,type=vals[4]??0,guess=args[5]===undefined?0.1:vals[5]!;if(a<=0||!Number.isInteger(type)||![0,1].includes(type))return err('#NUM!');
+  if(type===1&&a<1)return unsupported();
+  if(a===1&&(type===1?c+b===0&&fv===0:c===0&&b+fv===0))return err('#NUM!');
   // Future-value discounted balance. Only conventional cash-flow signs
   // admitted, avoiding ambiguous multi-root and pathological guesses.
   const signs=[c,b,fv].filter(x=>x!==0).map(Math.sign);if(signs.length<2||signs.slice(1).some(x=>x===signs[0]))return unsupported();
-  const scale=Math.max(Math.abs(c),Math.abs(b),Math.abs(fv),1);
-  return rootRate(r=>{const l=-a*Math.log1p(r),discount=Math.exp(l),ann=r===0?a:-Math.expm1(l)/r;return c/scale+b/scale*ann*(1+r*type)+fv/scale*discount;},guess,tick);
+  return num(solveAnnuityRate(a,b,c,fv,type,guess,tick));
  }
  default:return unsupported();
  }
@@ -222,20 +213,19 @@ export function evaluateM47Range(name:string,args:readonly M47Input[],system:Sys
  if(name==='MIRR'){
   const v=gather(args.slice(0,1),tick),a=numeric(atom(args[1])),b=numeric(atom(args[2]));if(!Array.isArray(v))return v;if(typeof a!=='number')return a;if(typeof b!=='number')return b;
   if(a<=-1||b<=-1)return err('#NUM!');if(v.length<2||!v.some(x=>x>0)||!v.some(x=>x<0))return err('#DIV/0!');
-  let pv=0,fv=0;for(let i=0;i<v.length;i++){tick();const x=v[i]!;if(x<0)pv+=x/(1+a)**i;else fv+=x*(1+b)**(v.length-1-i);}
-  return num(Math.expm1(Math.log(-fv/pv)/(v.length-1)));
+  return num(modifiedRate(v,a,b,tick));
  }
  if(name==='XNPV'||name==='XIRR'){
   const offset=name==='XNPV'?1:0,vs=list(args[offset]),ds=list(args[offset+1]);if(vs.length!==ds.length||!vs.length)return err('#NUM!');
   const flows:number[]=[],days:number[]=[];
   for(let i=0;i<vs.length;i++){tick();const v=vs[i]!;if(v.kind==='error')return v;if(v.kind!=='number')return unsupported();const t=date(ds[i],system);if(typeof t!=='number')return t;flows.push(v.value);days.push(t);}
   if(days.some(t=>t<days[0]!))return err('#NUM!');const rate=numeric(atom(args[name==='XNPV'?0:2]),0.1);if(typeof rate!=='number')return rate;if(rate<=-1)return err('#NUM!');
-  const scale=Math.max(1,...flows.map(Math.abs)),fn=(r:number)=>{let value=0;for(let i=0;i<flows.length;i++){tick();value+=flows[i]!/scale*Math.exp(-(days[i]!-days[0]!)/365*Math.log1p(r));}return value;};
-  if(name==='XNPV')return num(fn(rate)*scale);
+  const times=days.map(day=>{tick();return (day-days[0]!)/365;});
+  if(name==='XNPV')return num(discountedValue(flows,times,rate,0,tick));
   if(!flows.some(x=>x<0)||!flows.some(x=>x>0))return err('#NUM!');
   // Reject ambiguous schedules rather than claiming the Excel guess root.
-  if(!flows[0]||flows.slice(1).some(x=>x!==0&&Math.sign(x)===Math.sign(flows[0]!))||days.slice(1).every(t=>t===days[0]))return unsupported();
-  return rootRate(fn,rate,tick);
+  if(!flows[0]||flows.slice(1).some(x=>x!==0&&Math.sign(x)===Math.sign(flows[0]!))||!days.some((t,i)=>t>days[0]!&&flows[i]!==0))return unsupported();
+  return num(solveCashflowRate(flows,times,rate,tick));
  }
  const values=gather(args,tick);if(!Array.isArray(values))return values;
  if(name==='MODE'||name==='MODE.SNGL'){const freq=new Map<number,number>();let best=1,selected:number|undefined;for(const v of values){tick();const n=(freq.get(v)??0)+1;freq.set(v,n);if(n>best){best=n;selected=v;}}if(selected===undefined)return err('#N/A');return num(values.find(v=>freq.get(v)===best)!);}
