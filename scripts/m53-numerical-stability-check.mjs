@@ -22,7 +22,9 @@ export async function verifyM53NumericalStability(page,app,work){
  let saved=false;
  for(let i=0;i<150;i++){try{const o=openSheetsXlsx(await readFile(file),'m53-native'),sheet=o.document.sheets[0],cache=new Map(o.cachedValues);assert.equal(cache.get(sheet.id+'!1:4').value,7);assert.ok(Math.abs(cache.get(sheet.id+'!2:4').value-5/3)<1e-14);saved=true;break;}catch{}await new Promise(r=>setTimeout(r,100));}
  assert.ok(saved,'Precision worksheet native XLSX save failed');
-
+ // Disk commit can precede completion of the renderer's save handshake.
+ // Require the clean tab title and enabled Save button before closing.
+ await page.waitForFunction(()=>document.querySelector('.tab[aria-selected=true] .tab-title')?.textContent==='m53-precision.xlsx'&&document.querySelector('#save')?.disabled===false,null,{timeout:30000});
  await page.locator('.tab[aria-selected=true] .tab-close').click();
  await page.waitForFunction(()=>!document.querySelector('.tab[aria-selected=true]'));
 }
