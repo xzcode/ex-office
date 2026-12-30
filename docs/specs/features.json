@@ -1248,7 +1248,12 @@
         "docs/M52-PHONETIC.md",
         "tests/m52-phonetic.test.ts",
         "tests/m52_phonetic_interop.py",
-        "scripts/smoke-m52-phonetic.mjs"
+        "scripts/smoke-m52-phonetic.mjs",
+        "docs/M52-LOCAL-DATA.md",
+        "tests/m52-cube.test.ts",
+        "tests/m52-rtd.test.ts",
+        "tests/m52_local_data_interop.py",
+        "scripts/m52-local-data-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/formula.ts",
@@ -1301,7 +1306,8 @@
         "M52 sixth candidate: Japanese width conversion, BAHTTEXT, ASCII-invariant legacy byte text operations, five explicit CELL modes and local materialized GETPIVOTDATA with pivot metadata transport; locale-dependent byte counting, other metadata, general pivot profiles and full Excel parity remain open.",
         "M52 seventh candidate: ACCRINT, AMORLINC/AMORDEGRC, odd-first/last price/yield and direct explicit LAMBDA omission detection with nested forwarding. Irregular date/basis and terminal depreciation edge profiles remain guarded; full reference Excel and exact-source platform gates remain open.",
         "M52 eighth candidate: ECMA.CEILING, HYPERLINK with explicit local/confirmed HTTP(S) activation, INFO automatic recalculation and retired memory modes, bounded offline FILTERXML; remaining external data/phonetic metadata and full compatibility remain open.",
-        "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open."
+        "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open.",
+        "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required."
       ]
     },
     {
@@ -1412,7 +1418,12 @@
         "docs/M52-PHONETIC.md",
         "tests/m52-phonetic.test.ts",
         "tests/m52_phonetic_interop.py",
-        "scripts/smoke-m52-phonetic.mjs"
+        "scripts/smoke-m52-phonetic.mjs",
+        "docs/M52-LOCAL-DATA.md",
+        "tests/m52-cube.test.ts",
+        "tests/m52-rtd.test.ts",
+        "tests/m52_local_data_interop.py",
+        "scripts/m52-local-data-check.mjs"
       ],
       "implementationPaths": [
         "packages/sheets/src/calculation.ts",
@@ -1458,7 +1469,8 @@
         "M52 sixth candidate: Japanese width conversion, BAHTTEXT, ASCII-invariant legacy byte text operations, five explicit CELL modes and local materialized GETPIVOTDATA with pivot metadata transport; locale-dependent byte counting, other metadata, general pivot profiles and full Excel parity remain open.",
         "M52 seventh candidate: ACCRINT, AMORLINC/AMORDEGRC, odd-first/last price/yield and direct explicit LAMBDA omission detection with nested forwarding. Irregular date/basis and terminal depreciation edge profiles remain guarded; full reference Excel and exact-source platform gates remain open.",
         "M52 eighth candidate: ECMA.CEILING, HYPERLINK with explicit local/confirmed HTTP(S) activation, INFO automatic recalculation and retired memory modes, bounded offline FILTERXML; remaining external data/phonetic metadata and full compatibility remain open.",
-        "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open."
+        "M52 ninth candidate: PHONETIC reads actual recorded source annotations with native XLSX preservation and annotation-aware worker invalidation; visible authoring, legacy annotation support, CUBE/RTD, reference Excel and exact-source platform gates remain open.",
+        "M52 final local-data candidate: seven CUBE functions and RTD evaluate real bounded EX workbook-local fact tables and explicitly authorized JSON feeds; 489 registered names, historical 355/355, 229 BIFF8 IDs. Native Excel OLAP/COM providers and reference Excel profiles remain open; exact-source platform acceptance is required."
       ]
     },
     {

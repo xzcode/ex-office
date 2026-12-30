@@ -11,6 +11,7 @@ import { resolve, join, basename, extname, isAbsolute } from 'node:path';
 import { asFailure, OfficeError, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_BRANDS, officeEditorName, officeEditorKind, type DocumentKind, type Result } from '@office-ex/contracts';
 import type { TabState, MenuAction, OpenFileResult, WindowInitial, NewDocumentRequest } from '@office-ex/ui';
 import { FileAuthority, MAX_FILE_BYTES } from './file-service.js';
+import {LocalFeedAuthority} from './local-feed-authority.js';
 import { TRUSTED_APP_ORIGIN, isLocalAppUrl, assertTrustedSender, assertIpcArity, ipcId as id, parseDroppedPath, parseTabStates, parseDraftSave, parseDocxSave, parseCompatibilitySave, parsePreservedCopy, parseRelease, parseSettingsPatch, parseRecoveryId, parseCheckpoint, parsePrintRequest, commandLineFiles, editorLaunchRequest, DOCUMENT_EXTENSIONS, isDocumentPath, parseNewWindow, parseWebLink } from './ipc-policy.js';
 import { RecoveryStore } from './recovery.js';
 import { SettingsStore } from './settings.js';
@@ -104,6 +105,7 @@ let backups:RecoveryStore;
 let verifyDocx:DocxVerifier;
 let printPdf:PdfPrinter;
 const authority = new FileAuthority(work=>withProfileWriteLock(profileRoot,work));
+const rtdFeeds=new LocalFeedAuthority();
 const originals = new Map<string,Uint8Array>();
 // Imported PPTX/XLSX IDs derive from original positions; DOCX numbering
 // and media/style definitions also need an immutable import baseline across
@@ -432,6 +434,23 @@ function installIpc():void {
       await shell.openExternal(url);
     }finally{linkDialogs.delete(owner.id);}
   });
+  const rtdDialogs=new Set<number>();
+  const rtdDocument=(event:IpcMainInvokeEvent,candidate:unknown)=>{id(candidate);const owner=trusted(event),ctx=context(owner);if(ctx.tabs.get(candidate)?.editorKind!=='sheets')throw new OfficeError('unsafe','RTD requires an owned spreadsheet document');return {owner,documentId:candidate};};
+  handle('office:rtd-connect',async(event,candidate)=>{
+    const {owner,documentId}=rtdDocument(event,candidate);
+    if(rtdDialogs.has(owner.id))throw new OfficeError('conflict','A file selector is already open');
+    rtdDialogs.add(owner.id);
+    try{
+      const choice=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});
+      if(choice.canceled||!choice.filePaths[0])return null;
+      rtdDocument(event,candidate);
+      const result=await rtdFeeds.connect(owner.id,documentId,choice.filePaths[0]);
+      if(!ownsDocument(owner,documentId)){rtdFeeds.release(owner.id,documentId);throw new OfficeError('cancelled','RTD document closed');}
+      return result;
+    }finally{rtdDialogs.delete(owner.id);}
+  });
+  handle('office:rtd-read',async(event,candidate)=>{const {owner,documentId}=rtdDocument(event,candidate);return rtdFeeds.read(owner.id,documentId);});
+  handle('office:rtd-disconnect',async(event,candidate)=>{const {owner,documentId}=rtdDocument(event,candidate);rtdFeeds.release(owner.id,documentId);});
   handle('office:open',async(event)=>{
     const owner=trusted(event),result=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:t('officeFiles'),extensions:applicationKind?extensions.filter(ext=>applicationAcceptsPath('file.'+ext,applicationKind)):extensions},{name:t('allFiles'),extensions:['*']}]});
     return result.canceled||!result.filePaths[0]?null:openSelected(result.filePaths[0],owner);
@@ -503,7 +522,7 @@ function installIpc():void {
     if(!ctx.ids.has(doc))throw new OfficeError('unsafe','Unknown document session');
     if(runningSaves.has(doc))throw new OfficeError('conflict','Save is running');
     if(release.discard)await recovery.clearSaved(doc,Number.MAX_SAFE_INTEGER);
-    authority.revokeDocument(owner.id,doc);ctx.tabs.delete(doc);ctx.ids.delete(doc);nativeImportBaselines.delete(doc);pruneOriginals();
+    rtdFeeds.release(owner.id,doc);authority.revokeDocument(owner.id,doc);ctx.tabs.delete(doc);ctx.ids.delete(doc);nativeImportBaselines.delete(doc);pruneOriginals();
   });
   handle('office:finish-close',async(event)=>{
     const ctx=context(trusted(event));if(ctx.ids.size||ctx.tabs.size)throw new OfficeError('conflict','Document sessions remain open');
@@ -585,7 +604,7 @@ if(ownsProfile)app.whenReady().then(async()=>{
     });
     const currentId=window.id;
     window.on('closed',()=>{
-      authority.revokeWindow(currentId);for(const id of ctx.ids)nativeImportBaselines.delete(id);
+      rtdFeeds.releaseWindow(currentId);authority.revokeWindow(currentId);for(const id of ctx.ids)nativeImportBaselines.delete(id);
       ctx.ids.clear();ctx.tabs.clear();ctx.initial=undefined;windows.delete(currentId);pruneOriginals();
       if(homeWindow===ctx)homeWindow=undefined;
       if(quitRequested)setTimeout(continueQuit,0);

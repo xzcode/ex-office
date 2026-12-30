@@ -2,8 +2,13 @@
   "schemaVersion": 1,
   "source": "openpyxl.utils.FORMULAE (test-only historical inventory; incomplete for modern Microsoft 365)",
   "baselineCount": 355,
-  "presentInRegistry": 347,
-  "unimplementedBaselineNames": [
+  "presentInRegistry": 355,
+  "unimplementedBaselineNames": [],
+  "additionalPriorityModernNames": [
+    "WEBSERVICE",
+    "STOCKHISTORY"
+  ],
+  "externalProviderCompatibilityGaps": [
     "CUBEKPIMEMBER",
     "CUBEMEMBER",
     "CUBEMEMBERPROPERTY",
@@ -13,8 +18,5 @@
     "CUBEVALUE",
     "RTD"
   ],
-  "additionalPriorityModernNames": [
-    "WEBSERVICE",
-    "STOCKHISTORY"
-  ]
+  "coverageNote": "All 355 historical names are now registered with bounded implementations. The eight CUBE/RTD names use EX-specific local data providers; native Excel OLAP/COM interoperability is still open. This is not full Microsoft 365 parity."
 }

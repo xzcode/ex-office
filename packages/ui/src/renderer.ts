@@ -1,4 +1,4 @@
-import {validateCellEditCommand,preparePivotEdit} from '@office-ex/sheets';
+import {validateCellEditCommand,preparePivotEdit,planLocalRtdFeed} from '@office-ex/sheets';
 import { OfficeError, asFailure, EMU_PER_CSS_PIXEL, OFFICE_PRODUCT_NAME, OFFICE_EDITOR_BRANDS, officeEditorKind, officeEditorName, type DocumentKind, type Result } from '@office-ex/contracts';
 import { DocumentSession, createDocument, validateDocument, isDocumentLanguageTag, type ImageResource, type DocumentCommand, type SaveTicket, type OfficeDocument } from '@office-ex/core';
 import { writerWorkspace, type WriterViewState } from './writer-workspace.js';
@@ -13,7 +13,7 @@ import {CompatibilitySession,compatibilityWorkspace} from './compatibility-works
 import {xlsxValueView,type XlsxPreviewState} from './xlsx-value-preview.js';
 
 type WorkerType='inspect'|'serialize'|'recover'|'image'|'convert-doc'|'convert-docx'|'convert-xls'|'convert-xlsx'|'convert-ppt'|'convert-pptx';
-interface Tab {id:string;name:string;token?:string;session?:DocumentSession;recoveryCopy?:true;sourceOverlay?:true;originalName?:string;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
+interface Tab {rtd?:RtdAttachment;rtdConnecting?:boolean;id:string;name:string;token?:string;session?:DocumentSession;recoveryCopy?:true;sourceOverlay?:true;originalName?:string;compatibility?:CompatibilitySession;inspection?:Inspection;xlsxPreviewState?:XlsxPreviewState;textPreviewPage?:number;busy:boolean;error?:{code:string;message:string};lastCheckpoint?:string;slidesState?:SlidesViewState;pdfState?:PdfViewState;writerState?:WriterViewState;sheetsState?:SheetsViewState;format?:'docx'|'doc'|'xls'|'xlsx'|'pptx'|'ppt'|'oex'}
 const $=<T extends HTMLElement>(selector:string):T=>document.querySelector<T>(selector)!;
 const bridge:DesktopBridge=window.office;
 const tabs=new Map<string,Tab>();
@@ -250,6 +250,78 @@ function execute(tab:Tab,command:DocumentCommand,rerender=true,validationApprove
   tab.session!.execute(command);message('');if(rerender)render();else chrome();run(syncTabs);return true;
  }catch(error){errorMessage(error);return false;}
 }
+interface RtdAttachment {readonly binding:string;readonly name:string;lastPayload:string;timer?:ReturnType<typeof setTimeout>}
+function rtdReady(tab:Tab):boolean{
+ const focus=document.activeElement;
+ return current()===tab&&!!tab.session&&!tab.busy&&!isSaving(tab.session)&&!composing&&!closing&&!document.querySelector('dialog[open]')&&!(focus instanceof HTMLInputElement||focus instanceof HTMLTextAreaElement||focus instanceof HTMLSelectElement||focus instanceof HTMLElement&&focus.isContentEditable);
+}
+async function stopLocalRtd(tab:Tab,refresh=true):Promise<void>{
+ const state=tab.rtd;tab.rtd=undefined;if(state?.timer!==undefined)clearTimeout(state.timer);
+ if(state)unwrap(await bridge.disconnectRtd(tab.id));
+ if(refresh&&current()===tab)render();
+}
+function confirmLocalRtd(fileName:string,rangeName:string):Promise<boolean>{
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.id='sheet-rtd-confirm';dialog.className='sheet-validation-alert';
+  let done=false;const finish=(value:boolean)=>{if(done)return;done=true;if(dialog.open)dialog.close();dialog.remove();resolve(value);};
+  const heading=text('h2',t('sheetRtdConnect'));heading.id='sheet-rtd-confirm-title';dialog.setAttribute('aria-labelledby',heading.id);
+  const cancel=button(t('cancel'),()=>finish(false));cancel.id='sheet-rtd-cancel';
+  const approve=button(t('dataApply'),()=>finish(true));approve.id='sheet-rtd-approve';
+  const actions=text('div','','sheet-audit-actions');actions.append(cancel,approve);
+  dialog.append(heading,text('p',t('sheetRtdConfirm')),text('p',fileName+' → '+rangeName),actions);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+  dialog.addEventListener('close',()=>finish(false));document.body.append(dialog);dialog.showModal();cancel.focus();
+ });
+}
+function scheduleLocalRtd(tab:Tab,state:RtdAttachment):void{
+ if(tab.rtd!==state)return;
+ state.timer=setTimeout(async()=>{
+  state.timer=undefined;
+  try{
+   if(!rtdReady(tab)||tab.rtd!==state)return;
+   const session=tab.session!,revision=session.revision;
+   const snapshot=unwrap(await bridge.readRtd(tab.id));
+   if(!snapshot||!rtdReady(tab)||tab.rtd!==state||tab.session!==session||session.revision!==revision)return;
+   const plan=planLocalRtdFeed(session.snapshot(),snapshot.feed);
+   if(plan.binding!==state.binding)throw new OfficeError('conflict','The authorized RTD cache range moved');
+   const payload=JSON.stringify(snapshot.feed);
+   if(payload===state.lastPayload)return;
+   const focusGrid=document.activeElement?.id==='sheets-scroll';
+   if(plan.command&&!execute(tab,plan.command,true))throw new OfficeError('conflict','RTD cache update was rejected');
+   state.lastPayload=payload;
+   if(focusGrid&&current()===tab)document.querySelector<HTMLElement>('#sheets-scroll')?.focus();
+  }catch(e){
+   if(tab.rtd===state){
+    await stopLocalRtd(tab).catch(()=>{});
+    errorMessage(e);
+   }
+  }finally{if(tab.rtd===state)scheduleLocalRtd(tab,state);}
+ },2000);
+}
+async function toggleLocalRtd(tab:Tab):Promise<void>{
+ if(tab.rtd){await stopLocalRtd(tab);return;}
+ if(tab.rtdConnecting||current()!==tab||!tab.session||tab.sourceOverlay||tab.recoveryCopy||tab.format==='xls'||isSaving(tab.session)||composing)return;
+ if(!flushInputs())return;
+ tab.rtdConnecting=true;let picked=false;
+ try{
+  const session=tab.session,revision=session.revision;
+  await syncTabs();
+  const selected=unwrap(await bridge.connectRtd(tab.id));
+  if(!selected)return;picked=true;
+  if(current()!==tab||tab.session!==session||session.revision!==revision)throw new OfficeError('conflict','Workbook changed during RTD attachment');
+  const plan=planLocalRtdFeed(session.snapshot(),selected.feed);
+  if(!await confirmLocalRtd(selected.fileName,plan.name))return;
+  if(current()!==tab||tab.session!==session||session.revision!==revision||isSaving(session))throw new OfficeError('conflict','Workbook changed during RTD authorization');
+  if(plan.command&&!execute(tab,plan.command,false))throw new OfficeError('conflict','RTD cache update was rejected');
+  const state:RtdAttachment={binding:plan.binding,name:plan.name,lastPayload:JSON.stringify(selected.feed)};
+  tab.rtd=state;picked=false;render();scheduleLocalRtd(tab,state);
+ }finally{
+  tab.rtdConnecting=false;
+  if(picked)await bridge.disconnectRtd(tab.id).catch(()=>{});
+ }
+}
+
+
 function activateEditableCopy(tab:Tab):void{
  const copy=tab.inspection?.editableCopy;if(!copy||tab.session?.dirty)return;
  if(copy.document.documentId!==tab.id)throw new OfficeError('invalid','Invalid editable-copy identity');
@@ -294,7 +366,7 @@ function documentView(tab:Tab):void{
   }else if(model.kind==='sheets'){
     tab.sheetsState??={row:1,column:1,anchorRow:1,anchorColumn:1,scrollTop:0,scrollLeft:0,inputMode:'canonical',cachedValues:tab.inspection?.sheetsCachedValues};
     card.classList.add('sheets-workspace-card');
-    card.append(sheetsWorkspace({openWebLink:url=>run(async()=>{unwrap(await bridge.openWebLink(url));}),snapshot:()=>session.snapshot(),execute:command=>execute(tab,command,false),render,error:errorMessage,composing:()=>composing,setComposing:value=>{composing=value;},t,locale:regionLocale,isCurrent:()=>current()===tab,format:tab.format==='xls'||tab.format==='xlsx'?tab.format:'oex'},tab.sheetsState));
+    card.append(sheetsWorkspace({openWebLink:url=>run(async()=>{unwrap(await bridge.openWebLink(url));}),rtdToggle:tab.format==='xls'||tab.sourceOverlay||tab.recoveryCopy?undefined:()=>run(()=>toggleLocalRtd(tab)),rtdConnected:tab.rtd?.name,snapshot:()=>session.snapshot(),execute:command=>execute(tab,command,false),render,error:errorMessage,composing:()=>composing,setComposing:value=>{composing=value;},t,locale:regionLocale,isCurrent:()=>current()===tab,format:tab.format==='xls'||tab.format==='xlsx'?tab.format:'oex'},tab.sheetsState));
   }else{
     tab.slidesState??={selectedIds:[],zoom:0};card.classList.add('slides-workspace-card');
     card.append(slidesWorkspace({snapshot:()=>session.snapshot(),execute:command=>execute(tab,command,false),render,error:errorMessage,composing:()=>composing,setComposing:value=>{composing=value;},t,number,prepareImage:bytes=>task<ImageResource>(tab.id+'-image','image',{bytes}),isCurrent:()=>current()===tab,legacyPresentation:tab.format==='ppt'},tab.slidesState));
@@ -445,7 +517,7 @@ async function save(tab:Tab|undefined,saveAs=false,convertOverlay=false):Promise
     await syncTabs();await refreshSettings();if(wasCopy)render();else chrome();notify(result.warnings?.length?'savedMaintenanceWarning':result.durability==='synced'?'savedNote':'partialDirectorySync');return true;
   }catch(error){if(ticket&&session.saveState==='saving')session.cancelSave(ticket);if(tab.sourceOverlay&&!convertOverlay&&error instanceof OfficeError&&error.code==='unsupported'){notify('sourceOverlaySaveBlocked',true);return false;}throw error;}finally{chrome();}
 }
-async function closeTab(id:string):Promise<boolean>{if(composing){notify('finishComposition');return false;}const tab=tabs.get(id);if(!tab)return true;if(tab.session?.saveState==='saving'||tab.compatibility?.saving){notify('working');return false;}if(id===active&&!flushInputs())return false;await syncTabs();const decision=unwrap(await bridge.confirmClose(id));if(decision==='cancel')return false;if(decision==='save'&&!await save(tab))return false;
+async function closeTab(id:string):Promise<boolean>{if(composing){notify('finishComposition');return false;}const tab=tabs.get(id);if(!tab)return true;if(tab.session?.saveState==='saving'||tab.compatibility?.saving){notify('working');return false;}if(id===active&&!flushInputs())return false;if(tab.rtdConnecting)return false;if(tab.rtd)await stopLocalRtd(tab);await syncTabs();const decision=unwrap(await bridge.confirmClose(id));if(decision==='cancel')return false;if(decision==='save'&&!await save(tab))return false;
   if((tab.session?.dirty??tab.compatibility?.dirty)&&decision==='save')return false; // A new edit during save must still be reviewed.
   releaseSheetCalculation(id);cancelTask(id);cancelTask(`${id}-save`);cancelTask(`${id}-recovery`);cancelTask(`${id}-image`);cancelTask(`${id}-convert`);cancelTask(`${id}-export`);cancelTask(`${id}-print`);unwrap(await bridge.releaseDocument(id,decision==='discard'));tab.slidesState?.dispose?.();if(tab.pdfState)await disposePdfViewState(tab.pdfState);tab.session?.close();tabs.delete(id);if(active===id)active=[...tabs.keys()].at(-1)??null;await syncTabs();if(windowRole==='document'&&!closing){unwrap(await bridge.finishClose());return true;}render();return true;}
 async function closeWindow():Promise<void>{if(closing)return;closing=true;let finished=false;try{for(const id of [...tabs.keys()])if(!await closeTab(id))return;unwrap(await bridge.finishClose());finished=true;}finally{closing=false;if(!finished)await bridge.cancelWindowClose();}}
