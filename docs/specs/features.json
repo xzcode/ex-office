@@ -1824,6 +1824,7 @@
       "acceptance": "性能",
       "status": "planned",
       "evidence": [
+        "docs/benchmarks/m55-slides-layout-fixed.json",
         "docs/benchmarks/m55-final-desktop.json",
         "scripts/benchmark-m55-pipeline.mjs",
         "scripts/benchmark-m14-desktop.mjs",
@@ -1836,7 +1837,7 @@
       ],
       "remainingScope": [
         "Final M5 same-host 100k headless scroll-frame p95 50 ms exceeds <=33 ms; complete cold-open and RSS budget remains open.",
-        "M55 completed five native cold/warm runs for both baseline and candidate on a 3.57 GiB Xeon Linux host plus a five-sample Node pipeline profile. Candidate 100k Xls open median 7.06 s, 1,000-dependent UI update 427 ms and sampled single-document RSS 963 MiB exceed the original numeric goals; Doc open and PPT maximum also remain above their goals. Scroll-frame p95 was 16.7 ms in this diagnostic run. QA-05 remains open; see exact metrics, regressions and measurement limits in M55-INTEGRATION-PERFORMANCE.md. No historical target or acceptance is relaxed."
+        "M55 completed five native cold/warm runs for baseline and first candidate, then five further PPT runs after the scrollbar-layout correction, on a 3.57 GiB Xeon Linux host. Initial-candidate 100k Xls open median 7.06 s, 1,000-dependent UI update 427 ms and sampled single-document RSS 963 MiB exceed the original numeric goals; Doc first-open median is 3.24 s. Corrected PPT first-open median/max 2.73/2.89 s is recorded separately with its exact source. QA-05 remains open, including formal memory, physical interaction and reference-machine acceptance. See full metrics, regressions and measurement scope in M55-INTEGRATION-PERFORMANCE.md. No historical target or acceptance is relaxed."
       ]
     },
     {

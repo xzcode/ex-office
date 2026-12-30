@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "sourceRevision": "d5aa7fc592fddc4514ad01bdfa224119cfab824f",
+  "scope": "Sandboxed Electron, generated native modern-format fixtures, fresh process/profile cold runs; warm open uses an identical separate file in the same process. Previous window is closed after open. Peak RSS includes temporary two-window overlap; single-document RSS is a sampled value, not a peak. OS cache is not flushed. Not formal QA-05 certification.",
+  "node": "v24.21.0",
+  "platform": "linux",
+  "arch": "x64",
+  "os": "6.6.119-51.5.oc9.x86_64",
+  "cpu": "Intel(R) Xeon(R) CPU E5-26xx v4",
+  "logicalCpus": 2,
+  "memoryBytes": 3833212928,
+  "headless": true,
+  "repetitions": 5,
+  "preflight": false,
+  "selected": "slides",
+  "fixtures": {
+    "slides": {
+      "slides": 30,
+      "shapes": 300,
+      "format": "pptx",
+      "bytes": 43943,
+      "sha256": "a3f2e1c81cfb2ba1e58f8cd4b29947fdaa5993a68ac7c6522d5e83973c7e0e3d"
+    }
+  },
+  "build": {
+    "files": [
+      {
+        "path": "dist/desktop/docx-verifier-preload.cjs",
+        "bytes": 344,
+        "gzipBytes": 228,
+        "sha256": "b9eca192e38962fb984058f9b4b85a27622381fd02bd2240cea310ccd33e3d45"
+      },
+      {
+        "path": "dist/desktop/main.cjs",
+        "bytes": 1862895,
+        "gzipBytes": 386753,
+        "sha256": "7f5f9a4eb01b067d84df029156ecbf0db64d3f015b725d557ff773c6803cffbd"
+      },
+      {
+        "path": "dist/desktop/pdf-printer-preload.cjs",
+        "bytes": 320,
+        "gzipBytes": 215,
+        "sha256": "db6d48e1deefb62789f7a21278978feb356d394093955b526acc9af5752168a9"
+      },
+      {
+        "path": "dist/desktop/preload.cjs",
+        "bytes": 3501,
+        "gzipBytes": 807,
+        "sha256": "31f680662b044130949a28bd1f61b3dfbe20668d996473cfc9b1a396a42a36d2"
+      },
+      {
+        "path": "dist/ui/format-worker.js",
+        "bytes": 1299911,
+        "gzipBytes": 369246,
+        "sha256": "9273786a4797406387e9ccc8cadb67273664ddcd4e00ba6112b5919c816f3236"
+      },
+      {
+        "path": "dist/ui/pdf-engine.js",
+        "bytes": 642088,
+        "gzipBytes": 158498,
+        "sha256": "70a4c742175aa96420eb309a0c6fdd98a2303e85e053b9df66bb7044c94b09d5"
+      },
+      {
+        "path": "dist/ui/pdf-print.js",
+        "bytes": 626626,
+        "gzipBytes": 178482,
+        "sha256": "3b2e8e03f7f4d3c04775432eaef0a4c9aebeb4e88664a9677068fb2d16e63d34"
+      },
+      {
+        "path": "dist/ui/renderer.js",
+        "bytes": 3275020,
+        "gzipBytes": 769203,
+        "sha256": "db078537f573a831158790b794358776bfab0a1baad2041524ba81eb9308cace"
+      },
+      {
+        "path": "dist/ui/sheets-formula-audit-worker.js",
+        "bytes": 411410,
+        "gzipBytes": 112235,
+        "sha256": "ee5e59f725e87b103839fd007a75b7913c8269f0cff0b4c57ad09ebb277dd8ca"
+      },
+      {
+        "path": "dist/ui/sheets-formula-preview-worker.js",
+        "bytes": 413045,
+        "gzipBytes": 112763,
+        "sha256": "a1466fc6e941c5ec51f0d1f707dea16e1c213fb2ab93cdbde32209c9d23b4dcd"
+      },
+      {
+        "path": "dist/ui/sheets-recalc-worker.js",
+        "bytes": 427239,
+        "gzipBytes": 116960,
+        "sha256": "0e9ce211438cc0000a1075ded756a6601f64ba90dc10b4fb3229914fe9938022"
+      },
+      {
+        "path": "dist/ui/verify-docx.js",
+        "bytes": 904,
+        "gzipBytes": 415,
+        "sha256": "c2efb2ca11e45b1feab0d6bd238660981db5bbca43599d796068bd1e177bc646"
+      }
+    ],
+    "bytes": 8963303,
+    "gzipBytes": 2205805
+  },
+  "editors": {
+    "slides": {
+      "coldLaunchMs": {
+        "samples": [
+          1860.92,
+          1267.33,
+          1258.61,
+          1336.72,
+          1315.75
+        ],
+        "median": 1315.75,
+        "p95": 1860.92,
+        "max": 1860.92
+      },
+      "firstOpenMs": {
+        "samples": [
+          2398.95,
+          2695.57,
+          2889,
+          2732.11,
+          2740.85
+        ],
+        "median": 2732.11,
+        "p95": 2889,
+        "max": 2889
+      },
+      "warmReopenMs": {
+        "samples": [
+          2561.27,
+          2353.15,
+          2440.28,
+          2691.55,
+          1813.52
+        ],
+        "median": 2440.28,
+        "p95": 2691.55,
+        "max": 2691.55
+      },
+      "peakRssBytes": {
+        "samples": [
+          1010839552,
+          1015341056,
+          997134336,
+          1064222720,
+          982102016
+        ],
+        "median": 1010839552,
+        "p95": 1064222720,
+        "max": 1064222720
+      },
+      "singleDocumentRssBytes": {
+        "samples": [
+          767803392,
+          784678912,
+          784678912,
+          772112384,
+          789471232,
+          789471232,
+          772767744,
+          781631488,
+          781631488,
+          768327680,
+          786366464,
+          786366464,
+          771674112,
+          765616128,
+          765616128
+        ],
+        "median": 781631488,
+        "p95": 789471232,
+        "max": 789471232
+      },
+      "scrollFrameMs": null,
+      "recalculationMs": null
+    }
+  },
+  "startedAt": "2026-12-30T09:46:40.314Z",
+  "completedAt": "2026-12-30T09:47:15.418Z"
+}

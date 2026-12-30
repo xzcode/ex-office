@@ -187,6 +187,39 @@ or removed assertions are used. The first failed platform result is
 retained here; corrected-source platform acceptance is required before merge. The follow-up PPT measurement is recorded
 separately so the earlier three-editor data keeps its original provenance.
 
+## Five-run PPT confirmation after the layout correction
+
+Only PPT changed in the platform correction. Its five cold/warm runs were
+repeated independently with the same 30-slide/300-shape fixture hash and
+measurement script. Doc/Xls measurements above keep their earlier source
+revision; their unrelated workloads were not rerun for this PPT-only CSS fix.
+
+Measured local source: `d5aa7fc592fddc4514ad01bdfa224119cfab824f`.
+Equivalent GitHub source: `d937448c1741eb417b92e095659329edaaaad554`.
+Exact shared tree: `2aea241a0d64afeb3cd6378b80f28ef38a818d8c`.
+Raw data: `docs/benchmarks/m55-slides-layout-fixed.json`.
+Completed with exit 0 at 2026-12-30 17:47:15 +08 (Asia/Kuala_Lumpur).
+
+| PPT measurement | Baseline median / max | First M55 median / max | Corrected M55 median / max |
+|---|---:|---:|---:|
+| Cold launch (s) | 1.24 / 1.68 | 1.28 / 1.35 | 1.32 / 1.86 |
+| First open (s) | 2.60 / 2.96 | 2.73 / 3.22 | 2.73 / 2.89 |
+| Warm reopen (s) | 2.26 / 2.36 | 2.21 / 2.50 | 2.44 / 2.69 |
+| Sampled single-document RSS (MiB) | 732.36 / 755.75 | 749.35 / 761.84 | 745.42 / 752.90 |
+| Peak RSS with temporary window overlap (MiB) | 943.46 / 958.56 | 960.43 / 966.25 | 964.01 / 1014.92 |
+
+This confirmation checks the corrected build; it does not isolate the CSS
+change from host timing variation. The separate native regression provides
+direct evidence for the removed scrollbar feedback. Formal QA-05 remains
+open, including single-document peak memory and physical dragging/painting.
+
+The benchmark records JavaScript build hashes. For the CSS-only correction,
+additional assets were hashed immediately after the run on the same source:
+`packages/ui/styles.css` SHA-256 `a12d8d8ae0ca255176ff1aea5793defb678dc8f26c5c132d500622aa77b29fd9`;
+generated `dist/ui/styles.css` SHA-256 `8b710d7d966c1b63f3c4eb40cb5834da7c2a9483f0fcabcf401f14a90a7ed0d8`.
+The generated stylesheet includes additional engine styles and is therefore
+expected to differ from the source stylesheet.
+
 ## Verification checkpoint
 
 Targeted native acceptance passed for Doc, Xls, PPT, shared narrow-window
